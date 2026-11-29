@@ -151,12 +151,15 @@ DEPENDENCY_CHANGED = "dependency_changed"
 RETENTION_ANOMALY = "retention_anomaly"  # document, politique ou échéance de conservation incohérents
 CANONICAL_INCOHERENCE = "canonical_incoherence"  # état stocké hors contrat canonique
 CLOCK_ANOMALY = "clock_anomaly"  # chronologie stockée ou horloge incohérente (L15)
-TECHNICAL_ERROR = "technical_error"  # budget de contrôle dépassé, relecture impossible...
+CAPACITY_LIMIT = "capacity_limit"  # budget de sécurité du contrôle global dépassé (L17), jamais une anomalie
 UNCLASSIFIED = "unclassified"
 CATEGORIES = (ESTABLISHED_MUTATION, UNCERTAIN, NOMINAL, LEGITIMATE_BLOCK, DEADLINE_UNESTABLISHED, CONCURRENT_CONFLICT,
               IDENTITY_CHANGED, DEPENDENCY_CHANGED, RETENTION_ANOMALY, CANONICAL_INCOHERENCE, CLOCK_ANOMALY,
-              TECHNICAL_ERROR, UNCLASSIFIED)
+              CAPACITY_LIMIT, UNCLASSIFIED)
+# Anomalies ÉTABLIES (rétention, canonique) et signal chronologique L15 (corruption ou divergence d'horloge
+# indiscernables : jamais présenté comme une corruption certaine).
 ANOMALY_CATEGORIES = (RETENTION_ANOMALY, CANONICAL_INCOHERENCE, CLOCK_ANOMALY)
+ESTABLISHED_ANOMALIES = (RETENTION_ANOMALY, CANONICAL_INCOHERENCE)
 
 _RETENTION_REASONS = frozenset({"retention_incoherent", "policy_incoherent"})
 _CANONICAL_REASONS = frozenset({
@@ -165,7 +168,7 @@ _CANONICAL_REASONS = frozenset({
     "participation_incoherent", "cohort_incoherent", "seat_incoherent", "resolution_unestablished"})
 _BLOCKING_REASONS = frozenset(participation_lifecycle.BLOCKING_REASONS) | frozenset(campaign_lifecycle.BLOCKING_REASONS)
 _CONCURRENT_REASONS = frozenset({"operation_conflict", "write_unconfirmed", "delete_unconfirmed"})
-_TECHNICAL_REASONS = frozenset({"scan_budget_exceeded"})
+_CAPACITY_REASONS = frozenset({"scan_budget_exceeded"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,6 +198,10 @@ class Route:
     sweep_stall: float
     descendants: tuple = ()
     resolutions: bool = False
+    # Issues et motifs RÉELLEMENT possibles du parcours lorsque sa frontière partage un vocabulaire commun entre
+    # plusieurs parcours (PR 1) ; vide : tout le vocabulaire du parcours (correctif R1, R1).
+    possible: tuple = ()
+    possible_reasons: tuple = ()
 
     def page(self):
         return getattr(self.boundary, self.function)
@@ -216,16 +223,22 @@ _PR3_PURGE_UNCERTAIN = (sb.UNKNOWN, (sb.ABSENT, UNCONFIRMED_COMMIT))
 _PR4_TERM_UNCERTAIN = (cb.UNKNOWN, cb.UNCONFIRMED, cb.STILL_PRESENT, (cb.ABSENT, UNCONFIRMED_COMMIT))
 _PR4_PURGE_UNCERTAIN = (cb.UNKNOWN, (cb.ABSENT, UNCONFIRMED_COMMIT))
 _COURANT_SELECTION_STALL, _COURANT_SWEEP_STALL = 5 * MINUTE, 15 * MINUTE
+# PR 1 : une frontière, un vocabulaire commun, trois parcours aux issues distinctes (_classify, _from_purge).
+_PR1_BLOCK_C = (pb.FINALIZED, pb.RESOLVED, pb.ABSENT, pb.NOT_ADMISSIBLE, pb.CONFLICT, pb.UNKNOWN)
+_PR1_PENDING = (pb.RESOLVED, pb.ABSENT, pb.NOT_ADMISSIBLE, pb.CONFLICT, pb.UNKNOWN)
+_PR1_PURGE = (pb.PURGED, pb.ABSENT, pb.STILL_PRESENT, pb.NOT_ADMISSIBLE, pb.CONFLICT, pb.UNKNOWN)
+_PR1_BLOCK_C_REASONS = pb.finalization.FINALIZATION_REASONS  # motifs du bloc C (finalisation, résolution)
+_PR1_PURGE_REASONS = pl.PURGE_REASONS + (pb.TECHNICAL_UNCERTAINTY, pb.UNCONFIRMED_COMMIT)
 
 ROUTES = (
     Route(CERTIFIED, pb, "recover_certified_page", 30.0, 5, pl.ProofCursor, pb.PageReport, pl.CERTIFIED_RECOVERY,
           pb.OUTCOMES, pb.OUTCOME_REASONS, (pb.FINALIZED, pb.RESOLVED), _PR1_UNCERTAIN, (pl, "_certified_query"),
           lambda row: pl.ProofCursor(pl.CERTIFIED_RECOVERY, row[1], row[0]), _proof_key, False,
-          _COURANT_SELECTION_STALL, _COURANT_SWEEP_STALL),
+          _COURANT_SELECTION_STALL, _COURANT_SWEEP_STALL, possible=_PR1_BLOCK_C, possible_reasons=_PR1_BLOCK_C_REASONS),
     Route(PENDING, pb, "expire_pending_page", 60.0, 10, pl.ProofCursor, pb.PageReport, pl.PENDING_EXPIRY,
           pb.OUTCOMES, pb.OUTCOME_REASONS, (pb.RESOLVED,), _PR1_UNCERTAIN, (pl, "_pending_query"),
           lambda row: pl.ProofCursor(pl.PENDING_EXPIRY, row[1], row[0]), _proof_key, False,
-          _COURANT_SELECTION_STALL, _COURANT_SWEEP_STALL),
+          _COURANT_SELECTION_STALL, _COURANT_SWEEP_STALL, possible=_PR1_PENDING, possible_reasons=_PR1_BLOCK_C_REASONS),
     Route(TERMINATION, cb, "terminate_campaigns_page", 60.0, 5, cl.TerminationCursor, cb.PageReport,
           cl.CAMPAIGN_TERMINATION, cb.TERMINATION_OUTCOMES, cb.OUTCOME_REASONS, (cb.CLOSED, cb.CANCELLED),
           _PR4_TERM_UNCERTAIN, (cl, "_termination_query"), lambda row: cl.TerminationCursor(row[0], row[1]),
@@ -238,7 +251,7 @@ ROUTES = (
     Route(PROOF_PURGE, pb, "purge_resolved_page", 60.0, 10, pl.ProofCursor, pb.PageReport, pl.RESOLVED_PURGE,
           pb.OUTCOMES, pb.OUTCOME_REASONS, (pb.PURGED,), _PR1_UNCERTAIN, (pl, "_purge_query"),
           lambda row: pl.ProofCursor(pl.RESOLVED_PURGE, row[1], row[0]), _proof_key, False,
-          _COURANT_SELECTION_STALL, _COURANT_SWEEP_STALL),
+          _COURANT_SELECTION_STALL, _COURANT_SWEEP_STALL, possible=_PR1_PURGE, possible_reasons=_PR1_PURGE_REASONS),
     Route(CAMPAIGN_PROOF_PURGE, cb, "purge_campaign_proofs_page", 60.0, 5, cl.CampaignProofCursor, cb.PageReport,
           cl.CAMPAIGN_PROOF_PURGE, cb.PROOF_PURGE_OUTCOMES, cb.OUTCOME_REASONS, (cb.PURGED, cb.RESOLVED_AND_PURGED),
           _PR4_PURGE_UNCERTAIN, (cl, "_proof_query"), lambda row: cl.CampaignProofCursor(row[0], row[1]),
@@ -273,30 +286,35 @@ def is_uncertain(route: Route, outcome: str, reason) -> bool:
 
 
 def _category(route: Route, outcome: str, reason) -> str:
+    """NATURE observable du résultat (correctif R1, B3.1), indépendante de
+    sa certitude (is_uncertain) : une issue unknown / clock_incoherent reste
+    un signal chronologique L15 ; une issue non établie sans motif propre est
+    une incertitude technique ; une mutation établie le reste même avec un
+    motif technique. Chaque candidat a UNE catégorie (aucun double compte)."""
     if outcome in route.established:
         return ESTABLISHED_MUTATION  # même portant un motif technique (resolved / technical_uncertainty)
-    if is_uncertain(route, outcome, reason):
-        return UNCERTAIN
-    if route.name == INTEGRITY:
-        return CANONICAL_INCOHERENCE if outcome == eb.INCONSISTENT else NOMINAL
+    if route.name == INTEGRITY and outcome == eb.INCONSISTENT:
+        return CANONICAL_INCOHERENCE
     if reason in _RETENTION_REASONS:
         return RETENTION_ANOMALY
     if reason in _CANONICAL_REASONS:
         return CANONICAL_INCOHERENCE
     if reason == "clock_incoherent":
-        return CLOCK_ANOMALY
+        return CLOCK_ANOMALY  # corruption ou divergence d'horloge indiscernables (L15)
     if reason in _BLOCKING_REASONS:
         return LEGITIMATE_BLOCK
     if reason == "deadline_unestablished":
-        return DEADLINE_UNESTABLISHED
+        return DEADLINE_UNESTABLISHED  # campagne planned : échéance légitimement non applicable (PR 3, PR 4)
     if reason == "identity_changed":
         return IDENTITY_CHANGED
     if reason == "dependency_changed":
         return DEPENDENCY_CHANGED
     if reason in _CONCURRENT_REASONS:
         return CONCURRENT_CONFLICT
-    if reason in _TECHNICAL_REASONS:
-        return TECHNICAL_ERROR
+    if reason in _CAPACITY_REASONS:
+        return CAPACITY_LIMIT  # lecture globale interrompue sans conclusion (L17)
+    if is_uncertain(route, outcome, reason):
+        return UNCERTAIN
     if outcome == "conflict":
         return CONCURRENT_CONFLICT
     return NOMINAL
@@ -531,28 +549,55 @@ class PageFacts:
                 f"uncertain={self.uncertain})")
 
 
+# Sous-compteurs OBLIGATOIRES par type de rapport (jamais None : correctif R1, R1).
+_REQUIRED_SUBCOUNTERS = {
+    pb.PageReport: ("absent_unconfirmed",),
+    eb.ExpiryPageReport: ("absent_unconfirmed",),
+    eb.IntegrityPageReport: (),
+    sb.FinalizationPageReport: ("absent_unconfirmed",),
+    sb.PurgePageReport: ("absent_unconfirmed", "interactions", "sessions"),
+    cb.PageReport: ("absent_unconfirmed", "seats", "cohorts"),
+}
+
+
+def _raw_counts(report) -> tuple:
+    """Compteurs BRUTS dans l'ordre du rapport, avant toute conversion en
+    dictionnaire (qui masquerait un doublon)."""
+    raw = getattr(report, "counts", None) if type(report) is cb.PageReport else None
+    if raw is None:
+        return tuple(report.counters().items())
+    if type(raw) is not tuple or any(type(entry) is not tuple or len(entry) != 2 for entry in raw):
+        raise InvalidReport("compteurs_bruts")
+    return raw
+
+
 def validate_report(route: Route, report, *, page_size: int) -> PageFacts:
     """Faits d'un rapport VALIDE du parcours, ou InvalidReport (voir l'en-tête,
-    § 4). Aucune requête SQL."""
+    § 4 ; invariants complétés par le correctif R1). Aucune requête SQL."""
     if type(report) is not route.report_type:
         raise InvalidReport("type")
     if report.selection != route.selection:
         raise InvalidReport("selection")
     if type(report.selected) is not bool:
         raise InvalidReport("selected")
-    counters = report.counters()
-    if tuple(counters) != tuple(route.outcomes):
-        raise InvalidReport("vocabulaire")
-    counts = {outcome: _count(value, outcome) for outcome, value in counters.items()}
+    raw = _raw_counts(report)
+    if tuple(outcome for outcome, _ in raw) != tuple(route.outcomes):
+        raise InvalidReport("vocabulaire")  # ordre exact, aucun doublon, aucune issue manquante
+    counts = {outcome: _count(value, outcome) for outcome, value in raw}
+    if route.possible and any(value for outcome, value in counts.items() if outcome not in route.possible):
+        raise InvalidReport("issue_impossible")  # vocabulaire commun de la frontière, issue étrangère au parcours
     examined = _count(report.examined, "examined")
     if examined != sum(counts.values()) or examined > page_size:
         raise InvalidReport("examined")
     if not report.selected and (examined != 0 or report.next_cursor is not None):
         raise InvalidReport("selection_echouee")
-    if report.next_cursor is not None and examined != page_size:
-        raise InvalidReport("curseur_page_incomplete")  # la frontière ne rend un curseur que sur page pleine
+    if report.selected and (report.next_cursor is not None) != (examined == page_size):
+        # Frontière historique : curseur si et seulement si la sélection a atteint exactement la limite.
+        raise InvalidReport("curseur_page")
     if not _cursor_ok(route, report.next_cursor):
         raise InvalidReport("curseur")
+    for field in _REQUIRED_SUBCOUNTERS[route.report_type]:
+        _count(getattr(report, field, None), field)  # None ou absent : rapport invalide
     breakdown = report.reason_counts
     if type(breakdown) is not tuple:
         raise InvalidReport("ventilation")
@@ -563,6 +608,8 @@ def validate_report(route: Route, report, *, page_size: int) -> PageFacts:
         outcome, reason, value = entry
         if outcome not in per_outcome or (reason is not None and reason not in route.reasons):
             raise InvalidReport("ventilation_vocabulaire")
+        if reason is not None and route.possible_reasons and reason not in route.possible_reasons:
+            raise InvalidReport("motif_impossible")
         if (outcome, reason) in seen or _count(value, "ventilation") == 0:
             raise InvalidReport("ventilation_doublon")
         seen.add((outcome, reason))
@@ -570,18 +617,16 @@ def validate_report(route: Route, report, *, page_size: int) -> PageFacts:
     if per_outcome != counts:
         raise InvalidReport("ventilation_incomplete")  # jamais lue comme l'absence de motif
     pairs = {(outcome, reason): value for outcome, reason, value in breakdown}
-    absent_unconfirmed = getattr(report, "absent_unconfirmed", None)
-    if absent_unconfirmed is not None:
-        _count(absent_unconfirmed, "absent_unconfirmed")
+    if "absent_unconfirmed" in _REQUIRED_SUBCOUNTERS[route.report_type]:
+        absent_unconfirmed = report.absent_unconfirmed
         if absent_unconfirmed > counts.get("absent", 0) or \
                 absent_unconfirmed != pairs.get(("absent", UNCONFIRMED_COMMIT), 0):
             raise InvalidReport("absent_unconfirmed")
     descendants = []
     for field in ("interactions", "sessions", "seats", "cohorts"):
-        value = getattr(report, field, None)
-        if value is None:
+        if field not in _REQUIRED_SUBCOUNTERS[route.report_type]:
             continue
-        _count(value, field)
+        value = getattr(report, field)
         if field not in route.descendants and value != 0:
             raise InvalidReport("descendants")
         if field in route.descendants:
@@ -594,11 +639,14 @@ def validate_report(route: Route, report, *, page_size: int) -> PageFacts:
     if resolutions and not route.resolutions:
         raise InvalidReport("resolutions")
     if route.resolutions:
-        total = 0
+        total, seen_resolutions = 0, set()
         for entry in resolutions:
             if type(entry) is not tuple or len(entry) != 3 or entry[:2] not in cl.ADMITTED_RESOLUTIONS:
                 raise InvalidReport("resolutions")
-            total += _count(entry[2], "resolution")
+            if entry[:2] in seen_resolutions or _count(entry[2], "resolution") == 0:
+                raise InvalidReport("resolutions_doublon")  # sans doublon, compteurs strictement positifs
+            seen_resolutions.add(entry[:2])
+            total += entry[2]
         if total != counts.get(cb.RESOLVED_AND_PURGED, 0):
             raise InvalidReport("resolutions")
     established = sum(counts[o] for o in route.established)

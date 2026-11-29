@@ -371,7 +371,9 @@ class Pages:
         """Page pleine progressive indéfiniment (afflux permanent)."""
         route = sweeps.ROUTES_BY_NAME[name]
         state = {"n": 0}
-        outcome = outcome or route.outcomes[2]
+        # Issue neutre RÉELLEMENT possible pour le parcours (vocabulaire commun de la PR 1 compris).
+        outcome = outcome or next(o for o in ("not_admissible", "not_due", "valid") if o in (route.possible or
+                                                                                            route.outcomes))
 
         def action(after):
             state["n"] += 1

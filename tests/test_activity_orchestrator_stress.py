@@ -344,3 +344,81 @@ def test_connections_used_by_a_running_orchestrator(pg_url, db, clock):  # noqa:
     finally:
         engine.dispose()
         cleanup(db)
+
+
+# ==========================================================================
+# Correctif post-audit R1 (R3) — caractérisation transversale RÉELLE de L17 :
+# la purge définitive d'une campagne (deux lectures JSON globales) exécutée
+# par l'orchestrateur complet, plusieurs parcours admissibles, sans aucun
+# appel manuel contournant l'anneau.
+# ==========================================================================
+
+def _measure_line(pytestconfig, label, **measures):
+    """Mesures publiées dans le journal (CI comprise, malgré la capture) ;
+    jamais des garanties de production."""
+    line = f"stress {label} " + " ".join(f"{k}={v}" for k, v in measures.items())
+    print(line)
+    pytestconfig.get_terminal_writer().line(line)
+
+
+@pytest.mark.parametrize("volume", [50000, 100000])
+def test_l17_the_final_campaign_purge_runs_inside_the_full_scheduler(db, clock, monkeypatch, pytestconfig,
+                                                                      volume):  # noqa: F811
+    from tests.activity_orchestrator_support import _campaign
+    day = timedelta(days=1)
+    campaign = _campaign(db, clock.now, status="cancelled", created=-200 * day, closed=-150 * day,
+                         close_by=-150 * day)  # campagne vide réellement purgeable
+    _events(db, clock.now, volume)  # événements cohérents d'AUTRES campagnes (aucune référence)
+    _due_campaigns(db, clock.now, 300)  # terminaison simultanément admissible
+    timeline = _Timeline(monkeypatch)
+    orc = O.ActivityOrchestrator(db)
+    verifications = []
+    with sa.create_engine(str(db.url), poolclass=sa.pool.NullPool).connect() as probe:
+        server = probe.execute(sa.text("SHOW server_version")).scalar_one()
+    tracemalloc.start()
+    started = time.monotonic()
+    try:
+        assert orc.start() == O.RUNNING
+        real_verify = orc._verify
+
+        def timed_verify():
+            begin = time.monotonic()
+            result = real_verify()
+            verifications.append(time.monotonic() - begin)
+            return result
+        monkeypatch.setattr(orc, "_verify", timed_verify)
+        durations, overruns, state = [], 0, orc._routes["campaigns"]
+        for _ in range(300):
+            report = orc.run_cycle()
+            durations.append(report.duration)
+            overruns += report.budget_exceeded
+            if state.sweeps_completed:  # tentative de purge finale exécutée par l'anneau (purgée ou budget L17)
+                break
+        elapsed = time.monotonic() - started
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+        stop_started = time.monotonic()
+        orc.close()
+        stop_seconds = time.monotonic() - stop_started
+    try:
+        counters = state.session_counters
+        purged = counters.get(("outcome", "purged", None), 0)
+        budget = counters.get(("outcome", "unknown", "scan_budget_exceeded"), 0)
+        [(present,)] = sql(db, "SELECT count(*) FROM product_campaigns WHERE id = :c", c=campaign).all()
+        # Purge établie, OU budget de sécurité dépassé (L17) sans AUCUNE suppression partielle.
+        assert (purged == 1 and present == 0) or (budget >= 1 and present == 1), (purged, budget, present)
+        purge_units = [d for task, kind, _, d in timeline.units if task == "campaigns" and kind == "page"]
+        terminated = orc._routes["termination"].session_counters.get(("outcome", "cancelled", None), 0)
+        assert terminated > 0  # les autres parcours progressent pendant la charge
+        _measure_line(pytestconfig, f"l17_orchestrated volume={volume}", postgresql=server.split()[0],
+                      outcome="purged" if purged else "scan_budget_exceeded", seconds=round(elapsed, 3),
+                      final_purge=_percentiles(purge_units), cycles=len(durations), overruns=overruns,
+                      cycle=_percentiles(durations), verification=_percentiles(verifications),
+                      certified_gap=_percentiles(timeline.gaps("certified")),
+                      termination_gap=_percentiles(timeline.gaps("termination")),
+                      terminated=terminated, stop_seconds=round(stop_seconds, 3),
+                      python_peak_mb=round(peak / 1e6, 2), deadlocks_checked_by_fixture=True)
+    finally:
+        cleanup(db)
+        sql(db, "DELETE FROM users WHERE id = 'v0-p5-stress'")

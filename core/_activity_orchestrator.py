@@ -91,6 +91,19 @@ HEAD_CADENCE = 30.0
 HEAD_PAGE_SIZE = 5
 DIAGNOSTIC_CADENCE = 60.0
 DIAGNOSTIC_SWEEP_STALL = 15 * 60.0
+OPPORTUNITY_STALL = 5 * 60.0  # tête certified et diagnostics : admissibles sans exécution (B4)
+
+# Parcours dont la COUVERTURE suffit à récupérer leurs propres alertes d'intégrité (correctif R1, B3.3) :
+# seule l'inspection d'intégrité sélectionne TOUS les événements sans condition (une ligne modifiée hors
+# protocole reste sélectionnée). Une sélection vide ou propre d'un parcours sélectif ne prouve jamais la
+# disparition d'une anomalie : son alerte reste ouverte (procédure L6).
+SELF_RECOVERING_ROUTES = (sweeps.INTEGRITY,)
+
+# Causes fermées de stagnation (B4).
+CAUSE_NOT_EXECUTED = "not_executed"  # admissible mais aucune opportunité exécutée
+CAUSE_SELECTION_FAILED = "selection_failed"  # sélections répétitivement échouées
+CAUSE_PROGRESS_SUSPENDED = "progress_suspended"  # progression auxiliaire (comparaison SQL) suspendue
+STALL_CAUSES = (CAUSE_NOT_EXECUTED, CAUSE_SELECTION_FAILED, CAUSE_PROGRESS_SUSPENDED)
 BACKOFF_BASE, BACKOFF_CAP = 5.0, 60.0
 
 # Opportunités de l'anneau.
@@ -158,6 +171,10 @@ class _RouteState:
     sweeps_completed: int = 0
     sweep_anomalies: int = 0
     sweep_uncertain: int = 0
+    sweep_violations: int = 0  # violation de contrat pendant le balayage : jamais un balayage propre (B3.3)
+    last_anomaly_at: float | None = None  # dernière observation POSITIVE d'anomalie, tête comprise (B3.2)
+    last_unit_at: float | None = None  # fin de la dernière unité du parcours, quelle qu'en soit l'issue (B4)
+    pending_since: float | None = None  # début d'une progression auxiliaire suspendue (B4)
     sweep_counters: dict = field(default_factory=dict)
     last_sweep_counters: dict = field(default_factory=dict)
     session_counters: dict = field(default_factory=dict)
@@ -180,6 +197,8 @@ class _HeadState:
     next_eligible_at: float = 0.0
     backoff_until: float = 0.0
     failures: int = 0
+    first_failure_at: float | None = None
+    last_unit_at: float | None = None
     degraded_page_streak: int = 0
     pages: int = 0
     counters: dict = field(default_factory=dict)
@@ -196,13 +215,17 @@ class _DiagnosticState:
     index: int = 0
     sweep_started_at: float | None = None
     next_eligible_at: float = 0.0
-    backoff_until: float = 0.0
-    failures: dict = field(default_factory=dict)
+    failures: dict = field(default_factory=dict)  # échecs consécutifs par diagnostic
+    backoff_until: dict = field(default_factory=dict)  # backoff par diagnostic
+    last_success_at: dict = field(default_factory=dict)  # dernière réussite par diagnostic
+    deferred: tuple = ()  # diagnostics reportés (sous backoff) dans le balayage courant
     sweeps_completed: int = 0
+    last_unit_at: float | None = None
     last: dict = field(default_factory=dict)
 
     def __repr__(self) -> str:
-        return f"_DiagnosticState(index={self.index} failing={sum(1 for n in self.failures.values() if n)})"
+        return (f"_DiagnosticState(index={self.index} failing={sum(1 for n in self.failures.values() if n)} "
+                f"deferred={len(self.deferred)})")
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,7 +263,8 @@ class ActivityOrchestrator:
         self._op_owner = None
         self._state_lock = threading.Lock()
         self._state = CREATED
-        self._looping = False
+        self._loop_lock = threading.Lock()  # une seule boucle principale (prise de propriété atomique, R2)
+        self._unit_running = False  # frontière atomique de lancement d'une unité (R2)
         self._handle = None
         self._ring_position = 0
         self._routes = {route.name: _RouteState(route) for route in sweeps.ROUTES}
@@ -396,9 +420,32 @@ class ActivityOrchestrator:
     def _head_admissible(self, now: float) -> bool:
         return now >= self._head.next_eligible_at and now >= self._head.backoff_until
 
-    def _diagnostics_admissible(self, now: float) -> bool:
+    def _diagnostics_in_sweep(self) -> bool:
         d = self._diagnostics
-        return now >= d.backoff_until and (d.index > 0 or now >= d.next_eligible_at)
+        return d.index > 0 or d.sweep_started_at is not None
+
+    def _settle_diagnostics(self, now: float):
+        """Prochain diagnostic EXÉCUTABLE du balayage diagnostique (correctif
+        R1, B2) : un diagnostic sous backoff à son tour est REPORTÉ à un
+        balayage ultérieur (aucune unité consommée, aucun retry immédiat), les
+        autres poursuivent ; le balayage s'achève quand les neuf ont été
+        exécutés ou reportés. None : aucun diagnostic exécutable maintenant."""
+        d = self._diagnostics
+        if not self._diagnostics_in_sweep():
+            if now < d.next_eligible_at:
+                return None
+            d.sweep_started_at, d.deferred = now, ()
+        while d.index < len(diagnostics.DIAGNOSTICS):
+            name = diagnostics.DIAGNOSTICS[d.index]
+            if now >= d.backoff_until.get(name, 0.0):
+                return name
+            d.deferred += (name,)
+            d.index += 1
+        self._complete_diagnostic_sweep(now)
+        return None
+
+    def _diagnostics_admissible(self, now: float) -> bool:
+        return self._settle_diagnostics(now) is not None
 
     def _task_at(self, position: int, now: float):
         slot = RING[position]
@@ -426,7 +473,7 @@ class ActivityOrchestrator:
                     for s in self._routes.values()]
         instants.append(max(self._head.next_eligible_at, self._head.backoff_until))
         d = self._diagnostics
-        instants.append(d.backoff_until if d.index > 0 else max(d.next_eligible_at, d.backoff_until))
+        instants.append(0.0 if self._diagnostics_in_sweep() else d.next_eligible_at)
         return min(instants)
 
     # ------------------------------------------------------------------
@@ -469,14 +516,17 @@ class ActivityOrchestrator:
                 if not self._verify():  # avant l'unité ; sans unité de budget, durée comptée
                     outcome = CYCLE_COORDINATION_LOST
                     break
-                if self._stop.is_set():
-                    outcome = STOP_REQUESTED
-                    break
                 if self._monotonic() - started >= CYCLE_TIME_BUDGET:
                     outcome = TIME_BUDGET_REACHED  # unité non lancée, progression préservée, anneau intact
                     break
+                if not self._begin_unit():  # frontière ATOMIQUE avec request_stop (R2)
+                    outcome = STOP_REQUESTED
+                    break
                 position, task = opportunity
-                kind = self._run_unit(task, totals)
+                try:
+                    kind = self._run_unit(task, totals)
+                finally:
+                    self._end_unit()
                 totals["units"] += 1
                 _add(totals["kinds"], kind)
                 self._ring_position = (position + 1) % len(RING)  # même en échec
@@ -509,6 +559,25 @@ class ActivityOrchestrator:
         self._maybe_heartbeat()
         return report
 
+    def _begin_unit(self) -> bool:
+        """Lancement d'une unité, atomique par rapport à request_stop : un arrêt
+        enregistré avant cette frontière empêche le lancement ; un arrêt
+        enregistré après laisse l'unité déjà lancée rendre son résultat."""
+        with self._state_lock:
+            if self._stop.is_set():
+                return False
+            self._unit_running = True
+            return True
+
+    def _end_unit(self) -> None:
+        with self._state_lock:
+            self._unit_running = False
+
+    @property
+    def unit_running(self) -> bool:
+        with self._state_lock:
+            return self._unit_running
+
     def _supervise_cycle(self, report: CycleReport) -> None:
         if report.budget_exceeded:
             self._consecutive_overruns += 1
@@ -533,11 +602,14 @@ class ActivityOrchestrator:
         state = self._routes[task]
         if state.sweep_started_at is None:
             state.sweep_started_at = self._monotonic()  # première opportunité du balayage
-        if state.pending_progress is not None:
-            return self._comparison_unit(state)
-        if state.upper_bound is None:
-            return self._bound_unit(state)
-        return self._page_unit(state, totals)
+        try:
+            if state.pending_progress is not None:
+                return self._comparison_unit(state)
+            if state.upper_bound is None:
+                return self._bound_unit(state)
+            return self._page_unit(state, totals)
+        finally:
+            state.last_unit_at = self._monotonic()  # opportunité EXÉCUTÉE, quelle qu'en soit l'issue (B4)
 
     def _fail(self, state: _RouteState, mechanism: str, kind: str) -> None:
         now = self._monotonic()
@@ -566,6 +638,7 @@ class ActivityOrchestrator:
         position incohérente) : progression refusée, dernier curseur valide
         conservé, temporisation, alerte technique immédiate."""
         state.violation = True
+        state.sweep_violations += 1  # jamais un balayage propre (B3.3)
         self._fail(state, _PAGE if kind != "position_incoherent" else _AUX, kind)
         self.supervisor.raise_alert(state.route.name, observability.TECHNICAL_FAILURES, observability.CRITICAL,
                                     kind=kind, contract_violation=True)
@@ -616,14 +689,23 @@ class ActivityOrchestrator:
             state.degraded_page_streak = 0
             self.supervisor.recover(scope, observability.PARTIAL_DEGRADATION)
 
-    def _anomalies(self, scope: str, facts) -> int:
+    def _anomalies(self, scope: str, facts, state: _RouteState) -> int:
+        """Alerte d'intégrité sur anomalie observée (établie ou signal
+        chronologique L15, qualifié comme tel) ; la DERNIÈRE observation
+        positive est datée sur l'état du parcours concerné (tête comprise :
+        correctif R1, B3.2). Aucun identifiant conservé."""
         found = {category: count for category, count in facts.categories if category in sweeps.ANOMALY_CATEGORIES}
         unclassified = dict(facts.categories).get(sweeps.UNCLASSIFIED, 0)
         if found:
-            self.supervisor.raise_alert(scope, observability.INTEGRITY_ANOMALY, observability.WARNING, **found)
+            state.last_anomaly_at = self._monotonic()
+            details = dict(found)
+            if sweeps.CLOCK_ANOMALY in found:
+                details["qualification"] = "l15_indistinguishable"  # corruption ou divergence d'horloge
+            self.supervisor.raise_alert(scope, observability.INTEGRITY_ANOMALY, observability.WARNING, **details)
         if unclassified:
+            state.last_anomaly_at = self._monotonic()
             self.supervisor.raise_alert(scope, observability.TECHNICAL_FAILURES, observability.CRITICAL,
-                                        kind="unclassified_outcome", count=unclassified)
+                                        kind="unclassified_outcome", count=unclassified, contract_violation=True)
         return sum(found.values()) + unclassified
 
     def _page_unit(self, state: _RouteState, totals: dict) -> str:
@@ -656,7 +738,7 @@ class ActivityOrchestrator:
             return UNIT_PAGE
         self._selection_succeeded(state)
         self._supervise_page(route.name, state, facts)
-        state.sweep_anomalies += self._anomalies(route.name, facts)
+        state.sweep_anomalies += self._anomalies(route.name, facts, state)
         state.sweep_uncertain += facts.uncertain
         if facts.examined > 0 and facts.uncertain == facts.examined:
             self._fail(state, _PAGE, "page_all_unestablished")  # progression valide néanmoins préservée
@@ -698,62 +780,83 @@ class ActivityOrchestrator:
                                            state.upper_bound)
         if comparison.outcome != sweeps.COMPARED:
             state.comparison_failed = True  # progress_pending : aucune nouvelle page de ce balayage
+            if state.pending_since is None:
+                state.pending_since = self._monotonic()
             self._fail(state, _AUX, "comparison_failed")
             return UNIT_COMPARISON
-        state.aux_failures = 0
+        state.aux_failures, state.pending_since = 0, None
         self._apply_comparison(state, state.pending_progress, comparison)
+        if state.first_selection_failure_at is None:
+            self.supervisor.recover(state.route.name, observability.SELECTION_STALLED)
         return UNIT_COMPARISON
 
     def _complete_sweep(self, state: _RouteState) -> None:
         now = self._monotonic()
         route, started = state.route, state.sweep_started_at
-        clean = state.sweep_anomalies == 0 and state.sweep_uncertain == 0
-        opened = self.supervisor.opened_at(route.name, observability.INTEGRITY_ANOMALY)
-        if clean and opened is not None and started is not None and started > opened:
+        clean = state.sweep_anomalies == 0 and state.sweep_uncertain == 0 and state.sweep_violations == 0
+        last = state.last_anomaly_at
+        # Récupération d'intégrité (correctif R1, B3.2 et B3.3) : parcours à couverture suffisante seulement,
+        # balayage COMPLET commencé après la DERNIÈRE observation positive (tête comprise), sans anomalie, sans
+        # issue non établie, sans violation de contrat.
+        if (route.name in SELF_RECOVERING_ROUTES and clean and last is not None and started is not None
+                and started > last and self.supervisor.is_active(route.name, observability.INTEGRITY_ANOMALY)):
             self.supervisor.recover(route.name, observability.INTEGRITY_ANOMALY,
                                     finding="anomaly_not_found_in_last_applicable_sweep")
         self.supervisor.recover(route.name, observability.SWEEP_STALLED)
         state.cursor = state.upper_bound = state.pending_progress = None
-        state.comparison_failed, state.violation = False, False
+        state.comparison_failed, state.violation, state.pending_since = False, False, None
         state.last_sweep_completed_at = now
         state.next_eligible_at = now + route.cadence
         state.sweeps_completed += 1
         state.last_sweep_counters, state.sweep_counters = state.sweep_counters, {}
-        state.sweep_anomalies = state.sweep_uncertain = 0
+        state.sweep_anomalies = state.sweep_uncertain = state.sweep_violations = 0
         state.sweep_started_at = None
         self._technical_recovered(state)
 
     def _head_unit(self, totals: dict) -> str:
         """Réexamen de tête certified : UNE page after=None, curseur rendu
         ignoré après validation ; jamais le curseur ni la borne principaux ;
-        état, cadence, backoff et compteurs indépendants."""
+        état, cadence, backoff et compteurs indépendants. Une violation de
+        contrat (rapport invalide) ouvre aussitôt technical_failures critique
+        (contract_violation), distincte d'une panne soumise au seuil."""
         head, route = self._head, sweeps.ROUTES_BY_NAME[sweeps.CERTIFIED]
+        facts, violation = None, False
         try:
             report = route.page()(self._engine, limit=HEAD_PAGE_SIZE, after=None)
             facts = sweeps.validate_report(route, report, page_size=HEAD_PAGE_SIZE)
         except OrchestratorReentrancy:
             raise
-        except Exception:  # noqa: BLE001
+        except sweeps.InvalidReport:
+            violation = True
+        except Exception:  # noqa: BLE001 — page non établie
             facts = None
         now = self._monotonic()
+        head.last_unit_at = now
         if facts is not None:
             self._record_page(head.counters, facts)
             head.pages += 1
             totals["examined"] += facts.examined
             totals["established"] += facts.established
             totals["uncertain"] += facts.uncertain
+        if violation:
+            self.supervisor.raise_alert(CERTIFIED_HEAD, observability.TECHNICAL_FAILURES, observability.CRITICAL,
+                                        kind="invalid_report", contract_violation=True)
         if facts is None or not facts.selected or (facts.examined and facts.uncertain == facts.examined):
             head.failures += 1
+            if head.first_failure_at is None:
+                head.first_failure_at = now
             head.backoff_until = now + backoff_seconds(head.failures)
             if head.failures >= observability.TECHNICAL_FAILURE_THRESHOLD:
                 self.supervisor.raise_alert(CERTIFIED_HEAD, observability.TECHNICAL_FAILURES, observability.WARNING,
                                             consecutive=head.failures)
         else:
-            head.failures = 0
+            head.failures, head.first_failure_at = 0, None
             self.supervisor.recover(CERTIFIED_HEAD, observability.TECHNICAL_FAILURES)
+            self.supervisor.recover(CERTIFIED_HEAD, observability.SELECTION_STALLED)
         if facts is not None and facts.selected:
             self._supervise_page(CERTIFIED_HEAD, head, facts)
-            self._anomalies(sweeps.CERTIFIED, facts)  # même périmètre : clôture par un balayage principal
+            # Même périmètre que le principal : l'observation positive est datée sur son état (B3.2).
+            self._anomalies(sweeps.CERTIFIED, facts, self._routes[sweeps.CERTIFIED])
         head.next_eligible_at = now + HEAD_CADENCE
         return UNIT_HEAD
 
@@ -762,10 +865,14 @@ class ActivityOrchestrator:
     # ------------------------------------------------------------------
 
     def _diagnostic_unit(self) -> str:
+        """UNE unité diagnostique ; état technique PROPRE à chaque diagnostic
+        (échecs consécutifs, dernière réussite, backoff, alerte, récupération :
+        correctif R1, B2) ; la réussite d'un autre diagnostic ne récupère
+        jamais celui-ci."""
         d = self._diagnostics
-        if d.index == 0 and d.sweep_started_at is None:
-            d.sweep_started_at = self._monotonic()
-        name = diagnostics.DIAGNOSTICS[d.index]
+        name = self._settle_diagnostics(self._monotonic())
+        if name is None:
+            raise RuntimeError("aucun diagnostic exécutable")  # admissibilité vérifiée juste avant
         report = diagnostics.run_diagnostic(self._engine, name)
         d.last[name] = report
         self._supervise_diagnostic(report)
@@ -773,20 +880,28 @@ class ActivityOrchestrator:
         scope = f"diagnostic_{name}"
         if report.execution != diagnostics.SUCCEEDED:
             failures = d.failures[name] = d.failures.get(name, 0) + 1
-            d.backoff_until = now + backoff_seconds(failures)
+            d.backoff_until[name] = now + backoff_seconds(failures)  # ce diagnostic seul ; les autres poursuivent
             if failures >= observability.TECHNICAL_FAILURE_THRESHOLD:
                 self.supervisor.raise_alert(scope, observability.TECHNICAL_FAILURES, observability.WARNING,
                                             consecutive=failures, execution=report.execution)
         else:
             d.failures[name] = 0  # seule la réussite de CE diagnostic remet son compteur à zéro
+            d.last_success_at[name] = now
             self.supervisor.recover(scope, observability.TECHNICAL_FAILURES)
+            self.supervisor.recover(scope, observability.SELECTION_STALLED)
         d.index += 1  # un diagnostic échoué n'empêche jamais les suivants
+        d.last_unit_at = now
         if d.index == len(diagnostics.DIAGNOSTICS):
-            d.index, d.sweep_started_at = 0, None
-            d.next_eligible_at = now + DIAGNOSTIC_CADENCE
-            d.sweeps_completed += 1
-            self.supervisor.recover(DIAGNOSTICS, observability.SWEEP_STALLED)
+            self._complete_diagnostic_sweep(now)
         return UNIT_DIAGNOSTIC
+
+    def _complete_diagnostic_sweep(self, now: float) -> None:
+        d = self._diagnostics
+        d.index, d.sweep_started_at = 0, None
+        d.next_eligible_at = now + DIAGNOSTIC_CADENCE
+        d.sweeps_completed += 1
+        self.supervisor.recover(DIAGNOSTICS, observability.SWEEP_STALLED)
+        self.supervisor.recover(DIAGNOSTICS, observability.SELECTION_STALLED)
 
     def _supervise_diagnostic(self, report) -> None:
         """Ouverture sur observation positive (même partielle) des données
@@ -838,17 +953,63 @@ class ActivityOrchestrator:
     # Stagnations et heartbeat
     # ------------------------------------------------------------------
 
+    def _waiting_since(self, last_unit_at, *instants) -> float:
+        """Début de l'attente d'une tâche admissible : la plus tardive de la fin
+        de sa dernière unité (ou du début de session) et des instants
+        d'admissibilité (fin de cadence, fin de backoff)."""
+        reference = last_unit_at if last_unit_at is not None else (self._session_started_at or 0.0)
+        return max((reference,) + instants)
+
     def _evaluate_stalls(self, now: float) -> None:
+        """Stagnations (correctif R1, B4), toutes horloge monotone : cadence
+        nominale en cours (aucune alerte) ; admissible mais non exécuté depuis
+        le seuil (point de départ : fin de cadence, de backoff ou de la
+        dernière unité) ; sélections répétitivement échouées ; progression
+        auxiliaire suspendue ; balayage commencé non terminé. Tête certified
+        et diagnostics compris. Un processus entièrement bloqué n'évalue rien
+        (L21)."""
         for state in self._routes.values():
             route = state.route
+            threshold = route.selection_stall
+            if self._route_admissible(state, now):
+                waiting = self._waiting_since(state.last_unit_at, state.backoff_until,
+                                              0.0 if state.in_sweep else state.next_eligible_at)
+                if now - waiting >= threshold:
+                    self.supervisor.raise_alert(route.name, observability.SELECTION_STALLED, observability.WARNING,
+                                                cause=CAUSE_NOT_EXECUTED, seconds=now - waiting)
             if state.first_selection_failure_at is not None and \
-                    now - state.first_selection_failure_at >= route.selection_stall:
+                    now - state.first_selection_failure_at >= threshold:
                 self.supervisor.raise_alert(route.name, observability.SELECTION_STALLED, observability.WARNING,
+                                            cause=CAUSE_SELECTION_FAILED,
                                             seconds=now - state.first_selection_failure_at)
+            if state.progress_pending and state.pending_since is not None and now - state.pending_since >= threshold:
+                self.supervisor.raise_alert(route.name, observability.SELECTION_STALLED, observability.WARNING,
+                                            cause=CAUSE_PROGRESS_SUSPENDED, seconds=now - state.pending_since)
             if state.sweep_started_at is not None and now - state.sweep_started_at >= route.sweep_stall:
                 self.supervisor.raise_alert(route.name, observability.SWEEP_STALLED, observability.WARNING,
                                             seconds=now - state.sweep_started_at)
+        head = self._head
+        if self._head_admissible(now):
+            waiting = self._waiting_since(head.last_unit_at, head.next_eligible_at, head.backoff_until)
+            if now - waiting >= OPPORTUNITY_STALL:
+                self.supervisor.raise_alert(CERTIFIED_HEAD, observability.SELECTION_STALLED, observability.WARNING,
+                                            cause=CAUSE_NOT_EXECUTED, seconds=now - waiting)
+        if head.first_failure_at is not None and now - head.first_failure_at >= OPPORTUNITY_STALL:
+            self.supervisor.raise_alert(CERTIFIED_HEAD, observability.SELECTION_STALLED, observability.WARNING,
+                                        cause=CAUSE_SELECTION_FAILED, seconds=now - head.first_failure_at)
         d = self._diagnostics
+        in_sweep = self._diagnostics_in_sweep()
+        if in_sweep or now >= d.next_eligible_at:
+            waiting = self._waiting_since(d.last_unit_at, 0.0 if in_sweep else d.next_eligible_at)
+            runnable = any(now >= d.backoff_until.get(name, 0.0) for name in diagnostics.DIAGNOSTICS[d.index:])
+            if runnable and now - waiting >= OPPORTUNITY_STALL:
+                self.supervisor.raise_alert(DIAGNOSTICS, observability.SELECTION_STALLED, observability.WARNING,
+                                            cause=CAUSE_NOT_EXECUTED, seconds=now - waiting)
+        for name, failures in d.failures.items():
+            last = d.last_success_at.get(name, self._session_started_at or 0.0)
+            if failures and now - last >= OPPORTUNITY_STALL:
+                self.supervisor.raise_alert(f"diagnostic_{name}", observability.SELECTION_STALLED,
+                                            observability.WARNING, cause=CAUSE_SELECTION_FAILED, seconds=now - last)
         if d.sweep_started_at is not None and now - d.sweep_started_at >= DIAGNOSTIC_SWEEP_STALL:
             self.supervisor.raise_alert(DIAGNOSTICS, observability.SWEEP_STALLED, observability.WARNING,
                                         seconds=now - d.sweep_started_at)
@@ -883,33 +1044,66 @@ class ActivityOrchestrator:
         """Répète explicitement les cycles selon les cadences, jusqu'à l'arrêt
         ou la perte de coordination ; STANDBY : nouvelle tentative toutes les
         cinq secondes, aucune opération métier ; attente interruptible, aucune
-        boucle active à vide ; aucun gestionnaire de signal installé."""
-        if self._op_owner == threading.get_ident() or self._looping:
+        boucle active à vide ; aucun gestionnaire de signal installé.
+
+        Correctif R1 (R2) : une seule boucle (prise de propriété ATOMIQUE) ;
+        une fermeture concurrente légitime (entre la lecture de l'état et le
+        cycle, ou pendant STANDBY) termine la boucle normalement ; toute sortie
+        inattendue ferme proprement l'instance (arrêt demandé, unité en cours
+        rendue, libération si possible, fermeture physique), puis l'exception
+        est propagée ; coordination_lost reste terminal."""
+        if self._op_owner == threading.get_ident():
+            raise OrchestratorReentrancy("boucle depuis une unité en cours")
+        if not self._loop_lock.acquire(blocking=False):
             raise OrchestratorReentrancy("boucle déjà en cours")
-        self._looping = True
         try:
-            if self.state == CREATED:
-                self.start()
-            while self.state not in TERMINAL_STATES:
-                state = self.state
-                if state == STANDBY:
-                    if self._stop.is_set():
-                        return self.close()
-                    self._maybe_heartbeat()
-                    self._wait(STANDBY_RETRY)
-                    if not self._stop.is_set():
-                        self.start()
-                    continue
-                report = self.run_cycle()
-                if report.outcome in (STOP_REQUESTED, CYCLE_COORDINATION_LOST):
-                    continue
-                if report.outcome == IDLE:
-                    self._idle_wait()
-                else:
-                    self._wait(MIN_ACTIVE_PAUSE)
-            return self.state
+            try:
+                return self._loop()
+            except OrchestratorStateError:
+                if self.state in TERMINAL_STATES:
+                    return self.state  # fermeture concurrente légitime
+                raise
+        except BaseException:
+            self._cleanup_after_unexpected_exit()
+            raise
         finally:
-            self._looping = False
+            self._loop_lock.release()
+
+    def _loop(self) -> str:
+        if self.state == CREATED:
+            self.start()
+        while self.state not in TERMINAL_STATES:
+            state = self.state
+            if state == STANDBY:
+                if self._stop.is_set():
+                    return self.close()
+                self._maybe_heartbeat()
+                self._wait(STANDBY_RETRY)
+                if not self._stop.is_set():
+                    self.start()
+                continue
+            report = self.run_cycle()
+            if report.outcome in (STOP_REQUESTED, CYCLE_COORDINATION_LOST):
+                continue
+            if report.outcome == IDLE:
+                self._idle_wait()
+            else:
+                self._wait(MIN_ACTIVE_PAUSE)
+        return self.state
+
+    def _cleanup_after_unexpected_exit(self) -> None:
+        """Sortie inattendue de la boucle : jamais de coordination laissée
+        détenue par une instance qui ne tourne plus."""
+        try:
+            if self.state not in TERMINAL_STATES:
+                self.close()
+        except BaseException:  # noqa: BLE001 — dernier recours : session physique détruite
+            handle, self._handle = self._handle, None
+            if handle is not None:
+                try:
+                    handle.destroy()
+                except Exception:  # noqa: BLE001
+                    pass
 
     def _idle_wait(self) -> None:
         """Attente jusqu'à la prochaine admissibilité, interrompue par l'arrêt,
@@ -931,6 +1125,7 @@ class ActivityOrchestrator:
                 if self.state == RUNNING and not self._verify():
                     self._lose()
                     return
+                self._evaluate_stalls(self._monotonic())
             self._maybe_heartbeat()
 
     # ------------------------------------------------------------------
@@ -955,6 +1150,7 @@ class ActivityOrchestrator:
             "head": {"pages": self._head.pages, "failures": self._head.failures,
                      "counters": _flat(self._head.counters)},
             "diagnostics": {"index": d.index, "sweeps_completed": d.sweeps_completed, "failures": dict(d.failures),
+                            "deferred": d.deferred,
                             "last": {name: (r.execution, r.coverage, r.observations) for name, r in d.last.items()}},
             "alerts": self.supervisor.active(),
         }

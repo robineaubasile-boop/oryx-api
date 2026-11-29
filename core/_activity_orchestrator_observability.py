@@ -21,13 +21,12 @@ n'est émise que sur observation pertinente établie (décidée par
 l'orchestrateur) ; son message est factuel (« non retrouvée lors du dernier
 balayage applicable »), jamais une attestation de conformité.
 
-Confidentialité : détails restreints à des noms fermés (identifiants Python
-en minuscules) et à des valeurs entières, flottantes, booléennes ou à des
-chaînes du vocabulaire fermé ; aucune exception, aucun curseur, aucune borne,
+Confidentialité : portées, événements, champs et valeurs textuelles listés
+NOMINATIVEMENT (correctif R1, R4 : jamais une chaîne libre de forme
+plausible), valeurs numériques ou booléennes selon le champ ; aucune exception, aucun curseur, aucune borne,
 aucun identifiant ni contenu métier, aucun PID, aucune URL.
 """
 import logging
-import re
 from collections import deque
 from dataclasses import dataclass
 
@@ -64,28 +63,70 @@ RETENTION_SEVERE_SECONDS = 900.0  # strictement au-delà
 REPEAT_SECONDS = 300.0
 HEARTBEAT_SECONDS = 30.0
 
-_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
-SCOPES = ("orchestrator", "certified_head", "diagnostics")  # portées non parcours (les parcours : sweeps.ROUTE_NAMES)
+# --------------------------------------------------------------------------
+# Vocabulaire fermé NOMINATIF (correctif R1, R4) : une chaîne n'est jamais
+# admise parce qu'elle a une forme syntaxique plausible ; seuls les portées,
+# événements, champs et valeurs textuelles listés ci-dessous sont acceptés.
+# --------------------------------------------------------------------------
+
+ROUTE_SCOPES = ("certified", "pending", "termination", "sessions", "proof_purge", "campaign_proof_purge", "events",
+                "participations", "campaigns", "integrity")  # égalité avec sweeps.ROUTE_NAMES testée
+DIAGNOSTIC_NAMES = ("certified", "pending", "termination", "sessions", "proof_purge", "campaign_proof_purge",
+                    "events", "participations", "campaigns")  # égalité avec diagnostics.DIAGNOSTICS testée
+SCOPES = ("orchestrator", "certified_head", "diagnostics")
+ALLOWED_SCOPES = frozenset(ROUTE_SCOPES + SCOPES + tuple(f"diagnostic_{name}" for name in DIAGNOSTIC_NAMES))
+EVENT_NAMES = frozenset({"session_started", "coordination_attempt", "coordination_acquired", "stopped", "heartbeat"})
+
+# Champs numériques (entiers, flottants, None) et booléens.
+NUMERIC_FIELDS = frozenset({
+    "consecutive", "count", "rate", "consecutive_pages", "seconds", "duration_seconds", "overdue",
+    "max_overdue_seconds", "near", "min_margin_seconds", "anomalies", "indeterminate", "retention_anomaly",
+    "canonical_incoherence", "clock_anomaly", "session_seconds", "last_cycle_seconds", "cycles", "units",
+    "active_alerts"})
+BOOLEAN_FIELDS = frozenset({"contract_violation", "cursors_reset", "counters_reset", "alerts_reset",
+                            "restart_is_recovery"})
+# Champs textuels et leurs valeurs fermées.
+TEXT_FIELDS = {
+    "kind": frozenset({"page_unestablished", "upper_bound_failed", "selection_failed", "page_all_unestablished",
+                       "position_incoherent", "invalid_report", "cursor_incomparable", "cursor_not_progressing",
+                       "comparison_failed", "unclassified_outcome"}),
+    "mechanism": frozenset({"page", "auxiliary"}),
+    "cause": frozenset({"not_executed", "selection_failed", "progress_suspended"}),
+    "execution": frozenset({"succeeded", "incomplete", "failed"}),
+    "finding": frozenset({"anomaly_not_found_in_last_applicable_sweep", "no_nominal_overdue_observed"}),
+    "qualification": frozenset({"l15_indistinguishable"}),
+    "coordination": frozenset({"acquired", "busy", "failed", "held", "not_held", "lost"}),
+    "release": frozenset({"released", "not_held", "uncertain", "none"}),
+    "state": frozenset({"created", "acquiring", "standby", "running", "stopping", "stopped", "coordination_lost"}),
+    "last_cycle": frozenset({"idle", "unit_budget_reached", "time_budget_reached", "stop_requested",
+                             "coordination_lost", "technical_failure", "none"}),
+}
+DETAIL_FIELDS = BOOLEAN_FIELDS | NUMERIC_FIELDS | frozenset(TEXT_FIELDS)
 
 
-def _safe(value):
-    if isinstance(value, bool) or value is None:
-        return value
-    if isinstance(value, int):
-        return value
-    if isinstance(value, float):
-        return round(value, 3)
-    if isinstance(value, str) and _NAME.fullmatch(value):
-        return value  # vocabulaire fermé seulement
+def _safe(name: str, value):
+    if name in BOOLEAN_FIELDS:
+        if type(value) is bool:
+            return value
+    elif name in NUMERIC_FIELDS:
+        if value is None:
+            return None
+        if type(value) is int:
+            return value
+        if type(value) is float:
+            return round(value, 3)
+    elif name in TEXT_FIELDS:
+        if type(value) is str and value in TEXT_FIELDS[name]:
+            return value
     raise TypeError("détail d'alerte non autorisé")
 
 
 def _details(details) -> tuple:
     items = []
     for name, value in sorted(dict(details or {}).items()):
-        if not isinstance(name, str) or not _NAME.fullmatch(name):
+        if type(name) is not str or name not in DETAIL_FIELDS:
             raise TypeError("nom de détail non autorisé")
-        items.append((name, _safe(value)))
+        items.append((name, _safe(name, value)))
     return tuple(items)
 
 
@@ -142,7 +183,7 @@ class Supervisor:
     def raise_alert(self, scope: str, code: str, severity: str, **details) -> Alert | None:
         """Ouvre, répète (au plus toutes les cinq minutes) ou aggrave une
         alerte ; None si la répétition est dédupliquée."""
-        if code not in ALERT_CODES or severity not in SEVERITIES or not _NAME.fullmatch(scope):
+        if code not in ALERT_CODES or severity not in SEVERITIES or scope not in ALLOWED_SCOPES:
             raise ValueError("alerte hors vocabulaire")
         now, frozen = self._monotonic(), _details(details)
         active = self._active.get((scope, code))
@@ -185,8 +226,8 @@ class Supervisor:
 
 def event(name: str, **details) -> str:
     """Événement structuré (démarrage, heartbeat, arrêt...) : nom et détails
-    fermés seulement ; rend le message journalisé."""
-    if not _NAME.fullmatch(name):
+    du vocabulaire fermé nominatif seulement ; rend le message journalisé."""
+    if name not in EVENT_NAMES:
         raise ValueError("événement hors vocabulaire")
     message = f"activity_orchestrator_{name}" + "".join(f" {k}={v}" for k, v in _details(details))
     _log(logging.INFO, message)

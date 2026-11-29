@@ -239,9 +239,12 @@ def test_the_classification_table_is_explicit_complete_and_keeps_historical_mean
     assert c(R["proof_purge"], "still_present", "technical_uncertainty") == sweeps.UNCERTAIN
     assert c(R["participations"], "blocked", "event_scope_remaining") == sweeps.LEGITIMATE_BLOCK
     assert c(R["participations"], "conflict", "dependency_changed") == sweeps.DEPENDENCY_CHANGED
-    assert c(R["campaigns"], "unknown", "scan_budget_exceeded") == sweeps.UNCERTAIN
+    # Correctif R1 (B3.1) : la NATURE du motif est conservée, la certitude reste celle de l'issue.
+    assert c(R["campaigns"], "unknown", "scan_budget_exceeded") == sweeps.CAPACITY_LIMIT
+    assert sweeps.is_uncertain(R["campaigns"], "unknown", "scan_budget_exceeded")
     assert c(R["campaigns"], "not_admissible", "deadline_unestablished") == sweeps.DEADLINE_UNESTABLISHED
-    assert c(R["termination"], "unknown", "clock_incoherent") == sweeps.UNCERTAIN
+    assert c(R["termination"], "unknown", "clock_incoherent") == sweeps.CLOCK_ANOMALY
+    assert sweeps.is_uncertain(R["termination"], "unknown", "clock_incoherent")
     assert c(R["proof_purge"], "not_admissible", "clock_incoherent") == sweeps.CLOCK_ANOMALY
     assert c(R["events"], "conflict", "identity_changed") == sweeps.IDENTITY_CHANGED
     assert c(R["events"], "unconfirmed", "unconfirmed_commit") == sweeps.UNCERTAIN
@@ -574,11 +577,12 @@ def test_partial_degradation_needs_three_non_empty_pages_and_ignores_empty_ones(
 
 def test_a_ninety_percent_unknown_page_degrades_and_an_established_technical_resolution_does_not(monkeypatch):
     route = R["certified"]
+    full = cursor_for(route, 1)  # page pleine : curseur de la frontière obligatoire (correctif R1, R1)
     facts = sweeps.validate_report(route, report_for(route, {"unknown": 4, ("resolved", "technical_uncertainty"): 1},
-                                                     page_size=5), page_size=5)
+                                                     next_cursor=full), page_size=5)
     assert (facts.uncertain, facts.established) == (4, 1)
-    facts = sweeps.validate_report(route, report_for(route, {("resolved", "technical_uncertainty"): 5}, page_size=5),
-                                   page_size=5)
+    facts = sweeps.validate_report(route, report_for(route, {("resolved", "technical_uncertainty"): 5},
+                                                     next_cursor=full), page_size=5)
     assert (facts.uncertain, facts.established) == (0, 5)
     purge = R["proof_purge"]
     facts = sweeps.validate_report(purge, report_for(purge, {("absent", "unconfirmed_commit"): 3, "absent": 2,
@@ -620,8 +624,11 @@ def test_selection_and_sweep_stalls_alert_only_after_failures_or_an_unfinished_s
     h = Harness(monkeypatch)
     orc = _running(h)
     _until_idle(orc)
-    h.clock.advance(3600.0)  # cadence nominale dépassée sans échec : aucune stagnation
+    h.clock.advance(20.0)  # toutes les tâches dans leur cadence nominale : aucune stagnation
     orc._evaluate_stalls(h.clock())
+    for _ in range(120):  # une heure de fonctionnement normal : cadences honorées, aucune stagnation
+        h.clock.advance(30.0)
+        _until_idle(orc)
     assert not [a for a in orc.supervisor.emitted if a.code in (observability.SELECTION_STALLED,
                                                                  observability.SWEEP_STALLED)]
     h.bounds.scripts["campaigns"] = [sweeps.BoundRead(sweeps.BOUND_FAILED)] * 100
@@ -759,7 +766,7 @@ def test_a_failed_diagnostic_never_blocks_the_following_ones(monkeypatch):
         if orc._diagnostics.sweeps_completed:
             break
         orc.run_cycle()
-        h.clock.now = max(h.clock(), orc._diagnostics.backoff_until)
+        h.clock.now = max([h.clock()] + list(orc._diagnostics.backoff_until.values()))
     assert h.diagnostics.calls == list(diagnostics.DIAGNOSTICS)
     assert orc._diagnostics.last["pending"].execution == diagnostics.FAILED
 
@@ -1000,10 +1007,12 @@ def test_a_new_instance_resets_everything_without_a_fictitious_recovery(monkeypa
 @pytest.mark.parametrize("name", sweeps.ROUTE_NAMES)
 def test_every_historical_outcome_and_reason_validates_with_an_exact_breakdown(name):
     route = R[name]
-    for outcome in route.outcomes:
-        for reason in (None,) + tuple(route.reasons):
+    # Issues et motifs RÉELLEMENT possibles du parcours (vocabulaire commun de la PR 1 restreint par parcours).
+    for outcome in route.possible or route.outcomes:
+        for reason in (None,) + tuple(route.possible_reasons or route.reasons):
             resolutions = (("rejected", "not_authorized", 1),) if outcome == "resolved_and_purged" else ()
-            report = report_for(route, {(outcome, reason): 1}, resolutions=resolutions)
+            cursor = cursor_for(route, 1) if route.page_size == 1 else None  # page pleine : curseur obligatoire
+            report = report_for(route, {(outcome, reason): 1}, resolutions=resolutions, next_cursor=cursor)
             facts = sweeps.validate_report(route, report, page_size=route.page_size)
             assert facts.examined == 1 and facts.reason_counts == ((outcome, reason, 1),)
 
