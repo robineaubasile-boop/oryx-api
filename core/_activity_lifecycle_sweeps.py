@@ -580,11 +580,13 @@ def validate_report(route: Route, report, *, page_size: int) -> PageFacts:
     § 4 ; invariants complétés par le correctif R1). Aucune requête SQL."""
     if type(report) is not route.report_type:
         raise InvalidReport("type")
-    if report.selection != route.selection:
-        raise InvalidReport("selection")
+    if type(report.selection) is not str or report.selection != route.selection:
+        raise InvalidReport("selection")  # type EXACT avant toute comparaison (correctif R3, B1-R3)
     if type(report.selected) is not bool:
         raise InvalidReport("selected")
     raw = _raw_counts(report)
+    if any(type(outcome) is not str for outcome, _ in raw):
+        raise InvalidReport("vocabulaire")  # type EXACT avant toute comparaison ou clé de dictionnaire
     if tuple(outcome for outcome, _ in raw) != tuple(route.outcomes):
         raise InvalidReport("vocabulaire")  # ordre exact, aucun doublon, aucune issue manquante
     counts = {outcome: _count(value, outcome) for outcome, value in raw}
@@ -610,6 +612,8 @@ def validate_report(route: Route, report, *, page_size: int) -> PageFacts:
         if type(entry) is not tuple or len(entry) != 3:
             raise InvalidReport("ventilation")
         outcome, reason, value = entry
+        if type(outcome) is not str or (reason is not None and type(reason) is not str):
+            raise InvalidReport("ventilation_type")  # type EXACT avant tout hachage ou vocabulaire (B1-R3)
         if outcome not in per_outcome or (reason is not None and reason not in route.reasons):
             raise InvalidReport("ventilation_vocabulaire")
         if reason is not None and route.possible_reasons and reason not in route.possible_reasons:
@@ -645,8 +649,9 @@ def validate_report(route: Route, report, *, page_size: int) -> PageFacts:
     if route.resolutions:
         total, seen_resolutions = 0, set()
         for entry in resolutions:
-            if type(entry) is not tuple or len(entry) != 3 or entry[:2] not in cl.ADMITTED_RESOLUTIONS:
-                raise InvalidReport("resolutions")
+            if type(entry) is not tuple or len(entry) != 3 or type(entry[0]) is not str or \
+                    type(entry[1]) is not str or entry[:2] not in cl.ADMITTED_RESOLUTIONS:
+                raise InvalidReport("resolutions")  # types EXACTS avant le vocabulaire fermé (B1-R3)
             if entry[:2] in seen_resolutions or _count(entry[2], "resolution") == 0:
                 raise InvalidReport("resolutions_doublon")  # sans doublon, compteurs strictement positifs
             seen_resolutions.add(entry[:2])
