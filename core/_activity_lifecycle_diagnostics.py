@@ -286,7 +286,9 @@ def _proof_purge_probes(now):
 def _campaign_proof_probes(now):
     p, c = ProductActivityProof, ProductCampaign
     deadline = sl._potential_deadline()
-    unreliable = _unreliable(*_campaign_unreliable(c, now), _future(now, p.created_at))
+    # Correctif de clôture B1 : instants historiques de la preuve vérifiés par la primitive PR 4
+    # (created_at, certified_at, resolved_at) ; jamais purge_after_at (échéance contractuelle).
+    unreliable = _unreliable(*_campaign_unreliable(c, now), _future(now, p.created_at, p.certified_at, p.resolved_at))
     applicable = and_(c.status != common.PLANNED, not_(unreliable))
     reached = and_(applicable, _deadline_reached(deadline, now))
     statement = (select(
