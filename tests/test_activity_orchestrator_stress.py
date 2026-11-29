@@ -398,8 +398,9 @@ def test_l17_the_final_campaign_purge_runs_inside_the_full_scheduler(db, clock, 
     started = time.monotonic()
     certified = orc._routes["certified"]
 
-    def certified_done():
-        return sum(v for key, v in certified.session_counters.items() if key[0] == "outcome")
+    def certified_remaining():  # vérité PostgreSQL : parcours ET réexamen de tête comptés
+        [(remaining,)] = sql(db, "SELECT count(*) FROM product_activity_proof_registry WHERE status = 'certified'").all()
+        return remaining
     try:
         assert orc.start() == O.RUNNING
         real_verify = orc._verify
@@ -416,7 +417,7 @@ def test_l17_the_final_campaign_purge_runs_inside_the_full_scheduler(db, clock, 
             durations.append(report.duration)
             overruns += report.budget_exceeded
             # Tentative de purge finale exécutée par l'anneau (purgée ou budget L17) ET backlog certified examiné.
-            if state.sweeps_completed and certified_done() >= CERTIFIED_BACKLOG:
+            if state.sweeps_completed and certified_remaining() == 0:
                 break
         elapsed = time.monotonic() - started
         _, peak = tracemalloc.get_traced_memory()
@@ -434,7 +435,9 @@ def test_l17_the_final_campaign_purge_runs_inside_the_full_scheduler(db, clock, 
         assert (purged == 1 and present == 0) or (budget >= 1 and present == 1), (purged, budget, present)
         purge_units = [(start, d) for task, kind, start, d in timeline.units if task == "campaigns" and kind == "page"]
         purge_start, purge_seconds = max(purge_units, key=lambda unit: unit[1])  # unité lourde de purge finale
-        certified_starts = [start for task, kind, start, _ in timeline.units if task == "certified" and kind == "page"]
+        # Opportunités certified : pages du parcours ET pages du réexamen de tête (mêmes preuves).
+        certified_starts = [start for task, kind, start, _ in timeline.units
+                            if (task, kind) in (("certified", O.UNIT_PAGE), (O.CERTIFIED_HEAD, O.UNIT_HEAD))]
         before = sum(start < purge_start for start in certified_starts)
         after = sum(start > purge_start for start in certified_starts)
         assert before >= 2 and after >= 2, (before, after)  # opportunités certified avant ET après l'unité lourde
@@ -443,7 +446,7 @@ def test_l17_the_final_campaign_purge_runs_inside_the_full_scheduler(db, clock, 
                                 if key[0] == "outcome" and value))
         [(finalized,)] = sql(db, "SELECT count(*) FROM product_activity_proof_registry WHERE status = 'finalized'"
                              ).all()
-        assert certified_done() >= CERTIFIED_BACKLOG
+        assert certified_remaining() == 0 and finalized == CERTIFIED_BACKLOG  # chaque preuve finalisée une fois
         terminated = orc._routes["termination"].session_counters.get(("outcome", "cancelled", None), 0)
         assert terminated > 0  # les autres parcours progressent pendant la charge
         progress = {name: sum(v for key, v in route.session_counters.items() if key[0] == "outcome")
@@ -456,7 +459,7 @@ def test_l17_the_final_campaign_purge_runs_inside_the_full_scheduler(db, clock, 
                       certified_before_purge=before, certified_after_purge=after,
                       certified_gap=_percentiles(timeline.gaps("certified")),
                       certified_gap_across_purge=round(max(spanning), 4) if spanning else None,
-                      certified_outcomes=outcomes, finalized_in_registry=finalized,
+                      certified_outcomes=outcomes, head_pages=orc._head.pages, finalized_in_registry=finalized,
                       termination_gap=_percentiles(timeline.gaps("termination")),
                       terminated=terminated, route_progress=progress, stop_seconds=round(stop_seconds, 3),
                       python_peak_mb=round(peak / 1e6, 2), deadlocks_checked_by_fixture=True)
