@@ -562,10 +562,14 @@ _REQUIRED_SUBCOUNTERS = {
 
 def _raw_counts(report) -> tuple:
     """Compteurs BRUTS dans l'ordre du rapport, avant toute conversion en
-    dictionnaire (qui masquerait un doublon)."""
-    raw = getattr(report, "counts", None) if type(report) is cb.PageReport else None
-    if raw is None:
+    dictionnaire (qui masquerait un doublon). cb.PageReport : champ counts lu
+    DIRECTEMENT et validé, y compris None (correctif R2, B2-R2 : jamais le
+    repli counters(), dont dict(None) lèverait TypeError hors InvalidReport) ;
+    autres types : champs entiers fixes de la dataclass (counters() sans
+    conversion)."""
+    if type(report) is not cb.PageReport:
         return tuple(report.counters().items())
+    raw = object.__getattribute__(report, "counts")  # champ réel, jamais le __getattr__ des issues
     if type(raw) is not tuple or any(type(entry) is not tuple or len(entry) != 2 for entry in raw):
         raise InvalidReport("compteurs_bruts")
     return raw

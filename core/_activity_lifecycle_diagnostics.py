@@ -246,11 +246,13 @@ def _termination_probes(now):
 
 
 def _sessions_probes(now):
-    v, c = ProductActivitySession, ProductCampaign
+    v, s, c = ProductActivitySession, ProductCampaignParticipant, ProductCampaign
     idle = _deadline_reached(v.idle_expires_at, now)
     # Une visite d'une campagne jamais activée (planned) est hors contrat (PR 3) : indéterminable.
-    unreliable = _unreliable(*_campaign_unreliable(c, now), c.status == common.PLANNED,
-                             _future(now, v.opened_at, v.last_activity_at))
+    # Instants historiques vérifiés : ceux de participation_lifecycle._stored_instants (campagne,
+    # participation parente, visite ouverte) ; jamais les bornes contractuelles (fenêtre, close_by_at).
+    unreliable = _unreliable(*_campaign_unreliable(c, now), *_participation_unreliable(s, now),
+                             c.status == common.PLANNED, _future(now, v.opened_at, v.last_activity_at))
     reliable = not_(unreliable)
     retained = and_(reliable, sl._potential_deadline() > now)
     expired = and_(reliable, _deadline_reached(sl._potential_deadline(), now))
@@ -258,8 +260,12 @@ def _sessions_probes(now):
         _count(idle, retained),
         func.max(_seconds(now - v.idle_expires_at)).filter(and_(idle, retained)),
         _count(idle, expired),
-        _count(idle, unreliable))
-        .select_from(v).outerjoin(c, c.id == v.campaign_id).where(v.finalized_at.is_(None)))
+        # Correctif R2 (B1-R2) : indéterminable QUELLE QUE SOIT l'échéance nominale d'inactivité, qui
+        # dérive elle-même d'un instant non fiable (idle_expires_at = last_activity_at + 30 min).
+        _count(unreliable))
+        .select_from(v)
+        .outerjoin(s, and_(s.campaign_id == v.campaign_id, s.user_id == v.user_id))
+        .outerjoin(c, c.id == v.campaign_id).where(v.finalized_at.is_(None)))
     return ((statement, (OVERDUE, MAX_OVERDUE_SECONDS, RETENTION_EXPIRED, INDETERMINATE)),)
 
 
