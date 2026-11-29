@@ -132,6 +132,13 @@ class PageReport:
     conflict: int
     unknown: int
     next_cursor: object
+    # Enrichissement ADDITIF (lot 2C, PR 5) : valeurs par défaut pour les
+    # constructions historiques ; toute page produite par _page les renseigne.
+    # absent_unconfirmed : parmi absent, ceux constatés après un COMMIT
+    # incertain de purge ; reason_counts : ((issue, motif, nombre), ...),
+    # ventilation complète des issues (aucun identifiant, aucun texte libre).
+    absent_unconfirmed: int = 0
+    reason_counts: tuple = ()
 
     def counters(self) -> dict:
         return {outcome: getattr(self, outcome) for outcome in OUTCOMES}
@@ -257,17 +264,28 @@ def _log(message: str, *args) -> None:
         pass
 
 
+def _reason_counts(reasons: dict, outcomes: tuple) -> tuple:
+    """Ventilation ordonnée ((issue, motif, nombre), ...) : ordre du
+    vocabulaire des issues, puis motif (None d'abord). Ajout de la PR 5."""
+    return tuple((outcome, reason, count) for (outcome, reason), count in sorted(
+        reasons.items(), key=lambda item: (outcomes.index(item[0][0]), item[0][1] is not None, item[0][1] or "")))
+
+
 def _page(engine, selection: str, select, process, limit, after) -> PageReport:
     # Entrée validée AVANT toute connexion (TypeError, InvalidProductAnalyticsInput).
     engine = _require_engine(engine)
     proof_lifecycle._require_limit(limit)
     proof_lifecycle._require_cursor(after, selection)
     status, page = finalization_boundary._transaction(engine, _owned(lambda db: select(db, limit=limit, after=after)))
-    counts = dict.fromkeys(OUTCOMES, 0)
+    counts, reasons = dict.fromkeys(OUTCOMES, 0), {}
     selected = status != finalization_boundary._FAILED  # lecture seule : un COMMIT perdu ne l'invalide pas
     for proof_id in (page.proof_ids if selected else ()):
-        counts[process(engine, proof_id=proof_id).outcome] += 1
+        outcome = process(engine, proof_id=proof_id)
+        counts[outcome.outcome] += 1
+        reasons[(outcome.outcome, outcome.reason)] = reasons.get((outcome.outcome, outcome.reason), 0) + 1
+    absent_unconfirmed = reasons.get((ABSENT, UNCONFIRMED_COMMIT), 0)
     report = PageReport(selection, selected, sum(counts.values()), next_cursor=page.next_cursor if selected else None,
+                        absent_unconfirmed=absent_unconfirmed, reason_counts=_reason_counts(reasons, OUTCOMES),
                         **counts)
     _log("activity_proof_lifecycle selection=%s selected=%s examined=%d " +
          " ".join(f"{outcome}=%d" for outcome in OUTCOMES), selection, selected, report.examined,

@@ -118,6 +118,9 @@ class FinalizationPageReport:
     still_present: int
     absent_unconfirmed: int
     next_cursor: object
+    # Enrichissement ADDITIF (lot 2C, PR 5) : ventilation ((issue, motif,
+    # nombre), ...) ; valeur par défaut pour les constructions historiques.
+    reason_counts: tuple = ()
 
     def counters(self) -> dict:
         return {outcome: getattr(self, outcome) for outcome in FINALIZATION_OUTCOMES}
@@ -147,6 +150,9 @@ class PurgePageReport:
     interactions: int
     sessions: int
     next_cursor: object
+    # Enrichissement ADDITIF (lot 2C, PR 5) : ventilation ((issue, motif,
+    # nombre), ...) ; valeur par défaut pour les constructions historiques.
+    reason_counts: tuple = ()
 
     def counters(self) -> dict:
         return {outcome: getattr(self, outcome) for outcome in PURGE_OUTCOMES}
@@ -183,6 +189,13 @@ def _guarded(action, unknown):
         return action()
     except Exception:  # noqa: BLE001 — jamais une exception pour l'appelant
         return unknown
+
+
+def _reason_counts(reasons: dict, outcomes: tuple) -> tuple:
+    """Ventilation ordonnée ((issue, motif, nombre), ...) : ordre du
+    vocabulaire des issues, puis motif (None d'abord). Ajout de la PR 5."""
+    return tuple((outcome, reason, count) for (outcome, reason), count in sorted(
+        reasons.items(), key=lambda item: (outcomes.index(item[0][0]), item[0][1] is not None, item[0][1] or "")))
 
 
 def _select(engine, select, limit, after):
@@ -246,14 +259,16 @@ def finalize_sessions_page(engine, *, limit: int = participation_lifecycle.DEFAU
     participation_lifecycle._require_limit(limit)
     participation_lifecycle._require_cursor(after, participation_lifecycle.SessionCursor)
     selected, page = _select(engine, participation_lifecycle.select_idle_session_candidates, limit, after)
-    counts, absent_unconfirmed = dict.fromkeys(FINALIZATION_OUTCOMES, 0), 0
+    counts, absent_unconfirmed, reasons = dict.fromkeys(FINALIZATION_OUTCOMES, 0), 0, {}
     for session_id in (page.session_ids if selected else ()):
         outcome = finalize_session(engine, session_id=session_id)
         counts[outcome.outcome] += 1
         absent_unconfirmed += outcome.outcome == ABSENT and outcome.reason == UNCONFIRMED_COMMIT
+        reasons[(outcome.outcome, outcome.reason)] = reasons.get((outcome.outcome, outcome.reason), 0) + 1
     report = FinalizationPageReport(participation_lifecycle.SESSION_FINALIZATION, selected, sum(counts.values()),
                                     absent_unconfirmed=absent_unconfirmed,
-                                    next_cursor=page.next_cursor if selected else None, **counts)
+                                    next_cursor=page.next_cursor if selected else None,
+                                    reason_counts=_reason_counts(reasons, FINALIZATION_OUTCOMES), **counts)
     _log("activity_session_lifecycle selection=%s selected=%s examined=%d " +
          " ".join(f"{outcome}=%d" for outcome in FINALIZATION_OUTCOMES) + " absent_unconfirmed=%d",
          report.selection, selected, report.examined, *counts.values(), absent_unconfirmed)
@@ -303,15 +318,17 @@ def purge_participations_page(engine, *, limit: int = participation_lifecycle.DE
     participation_lifecycle._require_limit(limit)
     participation_lifecycle._require_cursor(after, participation_lifecycle.ParticipationCursor)
     selected, page = _select(engine, participation_lifecycle.select_purgeable_participation_candidates, limit, after)
-    counts, absent_unconfirmed, interactions, visits = dict.fromkeys(PURGE_OUTCOMES, 0), 0, 0, 0
+    counts, absent_unconfirmed, interactions, visits, reasons = dict.fromkeys(PURGE_OUTCOMES, 0), 0, 0, 0, {}
     for campaign_id, user_id in (page.participations if selected else ()):
         outcome = purge_participation(engine, campaign_id=campaign_id, user_id=user_id)
         counts[outcome.outcome] += 1
         absent_unconfirmed += outcome.outcome == ABSENT and outcome.reason == UNCONFIRMED_COMMIT
         interactions, visits = interactions + outcome.interactions, visits + outcome.sessions
+        reasons[(outcome.outcome, outcome.reason)] = reasons.get((outcome.outcome, outcome.reason), 0) + 1
     report = PurgePageReport(participation_lifecycle.PARTICIPATION_PURGE, selected, sum(counts.values()),
                              absent_unconfirmed=absent_unconfirmed, interactions=interactions, sessions=visits,
-                             next_cursor=page.next_cursor if selected else None, **counts)
+                             next_cursor=page.next_cursor if selected else None,
+                             reason_counts=_reason_counts(reasons, PURGE_OUTCOMES), **counts)
     _log("activity_participation_lifecycle selection=%s selected=%s examined=%d " +
          " ".join(f"{outcome}=%d" for outcome in PURGE_OUTCOMES) +
          " absent_unconfirmed=%d interactions=%d sessions=%d",
