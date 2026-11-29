@@ -1383,9 +1383,12 @@ def test_the_nine_diagnostics_observe_the_forged_dataset_without_any_identifier(
 
 def test_diagnostic_deadlines_are_exact_at_equality_and_one_microsecond_around(db, clock, dataset):  # noqa: F811
     [deadline] = sql(db, "SELECT close_by_at FROM product_campaigns WHERE id = :c", c=dataset["open"]).one()
-    for offset, overdue in ((-1, 2), (0, 4), (1, 4)):  # + campagnes ouverte et hors contrat (même close_by_at)
+    # + campagne ouverte (même close_by_at) ; la campagne hors contrat (même close_by_at) n'est jamais un retard
+    # établi : comptée indéterminable (correctif R1, B1).
+    for offset, overdue in ((-1, 2), (0, 3), (1, 3)):
         clock.set(deadline.astimezone(timezone.utc) + timedelta(microseconds=offset))
-        assert diagnostics.run_diagnostic(db, "termination").value("overdue") == overdue
+        report = diagnostics.run_diagnostic(db, "termination")
+        assert (report.value("overdue"), report.value("indeterminate")) == (overdue, 1)
 
 
 def test_the_certified_margin_and_the_deadline_near_threshold(db, clock):  # noqa: F811

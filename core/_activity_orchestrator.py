@@ -190,16 +190,19 @@ class _HeadState:
 
 @dataclass(eq=False, repr=False)
 class _DiagnosticState:
+    """État de la tâche diagnostique. failures : échecs consécutifs PROPRES à
+    chaque diagnostic (correctif R1, B2) : la réussite d'un diagnostic ne
+    réinitialise jamais le compteur d'un autre."""
     index: int = 0
     sweep_started_at: float | None = None
     next_eligible_at: float = 0.0
     backoff_until: float = 0.0
-    failures: int = 0
+    failures: dict = field(default_factory=dict)
     sweeps_completed: int = 0
     last: dict = field(default_factory=dict)
 
     def __repr__(self) -> str:
-        return f"_DiagnosticState(index={self.index} failures={self.failures})"
+        return f"_DiagnosticState(index={self.index} failing={sum(1 for n in self.failures.values() if n)})"
 
 
 @dataclass(frozen=True, slots=True)
@@ -767,15 +770,16 @@ class ActivityOrchestrator:
         d.last[name] = report
         self._supervise_diagnostic(report)
         now = self._monotonic()
+        scope = f"diagnostic_{name}"
         if report.execution != diagnostics.SUCCEEDED:
-            d.failures += 1
-            d.backoff_until = now + backoff_seconds(d.failures)
-            if d.failures >= observability.TECHNICAL_FAILURE_THRESHOLD:
-                self.supervisor.raise_alert(DIAGNOSTICS, observability.TECHNICAL_FAILURES, observability.WARNING,
-                                            consecutive=d.failures)
+            failures = d.failures[name] = d.failures.get(name, 0) + 1
+            d.backoff_until = now + backoff_seconds(failures)
+            if failures >= observability.TECHNICAL_FAILURE_THRESHOLD:
+                self.supervisor.raise_alert(scope, observability.TECHNICAL_FAILURES, observability.WARNING,
+                                            consecutive=failures, execution=report.execution)
         else:
-            d.failures = 0
-            self.supervisor.recover(DIAGNOSTICS, observability.TECHNICAL_FAILURES)
+            d.failures[name] = 0  # seule la réussite de CE diagnostic remet son compteur à zéro
+            self.supervisor.recover(scope, observability.TECHNICAL_FAILURES)
         d.index += 1  # un diagnostic échoué n'empêche jamais les suivants
         if d.index == len(diagnostics.DIAGNOSTICS):
             d.index, d.sweep_started_at = 0, None
@@ -785,17 +789,19 @@ class ActivityOrchestrator:
         return UNIT_DIAGNOSTIC
 
     def _supervise_diagnostic(self, report) -> None:
-        """Ouverture sur observation positive (même partielle) ; récupération
-        seulement sur diagnostic RÉUSSI du même périmètre, couverture
-        nominale, absence OBSERVÉE (jamais sur None, échec ou lecture
-        partielle)."""
+        """Ouverture sur observation positive (même partielle) des données
+        fiables ; récupération seulement sur absence ÉTABLIE ET CONCLUSIVE
+        (diagnostic réussi du même périmètre, couverture nominale, 0 observé,
+        aucune échéance indéterminable : correctif R1, B1) — jamais sur None,
+        échec, lecture partielle ni échéance indéterminable."""
         scope = f"diagnostic_{report.diagnostic}"
         overdue, worst = report.value(diagnostics.OVERDUE), report.value(diagnostics.MAX_OVERDUE_SECONDS)
+        conclusive = report.conclusive()
         if report.kind == diagnostics.BUSINESS:
             if overdue:
                 self.supervisor.raise_alert(scope, observability.BUSINESS_DEADLINE_OVERDUE, observability.WARNING,
                                             overdue=overdue, max_overdue_seconds=worst)
-            elif report.established(diagnostics.OVERDUE):
+            elif report.absence_established(diagnostics.OVERDUE):
                 self.supervisor.recover(scope, observability.BUSINESS_DEADLINE_OVERDUE)
         else:
             if overdue:
@@ -804,9 +810,9 @@ class ActivityOrchestrator:
                 if worst is not None and worst > observability.RETENTION_SEVERE_SECONDS:
                     self.supervisor.raise_alert(scope, observability.RETENTION_OVERDUE_SEVERE,
                                                 observability.CRITICAL, overdue=overdue, max_overdue_seconds=worst)
-                elif worst is not None and report.established(diagnostics.MAX_OVERDUE_SECONDS):
+                elif worst is not None and conclusive and report.established(diagnostics.MAX_OVERDUE_SECONDS):
                     self.supervisor.recover(scope, observability.RETENTION_OVERDUE_SEVERE)
-            elif report.established(diagnostics.OVERDUE):
+            elif report.absence_established(diagnostics.OVERDUE):
                 self.supervisor.recover(scope, observability.RETENTION_OVERDUE,
                                         finding="no_nominal_overdue_observed")
                 self.supervisor.recover(scope, observability.RETENTION_OVERDUE_SEVERE,
@@ -816,13 +822,15 @@ class ActivityOrchestrator:
             if near and margin is not None and margin <= observability.CERTIFIED_NEAR_SECONDS:
                 self.supervisor.raise_alert(scope, observability.CERTIFIED_DEADLINE_NEAR, observability.WARNING,
                                             near=near, min_margin_seconds=margin)
-            elif near == 0 and report.established(diagnostics.NEAR_DEADLINE):
+            elif report.absence_established(diagnostics.NEAR_DEADLINE):
                 self.supervisor.recover(scope, observability.CERTIFIED_DEADLINE_NEAR)
         anomalies = report.value(diagnostics.ANOMALIES)
-        if anomalies:
+        indeterminate = report.value(diagnostics.INDETERMINATE)
+        if anomalies or indeterminate:
             self.supervisor.raise_alert(scope, observability.INTEGRITY_ANOMALY, observability.WARNING,
-                                        anomalies=anomalies)
-        elif anomalies == 0 and report.established(diagnostics.ANOMALIES):
+                                        anomalies=anomalies, indeterminate=indeterminate)
+        elif conclusive and (report.absence_established(diagnostics.ANOMALIES)
+                             or report.diagnostic in diagnostics.ANOMALIES_UNOBSERVABLE):
             self.supervisor.recover(scope, observability.INTEGRITY_ANOMALY,
                                     finding="anomaly_not_found_in_last_applicable_sweep")
 
@@ -946,7 +954,7 @@ class ActivityOrchestrator:
             "units": self._units, "ring_position": self._ring_position, "routes": routes,
             "head": {"pages": self._head.pages, "failures": self._head.failures,
                      "counters": _flat(self._head.counters)},
-            "diagnostics": {"index": d.index, "sweeps_completed": d.sweeps_completed, "failures": d.failures,
+            "diagnostics": {"index": d.index, "sweeps_completed": d.sweeps_completed, "failures": dict(d.failures),
                             "last": {name: (r.execution, r.coverage, r.observations) for name, r in d.last.items()}},
             "alerts": self.supervisor.active(),
         }
