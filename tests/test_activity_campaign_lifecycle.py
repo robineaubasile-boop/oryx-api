@@ -2370,6 +2370,10 @@ def test_nothing_calls_the_campaign_lifecycle_outside_the_tests_and_the_document
         if relative.parts[0] in ("tests", "docs"):
             continue
         source = path.read_text(encoding="utf-8", errors="ignore")
+        from tests.activity_orchestrator_support import PR5_MODULES, check_pr5_module
+        if path in PR5_MODULES:
+            check_pr5_module(path)  # V0-T08 Lot 2C PR 5 (nominatif) : orchestrateur dormant
+            continue
         if any(marker in source for marker in markers):
             offenders.append(str(relative))
     assert offenders == []
