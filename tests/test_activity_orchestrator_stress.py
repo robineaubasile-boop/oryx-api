@@ -444,7 +444,7 @@ def test_l17_the_final_campaign_purge_runs_inside_the_full_scheduler(db, clock, 
         spanning = [b - a for a, b in zip(certified_starts, certified_starts[1:]) if a < purge_start < b]
         outcomes = tuple(sorted((key[1], key[2], value) for key, value in certified.session_counters.items()
                                 if key[0] == "outcome" and value))
-        [(finalized,)] = sql(db, "SELECT count(*) FROM product_activity_proof_registry WHERE status = 'finalized'"
+        [(finalized,)] = sql(db, "SELECT count(*) FROM product_activity_proof_registry WHERE status = 'recorded'"
                              ).all()
         assert certified_remaining() == 0 and finalized == CERTIFIED_BACKLOG  # chaque preuve finalisée une fois
         terminated = orc._routes["termination"].session_counters.get(("outcome", "cancelled", None), 0)
@@ -459,7 +459,7 @@ def test_l17_the_final_campaign_purge_runs_inside_the_full_scheduler(db, clock, 
                       certified_before_purge=before, certified_after_purge=after,
                       certified_gap=_percentiles(timeline.gaps("certified")),
                       certified_gap_across_purge=round(max(spanning), 4) if spanning else None,
-                      certified_outcomes=outcomes, head_pages=orc._head.pages, finalized_in_registry=finalized,
+                      certified_outcomes=outcomes, head_pages=orc._head.pages, recorded_in_registry=finalized,
                       termination_gap=_percentiles(timeline.gaps("termination")),
                       terminated=terminated, route_progress=progress, stop_seconds=round(stop_seconds, 3),
                       python_peak_mb=round(peak / 1e6, 2), deadlocks_checked_by_fixture=True)
