@@ -57,6 +57,14 @@ O = orchestrator
 R = sweeps.ROUTES_BY_NAME
 
 
+def _until_idle(orc, limit=300):
+    """Cycles jusqu'à l'inactivité, BORNÉS : une régression échoue au lieu de boucler."""
+    for _ in range(limit):
+        if orc.run_cycle().outcome == O.IDLE:
+            return
+    raise AssertionError("aucune inactivité atteinte en %d cycles" % limit)
+
+
 # ==========================================================================
 # A. Dormance, contrats statiques et registre fermé (sans base)
 # ==========================================================================
@@ -276,7 +284,9 @@ def test_the_first_turn_follows_the_ring_and_the_head_takes_position_eleven(monk
         h.pages.endless(name)
     log = h.tasks(monkeypatch)
     orc = _running(h)
-    while len(log) < 26:
+    for _ in range(40):
+        if len(log) >= 26:
+            break
         orc.run_cycle()
     assert log[:13] == ["certified", "termination", "pending", "proof_purge", "campaign_proof_purge", "events",
                         "certified", "participations", "sessions", "campaigns", "certified_head", "integrity",
@@ -324,16 +334,14 @@ def test_non_admissible_positions_are_skipped_and_a_full_empty_turn_ends_the_cyc
     orc = _running(h)
     first = orc.run_cycle()
     assert first.outcome == O.UNIT_BUDGET_REACHED
-    while (report := orc.run_cycle()).outcome != O.IDLE:
-        pass
+    _until_idle(orc)
     assert orc.run_cycle().outcome == O.IDLE and orc.run_cycle().units == 0
 
 
 def test_cadences_start_after_the_sweep_with_exact_equality_and_no_catch_up(monkeypatch):
     h = Harness(monkeypatch)
     orc = _running(h)
-    while orc.run_cycle().outcome != O.IDLE:
-        pass
+    _until_idle(orc)
     state = orc._routes["events"]
     completed = state.last_sweep_completed_at
     assert state.next_eligible_at == completed + 60.0
@@ -343,8 +351,7 @@ def test_cadences_start_after_the_sweep_with_exact_equality_and_no_catch_up(monk
     h.clock.now = completed + 60.0  # égalité : admissible
     assert orc._route_admissible(state, h.clock())
     h.clock.now = completed + 10 * 60.0  # panne de dix cadences : UNE seule exécution, aucun rattrapage
-    while orc.run_cycle().outcome != O.IDLE:
-        pass
+    _until_idle(orc)
     assert h.bounds.calls[calls:].count("events") == 1
     assert orc._routes["integrity"].next_eligible_at == orc._routes["integrity"].last_sweep_completed_at + 86400
 
@@ -356,8 +363,7 @@ def test_pages_of_the_same_sweep_follow_without_waiting_for_the_cadence(monkeypa
     h.pages.scripts["integrity"] = [report_for(route, {"valid": 10}, next_cursor=cursor_for(route, n))
                                     for n in (1, 2, 3)]
     orc = _running(h)
-    while orc.run_cycle().outcome != O.IDLE:
-        pass
+    _until_idle(orc)
     assert h.pages.names().count("integrity") == 3  # trois pages, aucune attente de 24 h entre elles
     assert h.bounds.calls.count("integrity") == 1  # borne immuable : jamais relue pendant le balayage
     assert orc._routes["integrity"].sweeps_completed == 1
@@ -415,7 +421,9 @@ def test_the_backoff_sequence_is_exact_and_the_cursor_is_never_reset(monkeypatch
     orc = _running(h)
     state = orc._routes["events"]
     delays = []
-    while len(delays) < 6:
+    for _ in range(60):
+        if len(delays) >= 6:
+            break
         before = state.page_failures
         orc.run_cycle()
         if state.page_failures > before:
@@ -472,15 +480,20 @@ def test_progress_pending_keeps_the_report_once_and_launches_no_page_until_the_c
     monkeypatch.setattr(sweeps, "compare_in_sql", compare)
     orc = _running(h)
     state = orc._routes["participations"]
-    while not seen:
+    for _ in range(20):
+        if seen:
+            break
         orc.run_cycle()
     assert state.progress_pending and state.cursor is None and state.backoff_until > h.clock()
     assert state.session_counters[("outcome", "purged", None)] == 5  # rapport compté une fois
     orc.run_cycle()  # backoff en cours : ni page ni comparaison
     assert len(seen) == 1 and h.pages.names().count("participations") == 1
-    while len(seen) < 4:
+    for _ in range(20):  # borné : une régression échoue, jamais ne boucle
+        if len(seen) >= 4:
+            break
         h.clock.now = max(h.clock(), state.backoff_until)
         orc.run_cycle()
+    assert len(seen) >= 4
     # Trois comparaisons de la MÊME position proposée (deux échecs puis succès) sans aucune page entre elles.
     assert [entry[2] for entry in seen[:3]] == [1, 1, 1]
     assert [entry[0] for entry in seen[:3]] == [cursor_for(route, 1)] * 3 and seen[3][1] == cursor_for(route, 1)
@@ -580,7 +593,9 @@ def test_a_fully_unknown_page_backs_off_but_keeps_its_valid_progression(monkeypa
     h.pages.scripts["events"] = [report_for(route, {"unknown": 10}, next_cursor=cursor_for(route, 1))]
     orc = _running(h)
     state = orc._routes["events"]
-    while state.cursor is None:
+    for _ in range(20):
+        if state.cursor is not None:
+            break
         orc.run_cycle()
     assert state.page_failures == 1 and state.backoff_until > h.clock() and state.cursor == cursor_for(route, 1)
 
@@ -604,8 +619,7 @@ def test_three_technical_failures_alert_and_a_relevant_success_recovers(monkeypa
 def test_selection_and_sweep_stalls_alert_only_after_failures_or_an_unfinished_sweep(monkeypatch):
     h = Harness(monkeypatch)
     orc = _running(h)
-    while orc.run_cycle().outcome != O.IDLE:
-        pass
+    _until_idle(orc)
     h.clock.advance(3600.0)  # cadence nominale dépassée sans échec : aucune stagnation
     orc._evaluate_stalls(h.clock())
     assert not [a for a in orc.supervisor.emitted if a.code in (observability.SELECTION_STALLED,
@@ -625,8 +639,7 @@ def test_selection_and_sweep_stalls_alert_only_after_failures_or_an_unfinished_s
 def test_the_integrity_sweep_is_not_stalled_while_waiting_for_its_daily_cadence(monkeypatch):
     h = Harness(monkeypatch)
     orc = _running(h)
-    while orc.run_cycle().outcome != O.IDLE:
-        pass
+    _until_idle(orc)
     h.clock.advance(20 * 3600.0)
     orc._evaluate_stalls(h.clock())
     assert not orc.supervisor.is_active("integrity", observability.SWEEP_STALLED)
@@ -673,8 +686,7 @@ def test_an_integrity_anomaly_is_closed_only_by_a_later_clean_sweep_of_the_same_
         report_for(route, {"valid": 10}, next_cursor=cursor_for(route, 2)),
         report_for(route, {"valid": 10}, next_cursor=cursor_for(route, 3))]
     orc = _running(h)
-    while orc.run_cycle().outcome != O.IDLE:
-        pass
+    _until_idle(orc)
     assert orc.supervisor.is_active("integrity", observability.INTEGRITY_ANOMALY)  # même balayage : maintenue
     orc._supervise_diagnostic(quiet_report("events"))  # un diagnostic nominal sans retard ne suffit pas
     assert orc.supervisor.is_active("integrity", observability.INTEGRITY_ANOMALY)
@@ -682,8 +694,7 @@ def test_an_integrity_anomaly_is_closed_only_by_a_later_clean_sweep_of_the_same_
     h.clock.advance(86400.0)
     h.bounds.at("integrity", 1)
     h.pages.scripts["integrity"] = [report_for(route, {"valid": 9, "unknown": 1}, next_cursor=cursor_for(route, 1))]
-    while orc.run_cycle().outcome != O.IDLE:
-        pass
+    _until_idle(orc)
     assert orc.supervisor.is_active("integrity", observability.INTEGRITY_ANOMALY)
     # Une inspection d'événements ne clôture jamais une anomalie d'un autre parcours.
     orc.supervisor.raise_alert("proof_purge", observability.INTEGRITY_ANOMALY, "warning")
@@ -691,8 +702,7 @@ def test_an_integrity_anomaly_is_closed_only_by_a_later_clean_sweep_of_the_same_
     h.clock.advance(86400.0)
     h.bounds.at("integrity", 1)
     h.pages.scripts["integrity"] = [report_for(route, {"valid": 10}, next_cursor=cursor_for(route, 1))]
-    while orc.run_cycle().outcome != O.IDLE:
-        pass
+    _until_idle(orc)
     assert not orc.supervisor.is_active("integrity", observability.INTEGRITY_ANOMALY)
     assert orc.supervisor.is_active("proof_purge", observability.INTEGRITY_ANOMALY)
     [recovered] = [a for a in orc.supervisor.emitted if a.transition == "recovered" and a.scope == "integrity"]
@@ -745,7 +755,9 @@ def test_a_failed_diagnostic_never_blocks_the_following_ones(monkeypatch):
     h.diagnostics.scripts["pending"] = [_diagnostic("pending", diagnostics.FAILED, diagnostics.UNKNOWN,
                                                     overdue=None)]
     orc = _running(h)
-    while orc._diagnostics.sweeps_completed == 0:
+    for _ in range(40):
+        if orc._diagnostics.sweeps_completed:
+            break
         orc.run_cycle()
         h.clock.now = max(h.clock(), orc._diagnostics.backoff_until)
     assert h.diagnostics.calls == list(diagnostics.DIAGNOSTICS)
@@ -1252,7 +1264,9 @@ def test_a_sweep_of_participations_follows_the_sql_order_and_never_ends_early(db
                 state.next_eligible_at = 10.0 ** 12
         orc._head.next_eligible_at = orc._diagnostics.next_eligible_at = 10.0 ** 12
         state = orc._routes["participations"]
-        while state.sweeps_completed == 0:
+        for _ in range(100):
+            if state.sweeps_completed:
+                break
             orc.run_cycle()
         assert state.last_sweep_counters[("outcome", "purged", None)] == 6  # UN balayage jusqu'à la borne réelle
         assert not orc.supervisor.is_active("participations", observability.TECHNICAL_FAILURES)
@@ -1316,14 +1330,18 @@ def test_a_failed_sql_comparison_after_a_committed_page_is_progress_pending_with
             pages.append(report.examined)
             return report
         monkeypatch.setattr(sb, "purge_participations_page", counted)
-        while not state.progress_pending:
+        for _ in range(50):
+            if state.progress_pending:
+                break
             orc.run_cycle()
         examined_once = sum(pages)
         assert state.cursor is None and len(pages) == 1
         assert sum(v for k, v in state.session_counters.items() if k[0] == "outcome") == examined_once
         monotonic.now = state.backoff_until
         orc.run_cycle()
-        while state.progress_pending:
+        for _ in range(50):
+            if not state.progress_pending:
+                break
             monotonic.now = max(monotonic(), state.backoff_until)
             orc.run_cycle()
         assert state.cursor is not None or state.sweeps_completed == 1
@@ -1475,13 +1493,11 @@ def test_the_nominal_diagnostic_and_selection_miss_a_forged_future_deadline_that
         orc = O.ActivityOrchestrator(db, _monotonic=monotonic, _wait=lambda t: False)
         assert orc.start() == O.RUNNING
         try:
-            while orc.run_cycle().outcome != O.IDLE:
-                pass
+            _until_idle(orc)
             assert orc.supervisor.is_active("integrity", observability.INTEGRITY_ANOMALY)
             assert not orc.supervisor.is_active("diagnostic_events", observability.RETENTION_OVERDUE)
             monotonic.advance(120.0)
-            while orc.run_cycle().outcome != O.IDLE:
-                pass
+            _until_idle(orc)
             assert orc.supervisor.is_active("integrity", observability.INTEGRITY_ANOMALY)  # jamais close par le nominal
         finally:
             orc.close()

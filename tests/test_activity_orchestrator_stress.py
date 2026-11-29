@@ -229,8 +229,9 @@ def test_a_continuous_inflow_never_extends_the_sweep_beyond_its_upper_bound(db, 
         [(remaining,)] = sql(db, "SELECT count(*) FROM product_campaigns WHERE status = 'planned'").all()
         assert remaining > 0 and first_sweep < 40 + 18  # candidats laissés au balayage suivant
         monotonic.advance(61.0)
-        while orc.run_cycle().outcome != O.IDLE:
-            pass
+        for _ in range(300):  # borné
+            if orc.run_cycle().outcome == O.IDLE:
+                break
         [(remaining,)] = sql(db, "SELECT count(*) FROM product_campaigns WHERE status = 'planned'").all()
         assert remaining == 0 and state.sweeps_completed >= 2
         _report("inflow", first_sweep_cancelled=first_sweep, first_sweep_pages=pages,
