@@ -1473,6 +1473,18 @@ def test_nothing_calls_the_lifecycle_outside_the_tests_and_the_documentation():
         if relative.parts[0] in ("tests", "docs"):
             continue
         source = path.read_text(encoding="utf-8", errors="ignore")
+        from tests.activity_orchestrator_support import PR1_LIFECYCLE_MARKERS, PR5_MODULES, check_pr5_module
+        if path in PR5_MODULES:
+            # V0-T08 2C PR 5 (nominatif) : orchestrateur dormant ; fonctions de page et constructions de
+            # sélection seulement, marqueurs EXACTS, aucun point d'entrée par candidat.
+            check_pr5_module(path)
+            found = [m for m in ("_activity_proof_lifecycle", "proof_lifecycle", "purge_resolved", "purge_proof",
+                                 "recover_certified", "expire_pending_page", "select_purgeable",
+                                 "select_certified_candidates", "select_expired_pending")
+                     if m in source.replace("select_purgeable_participation_candidates", "").replace(
+                         "select_purgeable_campaign_candidates", "")]
+            assert found == PR1_LIFECYCLE_MARKERS.get(path, []), (path, found)
+            continue
         if relative.as_posix() in PARTICIPATION_LIFECYCLE_MODULES:
             # V0-T08 2C PR 3 (nominatif) : « select_purgeable » n'y figure que dans
             # select_purgeable_participation_candidates ; aucun autre marqueur.

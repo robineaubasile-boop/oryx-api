@@ -192,11 +192,20 @@ def _certified_query(now: datetime, limit: int, after: ProofCursor | None):
     return statement.order_by(proof.created_at, proof.id).limit(limit)
 
 
+def _finalization_deadline():
+    """finalization.finalization_deadline en SQL, en secondes absolues :
+    min(window_end_at + FINALIZATION_GRACE, close_by_at) de la participation et
+    de la campagne jointes. Extraction MÉCANIQUE de _pending_query (lot 2C,
+    PR 5 : partagée avec les diagnostics temporels), sans changement."""
+    participation, campaign = ProductCampaignParticipant, ProductCampaign
+    return func.least(participation.window_end_at + absolute_interval(FINALIZATION_GRACE), campaign.close_by_at)
+
+
 def _pending_query(now: datetime, limit: int, after: ProofCursor | None):
     """Même borne que finalization.finalization_deadline, en SQL (indicative ;
     la résolution du bloc C la reprend sous verrou)."""
     proof, participation, campaign = ProductActivityProof, ProductCampaignParticipant, ProductCampaign
-    deadline = func.least(participation.window_end_at + absolute_interval(FINALIZATION_GRACE), campaign.close_by_at)
+    deadline = _finalization_deadline()
     statement = (select(proof.id, proof.created_at)
                  .join(participation, and_(participation.campaign_id == proof.campaign_id,
                                            participation.user_id == proof.user_id))

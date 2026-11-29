@@ -114,11 +114,16 @@ def test_the_vocabularies_are_closed_and_the_two_reports_are_distinct():
     assert set(el.EXPIRY_OUTCOMES) < set(lb.OUTCOMES)
     assert len(set(lb.OUTCOME_REASONS)) == len(lb.OUTCOME_REASONS)
     assert el.DEFAULT_PAGE_SIZE == 50 and el.MAX_PAGE_SIZE == 200
+    # Lot 2C PR 5 : champs ADDITIFS nommés (exception nominative), exigés présents.
+    pr5_expiry, pr5_integrity = ("absent_unconfirmed", "reason_counts"), ("reason_counts",)
     expiry = [f for f in lb.ExpiryPageReport.__dataclass_fields__ if f not in ("selection", "selected", "examined",
-                                                                                "next_cursor")]
+                                                                                "next_cursor") + pr5_expiry]
     integrity = [f for f in lb.IntegrityPageReport.__dataclass_fields__ if f not in ("selection", "selected",
-                                                                                      "examined", "next_cursor")]
+                                                                                      "examined", "next_cursor")
+                 + pr5_integrity]
     assert tuple(expiry) == lb.OUTCOMES and tuple(integrity) == lb.INTEGRITY_OUTCOMES
+    assert tuple(lb.ExpiryPageReport.__dataclass_fields__)[-2:] == pr5_expiry
+    assert tuple(lb.IntegrityPageReport.__dataclass_fields__)[-1:] == pr5_integrity
     # Les identités de la preuve et de l'attribution sont celles du bloc C ; les
     # champs repris de l'événement sont ceux de la FK composite de 0024.
     assert el.IDENTITY_FIELDS == fz.IDENTITY_FIELDS
@@ -1747,6 +1752,12 @@ def test_nothing_calls_the_event_lifecycle_outside_the_tests_and_the_documentati
     campaign_service = REPO_ROOT / "core" / "product_analytics" / "campaign_lifecycle.py"
     allowed = {SERVICE, BOUNDARY, TRANSACTIONS, REPO_ROOT / "core" / "_activity_proof_lifecycle.py",
                participation_boundary, campaign_boundary, campaign_service}
+    # V0-T08 2C PR 5 (nominatif) : les modules dormants de l'orchestrateur nomment les seules fonctions
+    # de page et les garde-fous (imports exacts, aucun point d'entrée par candidat : vérifiés).
+    from tests.activity_orchestrator_support import PR5_MODULES, check_pr5_module
+    for module in PR5_MODULES:
+        check_pr5_module(module)
+    allowed |= set(PR5_MODULES)
     for path in sorted(REPO_ROOT.rglob("*")):
         if (not path.is_file() or path in allowed or ".git" in path.parts or "__pycache__" in path.parts
                 or "node_modules" in path.parts or path.suffix not in (".py", ".js", ".html", ".ts", ".json", ".sh",

@@ -386,6 +386,12 @@ def test_dormancy_no_production_module_knows_the_new_tables():
         if relative[0] in ("tests", ".git") or "node_modules" in relative or path in allowed:
             continue
         source = path.read_text(encoding="utf-8")
+        from tests.activity_orchestrator_support import PR5_MODULES, TABLE_MARKERS_0024, check_pr5_module
+        if path in PR5_MODULES:
+            # V0-T08 Lot 2C PR 5 (nominatif) : diagnostics agrégés du registre en lecture seule ; marqueurs EXACTS.
+            check_pr5_module(path)
+            assert [m for m in DORMANCY_MARKERS if m in source] == TABLE_MARKERS_0024.get(path, []), path
+            continue
         if path == PROOF_SERVICE:
             # V0-T08 2B-2 bloc B (nominatif) : le service du registre ne connaît
             # QUE le registre ; ni attribution, ni table d'événements, ni UNIQUE.

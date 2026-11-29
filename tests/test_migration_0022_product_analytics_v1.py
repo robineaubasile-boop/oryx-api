@@ -412,6 +412,13 @@ def test_no_production_module_references_the_analytics_tables():
         if relative[0] in ("tests", ".git") or "node_modules" in relative or path in allowed:
             continue
         source = path.read_text(encoding="utf-8")
+        from tests.activity_orchestrator_support import PR5_MODULES, TABLE_MARKERS_0022, check_pr5_module
+        if path in PR5_MODULES:
+            # V0-T08 Lot 2C PR 5 (nominatif) : diagnostics agrégés en lecture seule (modèles) et position SQL
+            # des participations (catalogue) ; marqueurs EXACTS, aucun point d'entrée par candidat.
+            check_pr5_module(path)
+            assert [m for m in DORMANCY_MARKERS if m in source] == TABLE_MARKERS_0022.get(path, []), path
+            continue
         if any(marker in source for marker in DORMANCY_MARKERS):
             offenders.append(path.relative_to(REPO_ROOT).as_posix())
     assert offenders == []

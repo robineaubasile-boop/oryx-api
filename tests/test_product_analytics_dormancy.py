@@ -63,6 +63,7 @@ import json
 import subprocess
 import sys
 
+from tests.activity_orchestrator_support import PR5_MODULES, check_pr5_module
 from tests.test_f2_http_dormancy import _clean_env
 from tests.test_migration_0002_analysis_sessions import REPO_ROOT, _script_directory
 
@@ -188,6 +189,7 @@ def test_package_imports_only_the_allowed_modules():
             assert marker not in source, (name, marker)
 
 
+
 def test_no_application_module_imports_the_package():
     offenders = []
     for path in sorted(REPO_ROOT.rglob("*.py")):
@@ -233,6 +235,11 @@ def test_no_application_module_imports_the_package():
             # (finalisation et cycle de vie), aucun chargement dynamique.
             assert {i for i in imported if i.startswith(PACKAGE_MODULE)} == LIFECYCLE_BOUNDARY_IMPORTS, imported
             assert "import_module" not in text and "__import__" not in text
+            continue
+        if path in PR5_MODULES:
+            # Exception nominative (lot 2C PR 5) : orchestrateur dormant, imports analytics EXACTS par
+            # module, aucun point d'entrée par candidat, aucun chargement dynamique.
+            check_pr5_module(path)
             continue
         if any(i == PACKAGE_MODULE or i.startswith(PACKAGE_MODULE + ".") for i in imported) or \
                 "product_analytics." in text or "import_module" in text and "product_analytics" in text:

@@ -147,7 +147,10 @@ def test_the_vocabularies_are_closed_and_the_two_reports_are_distinct():
     assert pl.BLOCKING_REASONS == ("proof_remaining", "attribution_remaining", "event_scope_remaining")
     assert len(set(lb.OUTCOME_REASONS)) == len(lb.OUTCOME_REASONS)
     assert pl.DEFAULT_PAGE_SIZE == 50 and pl.MAX_PAGE_SIZE == 200
-    fixed = ("selection", "selected", "examined", "next_cursor", "absent_unconfirmed")
+    fixed = ("selection", "selected", "examined", "next_cursor", "absent_unconfirmed",
+             "reason_counts")  # lot 2C PR 5 : ventilation ADDITIVE (nominatif)
+    assert tuple(lb.FinalizationPageReport.__dataclass_fields__)[-1] == "reason_counts"
+    assert tuple(lb.PurgePageReport.__dataclass_fields__)[-1] == "reason_counts"
     finalization = [f for f in lb.FinalizationPageReport.__dataclass_fields__ if f not in fixed]
     purge = [f for f in lb.PurgePageReport.__dataclass_fields__ if f not in fixed + ("interactions", "sessions")]
     assert tuple(finalization) == lb.FINALIZATION_OUTCOMES and tuple(purge) == lb.PURGE_OUTCOMES
@@ -2190,6 +2193,12 @@ def test_nothing_calls_the_participation_lifecycle_outside_the_tests_and_the_doc
         if relative.parts[0] in ("tests", "docs"):
             continue
         source = path.read_text(encoding="utf-8", errors="ignore")
+        from tests.activity_orchestrator_support import PR5_MODULES, check_pr5_module
+        if path in PR5_MODULES:
+            # V0-T08 Lot 2C PR 5 (nominatif) : orchestrateur dormant, fonctions de page et constructions de
+            # sélection seulement (imports exacts, aucun point d'entrée par candidat).
+            check_pr5_module(path)
+            continue
         if path == CAMPAIGN_LIFECYCLE:
             # V0-T08 Lot 2C PR 4 (nominatif) : le service dormant du cycle de vie des campagnes réutilise
             # l'échéance commune et les contrôles de la PR 3 (import exact, aucun point d'entrée appelé).

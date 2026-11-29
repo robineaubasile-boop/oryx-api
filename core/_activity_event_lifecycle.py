@@ -111,6 +111,12 @@ class ExpiryPageReport:
     unconfirmed: int
     still_present: int
     next_cursor: object
+    # Enrichissement ADDITIF (lot 2C, PR 5) : valeurs par défaut pour les
+    # constructions historiques ; toute page produite par expire_events_page
+    # les renseigne. absent_unconfirmed : parmi absent, ceux constatés après
+    # un COMMIT incertain ; reason_counts : ((issue, motif, nombre), ...).
+    absent_unconfirmed: int = 0
+    reason_counts: tuple = ()
 
     def counters(self) -> dict:
         return {outcome: getattr(self, outcome) for outcome in OUTCOMES}
@@ -132,6 +138,9 @@ class IntegrityPageReport:
     absent: int
     unknown: int
     next_cursor: object
+    # Enrichissement ADDITIF (lot 2C, PR 5) : ventilation ((issue, motif,
+    # nombre), ...) ; valeur par défaut pour les constructions historiques.
+    reason_counts: tuple = ()
 
     def counters(self) -> dict:
         return {outcome: getattr(self, outcome) for outcome in INTEGRITY_OUTCOMES}
@@ -241,6 +250,13 @@ def inspect_event(engine, *, event_id: uuid.UUID) -> EventOutcome:
 # Pages
 # --------------------------------------------------------------------------
 
+def _reason_counts(reasons: dict, outcomes: tuple) -> tuple:
+    """Ventilation ordonnée ((issue, motif, nombre), ...) : ordre du
+    vocabulaire des issues, puis motif (None d'abord). Ajout de la PR 5."""
+    return tuple((outcome, reason, count) for (outcome, reason), count in sorted(
+        reasons.items(), key=lambda item: (outcomes.index(item[0][0]), item[0][1] is not None, item[0][1] or "")))
+
+
 def _select(engine, select, limit, after):
     status, page = finalization_boundary._transaction(engine, _owned(lambda db: select(db, limit=limit, after=after)))
     return (status != _FAILED), page  # lecture seule : un COMMIT perdu ne l'invalide pas
@@ -254,11 +270,15 @@ def expire_events_page(engine, *, limit: int = event_lifecycle.DEFAULT_PAGE_SIZE
     event_lifecycle._require_limit(limit)
     event_lifecycle._require_cursor(after, event_lifecycle.ExpiryCursor)
     selected, page = _select(engine, event_lifecycle.select_expired_event_candidates, limit, after)
-    counts = dict.fromkeys(OUTCOMES, 0)
+    counts, reasons = dict.fromkeys(OUTCOMES, 0), {}
     for event_id in (page.event_ids if selected else ()):
-        counts[expire_event(engine, event_id=event_id).outcome] += 1
+        outcome = expire_event(engine, event_id=event_id)
+        counts[outcome.outcome] += 1
+        reasons[(outcome.outcome, outcome.reason)] = reasons.get((outcome.outcome, outcome.reason), 0) + 1
     report = ExpiryPageReport(event_lifecycle.EVENT_EXPIRY, selected, sum(counts.values()),
-                              next_cursor=page.next_cursor if selected else None, **counts)
+                              next_cursor=page.next_cursor if selected else None,
+                              absent_unconfirmed=reasons.get((ABSENT, UNCONFIRMED_COMMIT), 0),
+                              reason_counts=_reason_counts(reasons, OUTCOMES), **counts)
     _log("activity_event_lifecycle selection=%s selected=%s examined=%d " +
          " ".join(f"{outcome}=%d" for outcome in OUTCOMES), report.selection, selected, report.examined,
          *counts.values())
@@ -273,11 +293,14 @@ def inspect_events_page(engine, *, limit: int = event_lifecycle.DEFAULT_PAGE_SIZ
     event_lifecycle._require_limit(limit)
     event_lifecycle._require_cursor(after, event_lifecycle.IntegrityCursor)
     selected, page = _select(engine, event_lifecycle.select_integrity_candidates, limit, after)
-    counts = dict.fromkeys(INTEGRITY_OUTCOMES, 0)
+    counts, reasons = dict.fromkeys(INTEGRITY_OUTCOMES, 0), {}
     for event_id in (page.event_ids if selected else ()):
-        counts[inspect_event(engine, event_id=event_id).outcome] += 1
+        outcome = inspect_event(engine, event_id=event_id)
+        counts[outcome.outcome] += 1
+        reasons[(outcome.outcome, outcome.reason)] = reasons.get((outcome.outcome, outcome.reason), 0) + 1
     report = IntegrityPageReport(event_lifecycle.EVENT_INTEGRITY, selected, sum(counts.values()),
-                                 next_cursor=page.next_cursor if selected else None, **counts)
+                                 next_cursor=page.next_cursor if selected else None,
+                                 reason_counts=_reason_counts(reasons, INTEGRITY_OUTCOMES), **counts)
     _log("activity_event_integrity_page selection=%s selected=%s examined=%d " +
          " ".join(f"{outcome}=%d" for outcome in INTEGRITY_OUTCOMES), report.selection, selected,
          report.examined, *counts.values())

@@ -358,17 +358,26 @@ def select_expired_event_candidates(db, *, limit: int = DEFAULT_PAGE_SIZE,
     return EventPage(EVENT_EXPIRY, tuple(row[0] for row in found), next_cursor)
 
 
+def _integrity_query(now, limit: int, after: IntegrityCursor | None):
+    """Construction de la sélection d'intégrité : TOUS les événements, ordre de
+    la clé primaire, sans filtre temporel (`now` ignoré). Extraction MÉCANIQUE
+    de select_integrity_candidates (lot 2C, PR 5 : partagée avec la borne
+    haute du balayage), sans changement."""
+    del now
+    event = ProductActivityEvent
+    statement = select(event.id)
+    if after is not None:
+        statement = statement.where(event.id > after.event_id)
+    return statement.order_by(event.id).limit(limit)
+
+
 def select_integrity_candidates(db, *, limit: int = DEFAULT_PAGE_SIZE,
                                 after: IntegrityCursor | None = None) -> EventPage:
     """TOUS les événements, sans filtre temporel ni dépendance aux colonnes de
     la sélection nominale ; ordre de la clé primaire."""
     limit = _require_limit(limit)
     after = _require_cursor(after, IntegrityCursor)
-    event = ProductActivityEvent
-    statement = select(event.id)
-    if after is not None:
-        statement = statement.where(event.id > after.event_id)
-    found = db.execute(statement.order_by(event.id).limit(limit)).scalars().all()
+    found = db.execute(_integrity_query(None, limit, after)).scalars().all()
     next_cursor = IntegrityCursor(found[-1]) if len(found) == limit else None
     return EventPage(EVENT_INTEGRITY, tuple(found), next_cursor)
 

@@ -105,6 +105,13 @@ class PageReport:
     seats: int
     cohorts: int
     next_cursor: object
+    # Enrichissement ADDITIF (lot 2C, PR 5) : valeurs par défaut pour les
+    # constructions historiques ; toute page produite par _page les renseigne.
+    # reason_counts : ((issue, motif, nombre), ...) ; resolution_counts :
+    # ((état, motif, nombre), ...) des résolutions écrites avant suppression
+    # (resolved_and_purged, COMMIT confirmé seulement). Aucun identifiant.
+    reason_counts: tuple = ()
+    resolution_counts: tuple = ()
 
     def counters(self) -> dict:
         return dict(self.counts)
@@ -168,19 +175,31 @@ def _select(engine, select, limit, after):
     return (status != _FAILED), page  # lecture seule : un COMMIT perdu ne l'invalide pas
 
 
+def _reason_counts(reasons: dict, outcomes: tuple) -> tuple:
+    """Ventilation ordonnée ((issue, motif, nombre), ...) : ordre du
+    vocabulaire des issues, puis motif (None d'abord). Ajout de la PR 5."""
+    return tuple((outcome, reason, count) for (outcome, reason), count in sorted(
+        reasons.items(), key=lambda item: (outcomes.index(item[0][0]), item[0][1] is not None, item[0][1] or "")))
+
+
 def _page(engine, selection, select, items, single, outcomes, limit, after, cursor_type) -> PageReport:
     """UNE page d'un parcours, chaque candidat dans sa propre transaction."""
     cl._require_limit(limit)
     cl._require_cursor(after, cursor_type)
     selected, page = _select(engine, select, limit, after)
     counts, absent_unconfirmed, seats, cohorts = dict.fromkeys(outcomes, 0), 0, 0, 0
+    reasons, resolutions = {}, {}
     for item in (items(page) if selected else ()):
         outcome = single(item)
         counts[outcome.outcome] += 1
         absent_unconfirmed += outcome.outcome == ABSENT and outcome.reason == UNCONFIRMED_COMMIT
         seats, cohorts = seats + outcome.seats, cohorts + outcome.cohorts
+        reasons[(outcome.outcome, outcome.reason)] = reasons.get((outcome.outcome, outcome.reason), 0) + 1
+        if outcome.outcome == RESOLVED_AND_PURGED and outcome.resolution is not None:
+            resolutions[tuple(outcome.resolution)] = resolutions.get(tuple(outcome.resolution), 0) + 1
     report = PageReport(selection, selected, sum(counts.values()), tuple(counts.items()), absent_unconfirmed, seats,
-                        cohorts, page.next_cursor if selected else None)
+                        cohorts, page.next_cursor if selected else None, _reason_counts(reasons, outcomes),
+                        tuple((state, reason, count) for (state, reason), count in sorted(resolutions.items())))
     _log("activity_campaign_lifecycle selection=%s selected=%s examined=%d " +
          " ".join(f"{outcome}=%d" for outcome in outcomes) + " absent_unconfirmed=%d seats=%d cohorts=%d",
          selection, selected, report.examined, *counts.values(), absent_unconfirmed, seats, cohorts)
