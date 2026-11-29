@@ -39,6 +39,13 @@ FORBIDDEN_ENTRY_POINTS = (
     "_resolve(", "record_event", "_stage_certified_event", "certify_pending", "register_pending",
     "pg_advisory_unlock_all", "pg_advisory_xact_lock")
 
+# Marqueurs EXACTS attendus par les inventaires historiques (exceptions nominatives).
+PR1_LIFECYCLE_MARKERS = {SWEEPS: ["_activity_proof_lifecycle", "proof_lifecycle", "purge_resolved", "recover_certified",
+                                  "expire_pending_page"],
+                         DIAGNOSTICS: ["proof_lifecycle"]}  # échéance de finalisation extraite, jamais un point d'entrée
+TABLE_MARKERS_0022 = {SWEEPS: ["product_campaign_participants"],  # position SQL des participations (catalogue)
+                      DIAGNOSTICS: ["ProductCampaign", "ProductCampaignParticipant", "ProductActivityEvent"]}
+TABLE_MARKERS_0024 = {DIAGNOSTICS: ["ProductActivityProof"]}  # agrégats en lecture seule
 
 def imports(path: Path) -> set:
     found = set()
