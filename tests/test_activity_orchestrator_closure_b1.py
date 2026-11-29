@@ -180,8 +180,8 @@ def scenario_b1b(db, now, user=USERS[0], *, certified=H):  # noqa: F811
 
 def scenario_reliable(db, now, user, *, deadline, status="indeterminate", resolved=None):  # noqa: F811
     """Preuve FIABLE d'une campagne terminale d'échéance now + deadline ;
-    résolution par défaut 5 j après la preuve (échéance individuelle atteinte
-    dès que l'échéance commune l'est)."""
+    résolution par défaut 10 j après la preuve, au-delà de la fin de fenêtre
+    (échéance individuelle atteinte dès que l'échéance commune l'est)."""
     campaign, visit, at = _terminal(db, now, user, deadline=deadline)
     resolved = (at + 10 * D) if resolved is None else resolved  # >= fin de fenêtre + 30 min
     certified = at if status == "certified" else None
@@ -311,6 +311,31 @@ def test_t03_t04_a_future_historical_instant_is_indeterminate_whatever_the_paren
     # Exclue de overdue, max_overdue_seconds, individual_not_due ET unestablished ; comptée UNE fois.
     assert observed(report) == expect(indeterminate=1)
     assert not report.conclusive()
+
+
+# Frontière de responsabilité : issue de la primitive PR 4 (inchangée) pour les mêmes preuves synthétiques. Seule
+# une campagne ACTIVE fait atteindre le contrôle d'horloge à une certification future ; ailleurs, la certification
+# après la fenêtre est refusée plus tôt (origine), planned n'a aucune échéance. Jamais une suppression.
+PRIMITIVE = {
+    ("active", "certified_at"): CLOCK_INCOHERENT, ("active", "resolved_at"): CLOCK_INCOHERENT,
+    ("active", "both"): CLOCK_INCOHERENT, ("active", "coherent"): NOT_DUE,
+    ("terminal_not_due", "resolved_at"): CLOCK_INCOHERENT, ("terminal_not_due", "coherent"): NOT_DUE,
+    ("expired_terminal", "resolved_at"): CLOCK_INCOHERENT, ("expired_terminal", "coherent"): PURGED,
+    ("cancelled_expired", "resolved_at"): CLOCK_INCOHERENT, ("cancelled_expired", "coherent"): PURGED,
+}
+ORIGIN_REFUSED = cb.Outcome(cb.CONFLICT, cl.PROOF_INCOHERENT)
+UNESTABLISHED_DEADLINE = cb.Outcome(cb.NOT_ADMISSIBLE, cl.DEADLINE_UNESTABLISHED)
+
+
+@pytest.mark.parametrize("field", ["certified_at", "resolved_at", "both", "coherent"])
+@pytest.mark.parametrize("kind", sorted(KINDS))
+def test_t04_the_pr4_primitive_alone_decides_and_never_deletes_an_indeterminable_proof(
+        db, clock, forged, kind, field):  # noqa: F811
+    proof = _future_proof(db, clock.now, kind, field)
+    expected = UNESTABLISHED_DEADLINE if kind == "planned" else PRIMITIVE.get((kind, field), ORIGIN_REFUSED)
+    assert _purge(db, proof) == expected
+    present = bool(sql(db, "SELECT 1 FROM product_activity_proof_registry WHERE id = :i", i=proof).all())
+    assert present is (expected != PURGED)
 
 
 @pytest.mark.parametrize("kind", sorted(KINDS))
