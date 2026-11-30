@@ -1,0 +1,145 @@
+"""Mesure proportionnée du coût du correctif B1 (NON versionnée).
+
+  bench_b1.py build <url>            : schéma (Alembic, tête 0024) + jeu de 100 000 preuves
+  bench_b1.py measure <url> <label>  : à exécuter avec PYTHONPATH=<arbre> (HEAD ou correctif)
+
+Le jeu est construit UNE fois ; les deux arbres lisent la MÊME base, en
+alternance. Horloge PostgreSQL réelle (aucune simulation). Aucune écriture
+pendant la mesure (diagnostic READ ONLY)."""
+import json
+import statistics
+import sys
+import time
+
+import sqlalchemy as sa
+
+URL = sys.argv[2]
+
+
+def build():
+    from tests.test_migration_0002_analysis_sessions import _reset_schema, _run_alembic
+    engine = sa.create_engine(URL, poolclass=sa.pool.NullPool)
+    _reset_schema(engine)
+    result = _run_alembic(URL.replace("+psycopg2", ""), "upgrade", "head")
+    assert result.returncode == 0, result.stderr[-2000:]
+    users, per_user = 1000, 5
+    with engine.begin() as c:
+        c.execute(sa.text("INSERT INTO users (id, level) SELECT 'v0-p5-bench-' || g, 'debutant' "
+                          "FROM generate_series(1, :n) g"), {"n": users})
+        now = c.execute(sa.text("SELECT clock_timestamp()")).scalar()
+        # 20 campagnes : 10 terminales échues, 5 terminales non échues, 5 actives.
+        plans = [("closed", -60 - i) for i in range(10)] + [("closed", 30 + i) for i in range(5)] + \
+                [("active", None) for _ in range(5)]
+        for index, (status, deadline) in enumerate(plans):
+            if status == "closed":
+                closed = f"{deadline - 90} days"
+                created = f"{deadline - 140} days"
+                close_by, activated, closed_at = closed, created, closed
+                window = (created, f"{deadline - 128} days")
+                at = f"{deadline - 135} days"
+            else:
+                created, activated, closed_at, close_by = "-20 days", "-20 days", None, "30 days"
+                window, at = ("-5 days", "7 days"), "-1 days"
+            cid = c.execute(sa.text(
+                "INSERT INTO product_campaigns (id, code, name, purpose, status, created_at, activated_at, "
+                "closed_at, close_by_at, retention_days, retention_policy_version, measurement_policy_version) "
+                "VALUES (gen_random_uuid(), :code, 'Vague 0', 'Mesurer.', :s, :n + CAST(:c AS interval), "
+                ":n + CAST(:a AS interval), :n + CAST(:x AS interval), :n + CAST(:b AS interval), 90, "
+                "'v0-retention-v1', 'v0-measurement-v1') RETURNING id"),
+                {"code": f"bench-{index}", "s": status, "n": now, "c": created, "a": activated, "x": closed_at,
+                 "b": close_by}).scalar()
+            c.execute(sa.text(
+                "INSERT INTO product_campaign_participants (campaign_id, user_id, window_start_at, window_end_at, "
+                "participation_status, enrolled_at, authorization_recorded_at, notice_version) "
+                "SELECT :c, u.id, :n + CAST(:ws AS interval), :n + CAST(:we AS interval), 'enrolled', "
+                ":n + CAST(:ws AS interval), :n + CAST(:ws AS interval), 'v0-notice-1' FROM users u "
+                "WHERE u.id LIKE 'v0-p5-bench-%'"), {"c": cid, "n": now, "ws": window[0], "we": window[1]})
+            c.execute(sa.text(
+                "INSERT INTO product_activity_sessions (id, campaign_id, user_id, environment_digest, opened_at, "
+                "last_activity_at, idle_expires_at, finalized_at, end_reason) "
+                "SELECT gen_random_uuid(), :c, p.user_id, md5(p.user_id || :c) || md5(:c || p.user_id), "
+                ":n + CAST(:t AS interval), :n + CAST(:t AS interval), :n + CAST(:t AS interval) + interval "
+                "'30 minutes', :n + CAST(:t AS interval) + interval '30 minutes', 'inactivity' "
+                "FROM product_campaign_participants p WHERE p.campaign_id = :c"),
+                {"c": str(cid), "n": now, "t": at})
+            # 5 preuves par visite : pending, certified, rejected, indeterminate, rejected certifiée ; 1 % futures.
+            c.execute(sa.text(f"""
+                WITH base AS MATERIALIZED (
+                  SELECT s.id AS visit, s.user_id, s.environment_digest AS digest, k,
+                         gen_random_uuid() AS ikey, gen_random_uuid() AS pid, gen_random_uuid() AS op,
+                         s.opened_at AS t, (random() < 0.01) AS fut
+                    FROM product_activity_sessions s CROSS JOIN generate_series(1, {per_user}) k
+                   WHERE s.campaign_id = :c),
+                ins AS (
+                  INSERT INTO product_activity_session_interactions (campaign_id, user_id, interaction_key,
+                      interaction_kind, environment_digest, session_id, recorded_at)
+                  SELECT :c, user_id, ikey, 'activity', digest, visit, t FROM base)
+                INSERT INTO product_activity_proof_registry (id, campaign_id, user_id, visit_id, interaction_key,
+                    interaction_kind, event_type, surface, source_operation_kind, source_operation_id, status,
+                    created_at, certified_at, resolved_at, recorded_event_id, resolution_reason, purge_after_at)
+                SELECT pid, :c, user_id, visit, ikey, 'activity', 'portfolio_used', 'portfolio',
+                       'portfolio_position_create', op,
+                       (ARRAY['pending','certified','rejected','indeterminate','rejected'])[k], t,
+                       CASE WHEN k IN (2, 5) THEN (CASE WHEN fut THEN :n + interval '1 hour' ELSE t END) END,
+                       r, NULL,
+                       CASE k WHEN 3 THEN 'not_authorized' WHEN 4 THEN 'finalization_expired'
+                              WHEN 5 THEN 'not_authorized' END,
+                       r + interval '168 hours'
+                  FROM (SELECT *, CASE WHEN k IN (3, 4, 5) THEN (CASE WHEN fut THEN :n + interval '2 hours'
+                                       ELSE least(t + interval '20 days', :n - interval '1 minute') END) END AS r FROM base) b"""),
+                {"c": str(cid), "n": now})
+        c.execute(sa.text("ANALYZE"))
+        total = c.execute(sa.text("SELECT count(*) FROM product_activity_proof_registry")).scalar()
+    print(json.dumps({"proofs": total}))
+
+
+def _plan_shape(node):
+    shape = [node["Node Type"] + ("/" + node.get("Relation Name", "") if node.get("Relation Name") else "")]
+    for child in node.get("Plans", []):
+        shape += _plan_shape(child)
+    return shape
+
+
+def measure(label):
+    from sqlalchemy.dialects import postgresql
+    from sqlalchemy.orm import Session
+
+    from core import _activity_lifecycle_diagnostics as diagnostics
+    from core.product_analytics import proofs
+    engine = sa.create_engine(URL, poolclass=sa.pool.QueuePool, pool_size=1)
+    name = diagnostics.CAMPAIGN_PROOF_PURGE
+    for _ in range(5):
+        diagnostics.run_diagnostic(engine, name)
+    durations, report = [], None
+    for _ in range(60):
+        start = time.perf_counter()
+        report = diagnostics.run_diagnostic(engine, name)
+        durations.append(time.perf_counter() - start)
+    assert report.execution == diagnostics.SUCCEEDED
+    with Session(bind=engine) as db:
+        now = proofs.server_clock(db)
+        [(statement, _)] = diagnostics._campaign_proof_probes(now)
+        compiled = str(statement.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
+        plans = []
+        for _ in range(20):
+            [[plan]] = db.execute(sa.text("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + compiled)).one()
+            plans.append(plan)
+        db.rollback()
+    executions = [p["Execution Time"] for p in plans]
+    top = plans[-1]["Plan"]
+    durations.sort()
+    print(json.dumps({
+        "label": label, "observations": dict(report.observations),
+        "run_diagnostic_ms": {"median": round(statistics.median(durations) * 1e3, 3),
+                              "p95": round(durations[int(len(durations) * 0.95) - 1] * 1e3, 3),
+                              "min": round(durations[0] * 1e3, 3)},
+        "explain_execution_ms": {"median": round(statistics.median(executions), 3), "min": round(min(executions), 3),
+                                 "max": round(max(executions), 3)},
+        "plan_shape": _plan_shape(top),
+        "shared_hit_blocks": top.get("Shared Hit Blocks"), "shared_read_blocks": top.get("Shared Read Blocks"),
+        "statement_chars": len(compiled),
+    }))
+
+
+if __name__ == "__main__":
+    build() if sys.argv[1] == "build" else measure(sys.argv[3])

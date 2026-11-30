@@ -1,0 +1,8 @@
+cd <scratchpad>/mut
+for m in M1 M2 M3 M4 M5; do
+  git checkout -q -- core/_activity_lifecycle_diagnostics.py
+  python <scratchpad>/tools/mutate.py core/_activity_lifecycle_diagnostics.py $m
+  echo "== $m $(<pytest-clean-env> oryx_b1mut_test -q -p no:randomly tests/test_activity_orchestrator.py tests/test_activity_orchestrator_audit_r1.py tests/test_activity_orchestrator_audit_r2.py tests/test_activity_orchestrator_audit_r3.py tests/test_activity_orchestrator_chain.py 2>&1 | tail -1)"
+done
+git checkout -q -- core/_activity_lifecycle_diagnostics.py
+git status --short
