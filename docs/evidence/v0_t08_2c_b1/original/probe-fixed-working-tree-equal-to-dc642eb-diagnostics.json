@@ -1,0 +1,226 @@
+{
+ "B1-A": {
+  "diagnostic": {
+   "execution": "succeeded",
+   "coverage": "nominal",
+   "overdue": 0,
+   "max_overdue_seconds": null,
+   "individual_not_due": 0,
+   "unestablished": 0,
+   "indeterminate": 1,
+   "anomalies": 0,
+   "conclusive": false,
+   "absence_established_overdue": false
+  },
+  "purge_campaign_proof": "unknown/clock_incoherent",
+  "mutated": false,
+  "control_purge": "purged/None"
+ },
+ "B1-B": {
+  "diagnostic": {
+   "execution": "succeeded",
+   "coverage": "nominal",
+   "overdue": 0,
+   "max_overdue_seconds": null,
+   "individual_not_due": 0,
+   "unestablished": 0,
+   "indeterminate": 1,
+   "anomalies": 0,
+   "conclusive": false,
+   "absence_established_overdue": false
+  },
+  "selected_by_page": false,
+  "purge_campaign_proof": "unknown/clock_incoherent",
+  "mutated": false,
+  "control_purge": "not_due/None"
+ },
+ "10.1": {
+  "reports": [
+   {
+    "execution": "succeeded",
+    "coverage": "nominal",
+    "overdue": 1,
+    "max_overdue_seconds": 300.0,
+    "individual_not_due": 0,
+    "unestablished": 0,
+    "indeterminate": 0,
+    "anomalies": 0,
+    "conclusive": true,
+    "absence_established_overdue": false
+   },
+   {
+    "execution": "succeeded",
+    "coverage": "nominal",
+    "overdue": 0,
+    "max_overdue_seconds": null,
+    "individual_not_due": 0,
+    "unestablished": 0,
+    "indeterminate": 1,
+    "anomalies": 0,
+    "conclusive": false,
+    "absence_established_overdue": false
+   },
+   {
+    "execution": "succeeded",
+    "coverage": "nominal",
+    "overdue": 0,
+    "max_overdue_seconds": null,
+    "individual_not_due": 0,
+    "unestablished": 0,
+    "indeterminate": 0,
+    "anomalies": 0,
+    "conclusive": true,
+    "absence_established_overdue": true
+   }
+  ],
+  "after_indeterminate": {
+   "active": [
+    "diagnostic_campaign_proof_purge:integrity_anomaly",
+    "diagnostic_campaign_proof_purge:retention_overdue"
+   ],
+   "journal": [
+    "diagnostic_campaign_proof_purge:retention_overdue:opened",
+    "diagnostic_campaign_proof_purge:integrity_anomaly:opened"
+   ]
+  },
+  "final": {
+   "active": [],
+   "journal": [
+    "diagnostic_campaign_proof_purge:retention_overdue:opened",
+    "diagnostic_campaign_proof_purge:integrity_anomaly:opened",
+    "diagnostic_campaign_proof_purge:retention_overdue:recovered",
+    "diagnostic_campaign_proof_purge:integrity_anomaly:recovered"
+   ]
+  }
+ },
+ "10.2": {
+  "reports": [
+   {
+    "execution": "succeeded",
+    "coverage": "nominal",
+    "overdue": 1,
+    "max_overdue_seconds": 3600.0,
+    "individual_not_due": 0,
+    "unestablished": 0,
+    "indeterminate": 0,
+    "anomalies": 0,
+    "conclusive": true,
+    "absence_established_overdue": false
+   },
+   {
+    "execution": "succeeded",
+    "coverage": "nominal",
+    "overdue": 0,
+    "max_overdue_seconds": null,
+    "individual_not_due": 0,
+    "unestablished": 0,
+    "indeterminate": 1,
+    "anomalies": 0,
+    "conclusive": false,
+    "absence_established_overdue": false
+   }
+  ],
+  "final": {
+   "active": [
+    "diagnostic_campaign_proof_purge:integrity_anomaly",
+    "diagnostic_campaign_proof_purge:retention_overdue",
+    "diagnostic_campaign_proof_purge:retention_overdue_severe"
+   ],
+   "journal": [
+    "diagnostic_campaign_proof_purge:retention_overdue:opened",
+    "diagnostic_campaign_proof_purge:retention_overdue_severe:opened",
+    "diagnostic_campaign_proof_purge:integrity_anomaly:opened"
+   ]
+  }
+ },
+ "10.3": {
+  "reports": [
+   {
+    "execution": "succeeded",
+    "coverage": "nominal",
+    "overdue": 2,
+    "max_overdue_seconds": 3600.0,
+    "individual_not_due": 0,
+    "unestablished": 0,
+    "indeterminate": 0,
+    "anomalies": 0,
+    "conclusive": true,
+    "absence_established_overdue": false
+   },
+   {
+    "execution": "succeeded",
+    "coverage": "nominal",
+    "overdue": 1,
+    "max_overdue_seconds": 300.0,
+    "individual_not_due": 0,
+    "unestablished": 0,
+    "indeterminate": 1,
+    "anomalies": 0,
+    "conclusive": false,
+    "absence_established_overdue": false
+   }
+  ],
+  "final": {
+   "active": [
+    "diagnostic_campaign_proof_purge:integrity_anomaly",
+    "diagnostic_campaign_proof_purge:retention_overdue",
+    "diagnostic_campaign_proof_purge:retention_overdue_severe"
+   ],
+   "journal": [
+    "diagnostic_campaign_proof_purge:retention_overdue:opened",
+    "diagnostic_campaign_proof_purge:retention_overdue_severe:opened",
+    "diagnostic_campaign_proof_purge:integrity_anomaly:opened"
+   ]
+  }
+ },
+ "mixed": {
+  "diagnostic": {
+   "execution": "succeeded",
+   "coverage": "nominal",
+   "overdue": 2,
+   "max_overdue_seconds": 2160000.0,
+   "individual_not_due": 0,
+   "unestablished": 0,
+   "indeterminate": 1,
+   "anomalies": 0,
+   "conclusive": false,
+   "absence_established_overdue": false
+  },
+  "alerts": {
+   "active": [
+    "diagnostic_campaign_proof_purge:integrity_anomaly",
+    "diagnostic_campaign_proof_purge:retention_overdue",
+    "diagnostic_campaign_proof_purge:retention_overdue_severe"
+   ],
+   "journal": [
+    "diagnostic_campaign_proof_purge:retention_overdue:opened",
+    "diagnostic_campaign_proof_purge:retention_overdue_severe:opened",
+    "diagnostic_campaign_proof_purge:integrity_anomaly:opened"
+   ]
+  }
+ },
+ "mixed_individual": {
+  "diagnostic": {
+   "execution": "succeeded",
+   "coverage": "nominal",
+   "overdue": 3,
+   "max_overdue_seconds": 2160000.0,
+   "individual_not_due": 1,
+   "unestablished": 0,
+   "indeterminate": 1,
+   "anomalies": 0,
+   "conclusive": false,
+   "absence_established_overdue": false
+  }
+ },
+ "route_scope_initial": {
+  "active": [
+   "campaign_proof_purge:integrity_anomaly",
+   "diagnostic_campaign_proof_purge:integrity_anomaly"
+  ],
+  "journal": [
+   "campaign_proof_purge:integrity_anomaly:opened",
+   "diagnostic_campaign_proof_purge:integrity_anomaly:opened"
+  ]
+ }
+}

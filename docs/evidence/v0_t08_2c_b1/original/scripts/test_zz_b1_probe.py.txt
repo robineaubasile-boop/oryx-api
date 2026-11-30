@@ -1,0 +1,127 @@
+"""Sonde de reproduction B1 (NON versionnée) : enregistre les observations
+réelles (PostgreSQL) et les transitions du superviseur, sans assertion
+d'attendu, dans B1_PROBE_OUT. Exécutée à l'identique sur le HEAD épinglé et
+sur la tête corrigée."""
+import json
+import os
+from datetime import timedelta
+
+from core import _activity_orchestrator_observability as observability
+from core import _activity_lifecycle_diagnostics as diagnostics
+from core import _activity_lifecycle_sweeps as sweeps
+from core import _activity_orchestrator as O
+from tests.activity_orchestrator_support import USERS, sql
+from tests import test_activity_orchestrator_closure_b1 as b1
+from tests.test_activity_orchestrator_closure_b1 import forged  # noqa: F401
+from tests.test_activity_event_finalization import clock, db, engine  # noqa: F401
+from tests.test_migration_0002_analysis_sessions import pg_url  # noqa: F401
+
+OUT = os.environ.get("B1_PROBE_OUT", "/dev/null")
+H, S, D = timedelta(hours=1), timedelta(seconds=1), timedelta(days=1)
+
+
+def _record(key, value):
+    data = json.load(open(OUT)) if os.path.exists(OUT) and os.path.getsize(OUT) else {}
+    data[key] = value
+    json.dump(data, open(OUT, "w"), indent=1, default=str)
+
+
+def _report(db):
+    r = diagnostics.run_diagnostic(db, b1.NAME)
+    return {"execution": r.execution, "coverage": r.coverage, **b1.observed(r), "conclusive": r.conclusive(),
+            "absence_established_overdue": r.absence_established(diagnostics.OVERDUE)}
+
+
+def _outcome(o):
+    return f"{o.outcome}/{o.reason}"
+
+
+def _state(orc):
+    return {"active": [f"{s}:{c}" for s, c, _ in orc.supervisor.active()],
+            "journal": [f"{a.scope}:{a.code}:{a.transition}" for a in orc.supervisor.emitted]}
+
+
+def test_probe_b1a(db, clock, forged):
+    campaign, proof = b1.scenario_b1a(db, clock.now)
+    rep = _report(db)
+    before = b1._world(db, campaign)
+    out = _outcome(b1._purge(db, proof))
+    mutated = b1._world(db, campaign) != before
+    _, control = b1.scenario_b1a_control(db, clock.now)
+    _record("B1-A", {"diagnostic": rep, "purge_campaign_proof": out, "mutated": mutated,
+                     "control_purge": _outcome(b1._purge(db, control))})
+
+
+def test_probe_b1b(db, clock, forged):
+    campaign, proof = b1.scenario_b1b(db, clock.now)
+    rep = _report(db)
+    selected = proof in b1._selected(db)
+    before = b1._world(db, campaign)
+    out = _outcome(b1._purge(db, proof))
+    mutated = b1._world(db, campaign) != before
+    _, control = b1.scenario_b1b(db, clock.now, USERS[1], certified=-H)
+    _record("B1-B", {"diagnostic": rep, "selected_by_page": selected, "purge_campaign_proof": out,
+                     "mutated": mutated, "control_purge": _outcome(b1._purge(db, control))})
+
+
+def test_probe_10_1(db, clock, forged):
+    _, reliable = b1.scenario_reliable(db, clock.now, USERS[0], deadline=-300 * S)
+    orc = b1._orchestrator(db)
+    steps = [_report(db)]
+    orc._supervise_diagnostic(diagnostics.run_diagnostic(db, b1.NAME))
+    b1._purge(db, reliable)
+    b1.scenario_b1b(db, clock.now, USERS[1])
+    steps.append(_report(db))
+    orc._supervise_diagnostic(diagnostics.run_diagnostic(db, b1.NAME))
+    after_indeterminate = _state(orc)
+    clock.advance(hours=2)
+    steps.append(_report(db))
+    orc._supervise_diagnostic(diagnostics.run_diagnostic(db, b1.NAME))
+    _record("10.1", {"reports": steps, "after_indeterminate": after_indeterminate, "final": _state(orc)})
+
+
+def test_probe_10_2(db, clock, forged):
+    _, severe = b1.scenario_reliable(db, clock.now, USERS[0], deadline=-H)
+    orc = b1._orchestrator(db)
+    steps = [_report(db)]
+    orc._supervise_diagnostic(diagnostics.run_diagnostic(db, b1.NAME))
+    b1._purge(db, severe)
+    b1.scenario_b1b(db, clock.now, USERS[1])
+    steps.append(_report(db))
+    orc._supervise_diagnostic(diagnostics.run_diagnostic(db, b1.NAME))
+    _record("10.2", {"reports": steps, "final": _state(orc)})
+
+
+def test_probe_10_3(db, clock, forged):
+    _, severe = b1.scenario_reliable(db, clock.now, USERS[0], deadline=-H)
+    b1.scenario_reliable(db, clock.now, USERS[1], deadline=-300 * S)
+    orc = b1._orchestrator(db)
+    steps = [_report(db)]
+    orc._supervise_diagnostic(diagnostics.run_diagnostic(db, b1.NAME))
+    b1._purge(db, severe)
+    b1.scenario_b1b(db, clock.now, USERS[2])
+    steps.append(_report(db))
+    orc._supervise_diagnostic(diagnostics.run_diagnostic(db, b1.NAME))
+    _record("10.3", {"reports": steps, "final": _state(orc)})
+
+
+def test_probe_mixed(db, clock, forged):
+    b1.scenario_mixed(db, clock.now)
+    rep = _report(db)
+    orc = b1._orchestrator(db)
+    orc._supervise_diagnostic(diagnostics.run_diagnostic(db, b1.NAME))
+    _record("mixed", {"diagnostic": rep, "alerts": _state(orc)})
+
+
+def test_probe_mixed_individual(db, clock, forged):
+    b1.scenario_mixed(db, clock.now, with_individual=True)
+    _record("mixed_individual", {"diagnostic": _report(db)})
+
+
+def test_probe_route_scope(db, clock, forged):
+    _, proof = b1.scenario_b1a(db, clock.now)
+    orc = b1._orchestrator(db)
+    totals = {"units": 0, "kinds": {}, "examined": 0, "established": 0, "uncertain": 0}
+    orc._page_unit(orc._routes[sweeps.CAMPAIGN_PROOF_PURGE], totals)
+    orc._supervise_diagnostic(diagnostics.run_diagnostic(db, b1.NAME))
+    _record("route_scope_initial", _state(orc))

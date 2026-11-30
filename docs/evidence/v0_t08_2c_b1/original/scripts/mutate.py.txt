@@ -1,0 +1,18 @@
+"""Applique UNE mutation locale à _campaign_proof_probes (copie isolée)."""
+import sys
+path, name = sys.argv[1], sys.argv[2]
+src = open(path).read()
+FIX = "    unreliable = _unreliable(*_campaign_unreliable(c, now), _future(now, p.created_at, p.certified_at, p.resolved_at))\n"
+assert src.count(FIX) == 1
+M = {
+    "M1": "    unreliable = _unreliable(*_campaign_unreliable(c, now), _future(now, p.created_at, p.resolved_at))\n",
+    "M2": "    unreliable = _unreliable(*_campaign_unreliable(c, now), _future(now, p.created_at, p.certified_at))\n",
+    "M3": ("    unreliable = _unreliable(*_campaign_unreliable(c, now), _future(now, p.created_at),\n"
+           "                             and_(c.status != common.PLANNED, _deadline_reached(deadline, now),\n"
+           "                                  _future(now, p.certified_at, p.resolved_at)))\n"),
+    "M4": ("    unreliable = _unreliable(*_campaign_unreliable(c, now), _future(now, p.created_at),\n"
+           "                             *(and_(i.is_not(None), i >= now) for i in (p.certified_at, p.resolved_at)))\n"),
+    "M5": ("    unreliable = _unreliable(*_campaign_unreliable(c, now),\n"
+           "                             _future(now, p.created_at, p.certified_at, p.resolved_at, p.purge_after_at))\n"),
+}
+open(path, "w").write(src.replace(FIX, M[name]))
