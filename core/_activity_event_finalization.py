@@ -39,6 +39,17 @@ propriétaire, aucun contenu).
 Futur raccordement (hors périmètre) : F2 et l'analytics devront partager la
 même configuration PostgreSQL canonique (idéalement le même moteur) ; cette
 frontière ne le vérifie pas et ne modifie pas le runner F2.
+
+V0-T08/A1 (ajustement interne minimal, chemins 2C GARDÉS seulement) :
+_transaction reconnaît nominativement un travail gardé
+(core._activity_transactions._owned) et ouvre alors l'unité AVANT le premier
+SET (qualification pré-SET R01), la scelle sans SQL avant le COMMIT
+(R01 / R02) et écarte la connexion possédée en cas de doute (R05) ;
+_establish transmet ce caractère gardé à l'écriture ET à la relecture
+(_bind, jamais un lambda qui le masquerait). Les deux entrées historiques
+ci-dessus (exclues de la composition cible, conservées pour leurs tests)
+gardent leurs signatures et leur parcours non gardé inchangés. Le filtre
+statique de leurs appelants reste celui des familles 2C.
 """
 import logging
 import uuid
@@ -47,6 +58,8 @@ from dataclasses import dataclass
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
+from core._activity_transactions import (_NotOwned, _bind, _discard_unit, _guarded, _neutralize_unit, _open,
+                                        _release, _require_engine, _seal)
 from core.product_analytics import finalization
 
 logger = logging.getLogger("oryx.activity_finalization")
@@ -75,32 +88,58 @@ class FinalizationReport:
 
 
 def _transaction(engine, work) -> tuple:
-    """(issue, valeur) d'une transaction analytics ; jamais d'exception."""
+    """(issue, valeur) d'une transaction analytics ; jamais d'exception.
+
+    V0-T08/A1 : un travail 2C GARDÉ (core._activity_transactions._owned,
+    reconnu nominativement) est exécuté dans une unité ouverte par
+    `_open` AVANT le premier SET (Session neuve, connexion acquise en
+    propre, statut libpq initial IDLE, identités capturées), qualifiée par
+    le travail gardé, scellée SANS SQL immédiatement avant le COMMIT ; tout
+    refus de garde, rollback non confirmé, COMMIT non confirmé ou échec de
+    fermeture écarte la connexion possédée (R05). Les issues restent
+    _COMMITTED / _FAILED / _UNCERTAIN. Un travail non gardé (les deux
+    entrées historiques exclues de la composition) suit EXACTEMENT le
+    parcours historique."""
+    guarded = _guarded(work)
     try:
+        if guarded:
+            _require_engine(engine)  # déjà vérifié par les familles 2C : refus fermé, jamais une connexion
         session = Session(bind=engine, autoflush=False, expire_on_commit=False)
     except Exception:  # noqa: BLE001 — moteur inutilisable
         return _FAILED, None
     try:
         try:
+            if guarded:
+                _open(session, engine)  # R01 : avant le premier SET
             for guard in ANALYTICS_GUARDS:
                 session.execute(sa.text(guard))
             value = work(session)
-        except Exception:  # noqa: BLE001 — rien n'est committé
-            try:
-                session.rollback()
-            except Exception:  # noqa: BLE001 — connexion perdue : le serveur annule
-                pass
+            if guarded:
+                _seal(session)  # immédiatement avant COMMIT, sans SQL ni flush correctif
+        except Exception as error:  # noqa: BLE001 — rien n'est committé
+            if guarded:
+                _discard_unit(session, refused=type(error) is _NotOwned)
+            else:
+                try:
+                    session.rollback()
+                except Exception:  # noqa: BLE001 — connexion perdue : le serveur annule
+                    pass
             return _FAILED, None
         try:
             session.commit()
         except Exception:  # noqa: BLE001 — confirmation perdue : jamais présumée
+            if guarded:
+                _neutralize_unit(session)  # état douteux : jamais rendue saine au pool
             return _UNCERTAIN, value
         return _COMMITTED, value
     finally:
-        try:
-            session.close()
-        except Exception:  # noqa: BLE001
-            pass
+        if guarded:
+            _release(session)
+        else:
+            try:
+                session.close()
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def _report(decision) -> FinalizationReport:
@@ -114,13 +153,13 @@ def _same_outcome(observed, decision) -> bool:
 
 def _establish(engine, work, proof_id, *, observe=None) -> FinalizationReport:
     observe = finalization.observe_proof if observe is None else observe
-    status, decision = _transaction(engine, lambda db: work(db, proof_id=proof_id))
+    status, decision = _transaction(engine, _bind(work, proof_id=proof_id))  # A1 : caractère gardé transmis
     if status == _FAILED:
         return FinalizationReport(UNKNOWN, finalization.TECHNICAL_UNCERTAINTY)
     if status == _COMMITTED or not decision.written:
         return _report(decision)
     # COMMIT incertain d'une écriture : relecture dans une NOUVELLE transaction.
-    status, observed = _transaction(engine, lambda db: observe(db, proof_id=proof_id))
+    status, observed = _transaction(engine, _bind(observe, proof_id=proof_id))  # relecture : idem
     if status == _FAILED:  # lecture seule : un COMMIT perdu ne l'invalide pas
         return FinalizationReport(UNKNOWN, finalization.TECHNICAL_UNCERTAINTY)
     if _same_outcome(observed, decision):

@@ -933,12 +933,16 @@ def test_the_purge_takes_one_advisory_key_then_the_proof_row_and_nothing_else(db
         sa.event.remove(db, "before_cursor_execute", capture)
     work = [s for s in statements if not s.startswith("SET ")]
     assert len([s for s in statements if s.startswith("SET ")]) == 3  # garde-fous de la frontière
-    shapes = [("advisory" if "pg_advisory_xact_lock" in s else "clock" if "clock_timestamp" in s else
+    # V0-T08/A1 (nominatif, renforcé) : exactement une qualification de l'unité, après les SET et avant tout
+    # SQL métier (R01) ; la forme métier qui suit est inchangée.
+    assert statements[3] == tx._QUALIFICATION and statements.count(tx._QUALIFICATION) == 1
+    shapes = [("qualification" if s == tx._QUALIFICATION else "advisory" if "pg_advisory_xact_lock" in s else "clock" if "clock_timestamp" in s else
                "savepoint" if s.startswith(("SAVEPOINT", "RELEASE SAVEPOINT")) else
                "delete" if s.startswith(f"DELETE FROM {REGISTRY}") else
                "proof_for_update" if s.startswith("SELECT") and s.endswith("FOR UPDATE") and REGISTRY in s else
                "proof_read" if s.startswith("SELECT") and REGISTRY in s else s) for s in work]
-    assert shapes == ["proof_read", "advisory", "proof_for_update", "clock", "savepoint", "delete", "savepoint"]
+    assert shapes == ["qualification", "proof_read", "advisory", "proof_for_update", "clock", "savepoint", "delete",
+                      "savepoint"]
     assert [s for s in work if s.startswith("SELECT pg_advisory_xact_lock")].__len__() == 1
     for other in ("product_campaign", "product_activity_sessions", INTERACTIONS, EVENTS, ATTRIBUTIONS, "users",
                   "FOR SHARE", "FOR KEY SHARE", "SKIP LOCKED", "NOWAIT"):
