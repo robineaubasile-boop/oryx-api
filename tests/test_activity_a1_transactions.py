@@ -182,7 +182,7 @@ def _counted(engine):
 
     def checkout(dbapi_connection, record, proxy):
         seen["checkout"] += 1
-        seen["dbapi"].append(id(dbapi_connection))
+        seen["dbapi"].append(dbapi_connection)  # référence forte : aucune réattribution d'id()
 
     def invalidate(dbapi_connection, record, exception):
         seen["invalidate"] += 1
@@ -292,7 +292,7 @@ def test_l03_a_hidden_driver_autocommit_is_refused_before_the_qualification_and_
         armed[0] = False
         first = counts["dbapi"][0]
         assert lb.purge_proof(pooled, proof_id=proof.proof_id).outcome == lb.PURGED  # même moteur, connexion neuve
-        assert counts["dbapi"][1] != first and counts["connect"] == 2
+        assert counts["dbapi"][1] is not first and counts["connect"] == 2
     finally:
         pooled.dispose()
 
@@ -602,7 +602,7 @@ def test_l12_an_ordinary_error_is_rolled_back_and_the_healthy_connection_returns
         assert cleanups == [(True, tx._ROLLED_BACK)] and counts["invalidate"] == 0
         assert proof_row(db, proof.proof_id) == row
         assert lb.purge_proof(pooled, proof_id=proof.proof_id).outcome == lb.PURGED
-        assert counts["dbapi"][0] == counts["dbapi"][1] and counts["connect"] == 1  # rendue saine, réutilisée
+        assert counts["dbapi"][0] is counts["dbapi"][1] and counts["connect"] == 1  # rendue saine, réutilisée
     finally:
         pooled.dispose()
 
@@ -633,7 +633,7 @@ def test_l12_a_failed_rollback_discards_the_connection_and_the_pool_never_reuses
         assert fb._transaction(pooled, tx._owned(boom)) == (fb._FAILED, None)
         assert counts["invalidate"] == 1
         assert fb._transaction(pooled, tx._owned(lambda s: "ok")) == (fb._COMMITTED, "ok")
-        assert counts["dbapi"][0] != counts["dbapi"][1] and counts["connect"] == 2  # jamais réutilisée
+        assert counts["dbapi"][0] is not counts["dbapi"][1] and counts["connect"] == 2  # jamais réutilisée
     finally:
         pooled.dispose()
 

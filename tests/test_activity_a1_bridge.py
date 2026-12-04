@@ -69,6 +69,7 @@ class Phases:
         self.engine, self.armed, self.count = engine, False, 0
         self.on_connect, self.on_checkout, self.rewrite = {}, {}, {}
         self.trace, self.status, self.by_dbapi = {}, {}, {}
+        self.alive = []  # références fortes : aucun id() réattribué pendant le test
         sa.event.listen(engine, "connect", self._connect)
         sa.event.listen(engine, "checkout", self._checkout)
         sa.event.listen(engine, "before_cursor_execute", self._before, retval=True)
@@ -83,6 +84,7 @@ class Phases:
             self.count += 1
             record.info["a1_phase"] = self.count
             self.by_dbapi[id(dbapi_connection)] = self.count
+            self.alive.append(dbapi_connection)
             action = self.on_connect.get(self.count)
             if action:
                 action(dbapi_connection)
