@@ -45,6 +45,17 @@ FIX_PREDICATE = ("    unreliable = _unreliable(*_campaign_unreliable(c, now), _f
 ALLOWED_DIFF = {DIAGNOSTICS, B1_TESTS, PROBE, "tests/test_activity_orchestrator_closure_b1_evidence.py",
                 "docs/v0_t08_2c_pr5.md"}
 ALLOWED_DIFF_PREFIX = "docs/evidence/v0_t08_2c_b1/"
+# V0-T08/A1 (nominatif) : le référentiel B1 ci-dessus se rapporte à l'arbre mergé de la PR #260 (base de la PR A1) ;
+# il y reste vérifié À L'IDENTIQUE. Après lui, la tête ne peut différer que par l'inventaire EXACT de la PR A1, dont
+# trois fichiers de production nommés (docs/v0_t08_a1.md § 2).
+B1_MERGED = "e5cab93cf905096ee53be72a3e201b7f9a07e288"
+A1_PRODUCTION = ["core/_activity_event_finalization.py", "core/_activity_proof_bridge.py",
+                 "core/_activity_transactions.py"]
+A1_DIFF = set(A1_PRODUCTION) | {
+    "docs/v0_t08_a1.md", "tests/test_activity_a1_bridge.py", "tests/test_activity_a1_transactions.py",
+    "tests/test_activity_event_finalization_chain.py", "tests/test_activity_event_lifecycle.py",
+    "tests/test_activity_orchestrator_closure_b1_evidence.py", "tests/test_activity_participation_lifecycle_stress.py",
+    "tests/test_activity_proof_bridge.py", "tests/test_activity_proof_lifecycle.py"}
 PREFIX = "B1-EVIDENCE| "
 LINE = re.compile(r"^(PASSED|FAILED|ERROR) tests/test_activity_orchestrator_closure_b1\.py::(\S+)")
 SUMMARY = re.compile(r"^(?:=+ )?(?P<body>[0-9]+ [a-z]+(?:, [0-9]+ [a-z]+)*) in [0-9.]+s")
@@ -169,12 +180,17 @@ def test_the_tested_tree_differs_from_the_initial_sha_only_by_the_b1_files(capsy
                       capture_output=True).returncode != 0:
         pytest.skip("historique git indisponible")
     revision, tree = _tested_revision()
-    names = _git("diff", "--name-only", INITIAL, "HEAD").split()
-    stat = _git("diff", "--stat", INITIAL, "HEAD", "--", "core", "alembic", "api.py", "ci", ".github")
+    names = _git("diff", "--name-only", INITIAL, B1_MERGED).split()
+    stat = _git("diff", "--stat", INITIAL, B1_MERGED, "--", "core", "alembic", "api.py", "ci", ".github")
+    after = _git("diff", "--name-only", B1_MERGED, "HEAD").split()
     _publish(capsys, "REFERENTIAL", f"tested commit {revision}\ntested tree {tree}\ninitial {INITIAL}\n"
-             "files changed since initial:\n" + "\n".join(names) + "\nproduction/CI diff stat:\n" + stat)
+             f"B1 merged tree {B1_MERGED}\n"
+             "files changed from initial to the B1 merged tree:\n" + "\n".join(names) + "\nproduction/CI diff stat:\n"
+             + stat + "\nfiles changed since the B1 merged tree (V0-T08/A1):\n" + "\n".join(after))
     assert names and all(name in ALLOWED_DIFF or name.startswith(ALLOWED_DIFF_PREFIX) for name in names), names
     assert [name for name in names if name.startswith(("core/", "alembic/", "ci/", ".github/"))] == [DIAGNOSTICS]
+    assert set(after) <= A1_DIFF, sorted(set(after) - A1_DIFF)
+    assert [name for name in after if not name.startswith(("tests/", "docs/"))] == A1_PRODUCTION, after
 
 
 def test_b1_audit_01_reproduction_on_the_exact_initial_sha_then_on_the_tested_head(capsys, worktrees, tmp_path):
