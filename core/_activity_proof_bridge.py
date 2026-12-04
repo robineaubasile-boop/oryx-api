@@ -70,6 +70,28 @@ opération). Seule la campagne de mesure (configuration serveur) est reçue.
 Aucun événement définitif, aucune attribution (bloc C). Journaux : états et
 motifs FERMÉS seulement (aucun identifiant, aucun propriétaire, aucun
 contenu, aucun secret).
+
+V0-T08/A1 (A1-T01 à A1-T03, A1-T05 ; corrections R01, R02, R03, R05) :
+
+- toutes les vérifications analytics, y compris le refus STATIQUE du moteur
+  (core._activity_transactions._require_engine : moteur inadmissible ->
+  ABSENT / source_unverified, comme une autre base), restent APRÈS le
+  retour de F2 et la vérification d'une nouvelle attestation admissible ;
+  refus, rejeu, no-op, COMMIT F2 incertain : aucune connexion analytics ;
+- chaque transaction analytics (1 à 4) est une unité possédée et qualifiée
+  séparément (voir _transaction) ; aucune reprise sur une autre connexion ;
+- disposition A2 PRIVÉE (R03), enregistrée au point d'appel effectif de
+  proofs.certify_pending : seule une tentative admissible (erreur technique
+  ordinaire sous propriété établie et rollback ou neutralisation sûrs, ou
+  COMMIT incertain après contrôles finaux valides) permet le règlement
+  historique de la MÊME preuve, dans une NOUVELLE transaction qualifiée ;
+  service jamais atteint, refus de garde, propriété perdue, état ORM
+  interdit ou cause indéterminée : aucun règlement, issue UNKNOWN ;
+- e. ci-dessus s'entend donc sous R03 ; aucun nouvel état public, aucun
+  nouveau motif, aucune capacité ni autorité (G/M/W, capacité nominative :
+  lots ultérieurs) ;
+- le contrôle d'URL (a bis) n'est qu'un filtre négatif historique, jamais
+  une preuve d'identité physique (A1-T05, transfert B4).
 """
 import logging
 import uuid
@@ -83,6 +105,8 @@ from core.authz_f2 import attestations as att
 from core.authz_f2 import commands as c
 from core.authz_f2.principal import AuthorizedPrincipal
 from core.authz_f2.runner import AUTHORIZED, AttestedOutcome, AuthorizedTransactionRunner
+from core._activity_transactions import (_NEUTRALIZED, _ROLLED_BACK, _NotOwned, _discard_unit, _neutralize_unit, _open,
+                                         _owned, _release, _require_engine, _seal)
 from core.product_analytics import proofs
 
 logger = logging.getLogger("oryx.activity_proofs")
@@ -144,43 +168,105 @@ class CertifiedRun:
     proof: ProofReport
 
 
-def _transaction(engine, work):
+# Disposition A2 (R03) : métadonnée PRIVÉE d'une tentative locale, jamais
+# persistée, jamais exposée ni transmise hors de cette frontière, jamais une
+# capacité ou une autorité (G/M/W et capacité nominative : lots ultérieurs).
+A2_NOT_REACHED = "not_reached"  # service jamais invoqué (refus moteur, ouverture, SET, qualification)
+A2_GUARD_REFUSED = "guard_refused"  # garde finale refusée, propriété perdue, état interdit (même après invocation)
+A2_TECHNICAL_FAILURE = "technical_failure"  # invoqué, erreur technique ordinaire, propriété et rollback sûrs
+A2_COMMITTED = "committed"  # contrôles finaux valides, COMMIT confirmé
+A2_COMMIT_UNCERTAIN = "commit_uncertain"  # contrôles finaux valides, confirmation du COMMIT non établie
+A2_UNCLASSIFIABLE = "unclassifiable"  # cause, propriété, progression ou nettoyage insuffisamment établis
+A2_DISPOSITIONS = (A2_NOT_REACHED, A2_GUARD_REFUSED, A2_TECHNICAL_FAILURE, A2_COMMITTED, A2_COMMIT_UNCERTAIN,
+                   A2_UNCLASSIFIABLE)
+# Seules dispositions qui permettent le règlement historique de la MÊME preuve
+# (dans une NOUVELLE transaction qualifiée) ; nécessaires, jamais suffisantes
+# dans la composition cible (B4).
+_SETTLEABLE = (A2_TECHNICAL_FAILURE, A2_COMMIT_UNCERTAIN)
+
+
+class _Attempt:
+    """Progression d'UNE transaction analytics du pont. `reached` est
+    enregistré AU POINT D'APPEL EFFECTIF du service (invoke), jamais à la
+    construction du travail ni à l'ouverture de la transaction."""
+    __slots__ = ("reached", "refused", "intact", "cleanup", "sealed", "disposition")
+
+    def __init__(self):
+        self.reached = self.refused = self.intact = self.sealed = False
+        self.cleanup = None
+        self.disposition = A2_UNCLASSIFIABLE
+
+    def invoke(self, service, db, **arguments):
+        self.reached = True
+        return service(db, **arguments)
+
+
+def _disposition(attempt, status) -> str:
+    if not attempt.reached:
+        return A2_NOT_REACHED
+    if status == _COMMITTED and attempt.sealed:
+        return A2_COMMITTED
+    if status == _UNCERTAIN and attempt.sealed:
+        return A2_COMMIT_UNCERTAIN  # panne pendant le COMMIT après contrôles valides : jamais une perte de propriété
+    if attempt.refused or (status == _FAILED and not attempt.intact):
+        return A2_GUARD_REFUSED
+    if status == _FAILED and attempt.cleanup in (_ROLLED_BACK, _NEUTRALIZED):
+        return A2_TECHNICAL_FAILURE  # erreur SQL ordinaire (deadlock, INERROR...) : pas une substitution
+    return A2_UNCLASSIFIABLE
+
+
+def _transaction(engine, work, attempt=None):
     """(issue, valeur) d'une transaction analytics DISTINCTE de F2. Jamais
     d'exception : _FAILED (rien committé), _DISCARDED (annulée par le travail
     lui-même, rien committé ; valeur de _Discard), _UNCERTAIN (COMMIT envoyé,
     issue inconnue ; la valeur est celle calculée avant le COMMIT),
-    _COMMITTED."""
+    _COMMITTED.
+
+    V0-T08/A1 : mêmes gardes que les chemins 2C gardés — refus statique du
+    moteur, ouverture AVANT le premier SET (Session neuve, connexion acquise
+    en propre, statut libpq initial IDLE, identités capturées), travail
+    gardé (_owned : INTRANS, qualification serveur, contrôle de sortie),
+    scellé SANS SQL immédiatement avant le COMMIT ; tout refus de garde,
+    rollback non confirmé, COMMIT non confirmé ou échec de fermeture écarte
+    la connexion possédée (R05). `attempt` (privé) reçoit la disposition
+    A2 de la tentative (R03)."""
+    attempt = _Attempt() if attempt is None else attempt
     try:
+        _require_engine(engine)  # après F2 seulement (point 2 de l'en-tête)
         session = Session(bind=engine, autoflush=False, expire_on_commit=False)
-    except Exception:  # noqa: BLE001 — moteur inutilisable
+    except Exception:  # noqa: BLE001 — moteur inutilisable ou inadmissible
+        attempt.disposition = _disposition(attempt, _FAILED)
         return _FAILED, None
+    status, value = _FAILED, None
     try:
         try:
+            _open(session, engine)  # R01 : avant le premier SET
             for guard in ANALYTICS_GUARDS:
                 session.execute(sa.text(guard))
-            value = work(session)
+            value = _owned(work)(session)
+            _seal(session)  # immédiatement avant COMMIT, sans SQL ni flush correctif
+            attempt.sealed = True
         except _Discard as discard:  # refus : rien n'est committé (aucun COMMIT envoyé)
-            try:
-                session.rollback()
-            except Exception:  # noqa: BLE001 — connexion perdue : le serveur annule
-                pass
-            return _DISCARDED, discard.value
-        except Exception:  # noqa: BLE001 — rien n'est committé
-            try:
-                session.rollback()
-            except Exception:  # noqa: BLE001
-                pass
-            return _FAILED, None
+            attempt.intact, attempt.cleanup = _discard_unit(session, refused=False)
+            if attempt.intact and attempt.cleanup in (_ROLLED_BACK, _NEUTRALIZED):
+                status, value = _DISCARDED, discard.value
+            return status, value  # propriété ou nettoyage non établis : _FAILED, jamais un refus présumé
+        except Exception as error:  # noqa: BLE001 — rien n'est committé
+            attempt.refused = type(error) is _NotOwned
+            attempt.intact, attempt.cleanup = _discard_unit(session, refused=attempt.refused)
+            value = None
+            return status, value
         try:
             session.commit()
         except Exception:  # noqa: BLE001 — confirmation perdue : jamais présumée
-            return _UNCERTAIN, value
-        return _COMMITTED, value
+            _neutralize_unit(session)  # état douteux : jamais rendue saine au pool
+            status = _UNCERTAIN
+            return status, value
+        status = _COMMITTED
+        return status, value
     finally:
-        try:
-            session.close()
-        except Exception:  # noqa: BLE001
-            pass
+        _release(session)  # un COMMIT confirmé le reste malgré un échec de fermeture
+        attempt.disposition = _disposition(attempt, status)
 
 
 def _committed_operation(command, attested) -> tuple:
@@ -212,9 +298,16 @@ def _report(decision) -> ProofReport:
 
 def _same_canonical_database(runner, engine) -> bool:
     """Le moteur analytics désigne-t-il la MÊME base PostgreSQL que le runner
-    F2 (hôte, port, nom de base) ? Seule condition pour que FOR SHARE et la
-    révocation F2 portent sur la même ligne. Lecture seule de la
-    configuration ; jamais d'exception (doute : non)."""
+    F2 (hôte, port, nom de base) ? Lecture seule de la configuration ;
+    jamais d'exception (doute : non).
+
+    V0-T08/A1 (A1-T05) : filtre NÉGATIF historique par URL, conservé pour
+    compatibilité ; il n'a AUCUNE valeur probante d'identité physique ni de
+    domaine de verrouillage (une URL identique ne prouve pas le même
+    primaire, la même époque ni le même routage futur). Aucune composition
+    B4 ne pourra reposer sur lui : B4 consommera une composition canonique
+    et la preuve de primaire / topologie / époque, Q1 / Q3 / Q4 qualifieront
+    les connexions réelles."""
     try:
         f2, analytics = runner._engine.url, engine.url
         return (f2.database is not None and f2.get_backend_name() == analytics.get_backend_name() == "postgresql"
@@ -278,17 +371,36 @@ def _certify(engine, origin, operation) -> ProofReport:
     # COMMIT de l'inscription incertain : la certification relit la MÊME preuve
     # (identifiant et identité) sous verrou et ne crée jamais rien.
     proof_id = registered.proof_id
-    status, certified = _transaction(engine, lambda db: proofs.certify_pending(db, origin=origin, operation=operation,
-                                                                              proof_id=proof_id))
+    attempt = _Attempt()
+    status, certified = _transaction(engine, lambda db: attempt.invoke(proofs.certify_pending, db, origin=origin,
+                                                                       operation=operation, proof_id=proof_id),
+                                     attempt)
     if status == _COMMITTED:
         return _report(certified)
     if status == _UNCERTAIN and not certified.written:
         return _report(certified)  # rien n'était à écrire : l'état lu sous verrou suffit
+    # R03 : le règlement n'est permis qu'après une tentative ADMISSIBLE
+    # (erreur technique ordinaire sous propriété établie et rollback sûr, ou
+    # COMMIT incertain après contrôles finaux valides). Service jamais
+    # atteint, refus de garde, propriété perdue ou cause indéterminée :
+    # aucun règlement, issue inconnue (pending éventuelle inchangée).
+    if attempt.disposition not in _SETTLEABLE:
+        return ProofReport(UNKNOWN, proofs.TECHNICAL_UNCERTAINTY)
     status, settled = _transaction(engine, lambda db: proofs.settle(db, origin=origin, operation=operation,
                                                                     proof_id=proof_id))
     if status != _COMMITTED and (status == _FAILED or settled.written):
         return ProofReport(UNKNOWN, proofs.TECHNICAL_UNCERTAINTY)
     return _report(settled)
+
+
+def _admissible_engine(engine) -> bool:
+    """Filtre statique Analytics (A1-T01), après F2 seulement ; aucune
+    connexion, jamais d'exception."""
+    try:
+        _require_engine(engine)
+    except Exception:  # noqa: BLE001
+        return False
+    return True
 
 
 def _log(report: ProofReport) -> None:
@@ -309,8 +421,9 @@ def run_with_proof_certification(runner, credential, command, *, analytics_engin
             report = ProofReport(proofs.ABSENT, reason)
         elif not operation.new_effect:
             report = ProofReport(proofs.ABSENT, proofs.NO_NEW_EFFECT)  # rejeu, no-op : rien n'est écrit
-        elif not _same_canonical_database(runner, analytics_engine):
-            report = ProofReport(proofs.ABSENT, proofs.SOURCE_UNVERIFIED)  # verrou F2 sans portée : rien n'est écrit
+        elif not _admissible_engine(analytics_engine) or not _same_canonical_database(runner, analytics_engine):
+            # Moteur inadmissible (refus statique) ou autre base : rien n'est écrit, aucune connexion.
+            report = ProofReport(proofs.ABSENT, proofs.SOURCE_UNVERIFIED)
         else:
             # Environnement = session F2 authentifiée qui a exécuté l'opération
             # (principal vérifié par _committed_operation) ; jamais l'appelant.
