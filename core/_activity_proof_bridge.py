@@ -87,6 +87,12 @@ V0-T08/A1 (A1-T01 à A1-T03, A1-T05 ; corrections R01, R02, R03, R05) :
   historique de la MÊME preuve, dans une NOUVELLE transaction qualifiée ;
   service jamais atteint, refus de garde, propriété perdue, état ORM
   interdit ou cause indéterminée : aucun règlement, issue UNKNOWN ;
+- R05 : un COMMIT incertain reste incertain (jamais un rollback présumé) ;
+  toute suite MUTANTE sur la même preuve (certification après inscription
+  incertaine, règlement après certification incertaine) exige en plus que
+  la connexion de la tentative soit CONSTATÉE écartée (fermée) ; sinon,
+  tentative non classable, aucune suite mutante, issue UNKNOWN. Les
+  restitutions non mutantes (written=False) restent historiques ;
 - e. ci-dessus s'entend donc sous R03 ; aucun nouvel état public, aucun
   nouveau motif, aucune capacité ni autorité (G/M/W, capacité nominative :
   lots ultérieurs) ;
@@ -105,8 +111,9 @@ from core.authz_f2 import attestations as att
 from core.authz_f2 import commands as c
 from core.authz_f2.principal import AuthorizedPrincipal
 from core.authz_f2.runner import AUTHORIZED, AttestedOutcome, AuthorizedTransactionRunner
-from core._activity_transactions import (_NEUTRALIZED, _ROLLED_BACK, _NotOwned, _discard_unit, _neutralize_unit, _open,
-                                         _owned, _release, _require_engine, _seal)
+from core._activity_transactions import (_NEUTRALIZED, _RELEASED, _ROLLED_BACK, _UNESTABLISHED, _NotOwned,
+                                         _discard_unit, _neutralize_unit, _open, _owned, _release, _require_engine,
+                                         _seal)
 from core.product_analytics import proofs
 
 logger = logging.getLogger("oryx.activity_proofs")
@@ -175,7 +182,7 @@ A2_NOT_REACHED = "not_reached"  # service jamais invoqué (refus moteur, ouvertu
 A2_GUARD_REFUSED = "guard_refused"  # garde finale refusée, propriété perdue, état interdit (même après invocation)
 A2_TECHNICAL_FAILURE = "technical_failure"  # invoqué, erreur technique ordinaire, propriété et rollback sûrs
 A2_COMMITTED = "committed"  # contrôles finaux valides, COMMIT confirmé
-A2_COMMIT_UNCERTAIN = "commit_uncertain"  # contrôles finaux valides, confirmation du COMMIT non établie
+A2_COMMIT_UNCERTAIN = "commit_uncertain"  # contrôles finaux valides, COMMIT non confirmé, connexion CONSTATÉE écartée
 A2_UNCLASSIFIABLE = "unclassifiable"  # cause, propriété, progression ou nettoyage insuffisamment établis
 A2_DISPOSITIONS = (A2_NOT_REACHED, A2_GUARD_REFUSED, A2_TECHNICAL_FAILURE, A2_COMMITTED, A2_COMMIT_UNCERTAIN,
                    A2_UNCLASSIFIABLE)
@@ -188,13 +195,23 @@ _SETTLEABLE = (A2_TECHNICAL_FAILURE, A2_COMMIT_UNCERTAIN)
 class _Attempt:
     """Progression d'UNE transaction analytics du pont. `reached` est
     enregistré AU POINT D'APPEL EFFECTIF du service (invoke), jamais à la
-    construction du travail ni à l'ouverture de la transaction."""
-    __slots__ = ("reached", "refused", "intact", "cleanup", "sealed", "disposition")
+    construction du travail ni à l'ouverture de la transaction. `cleanup` :
+    issue du nettoyage avant ou au COMMIT (rollback confirmé, neutralisation
+    établie ou non) ; `released` : issue de la libération, CONSTATÉE
+    (core._activity_transactions._release)."""
+    __slots__ = ("reached", "refused", "intact", "cleanup", "released", "sealed", "disposition")
 
     def __init__(self):
         self.reached = self.refused = self.intact = self.sealed = False
-        self.cleanup = None
+        self.cleanup = self.released = None
         self.disposition = A2_UNCLASSIFIABLE
+
+    def discarded(self) -> bool:
+        """COMMIT non confirmé : la connexion de la tentative est CONSTATÉE
+        écartée (fermée) après sa libération. Ne dit RIEN du COMMIT lui-même
+        (ni effectué, ni absent) ; condition nécessaire de toute suite
+        mutante sur la même preuve (R05)."""
+        return self.cleanup in (_NEUTRALIZED, _UNESTABLISHED) and self.released == _NEUTRALIZED
 
     def invoke(self, service, db, **arguments):
         self.reached = True
@@ -207,12 +224,16 @@ def _disposition(attempt, status) -> str:
     if status == _COMMITTED and attempt.sealed:
         return A2_COMMITTED
     if status == _UNCERTAIN and attempt.sealed:
-        return A2_COMMIT_UNCERTAIN  # panne pendant le COMMIT après contrôles valides : jamais une perte de propriété
+        # Panne pendant le COMMIT après contrôles valides : le COMMIT RESTE incertain (jamais un rollback
+        # présumé). L'admissibilité d'une suite mutante (A3) est distincte : elle exige en plus la
+        # neutralisation CONSTATÉE de la connexion ; sinon, tentative non classable, aucun règlement.
+        return A2_COMMIT_UNCERTAIN if attempt.discarded() else A2_UNCLASSIFIABLE
     if attempt.refused or (status == _FAILED and not attempt.intact):
         return A2_GUARD_REFUSED
-    if status == _FAILED and attempt.cleanup in (_ROLLED_BACK, _NEUTRALIZED):
+    if (status == _FAILED and attempt.cleanup in (_ROLLED_BACK, _NEUTRALIZED)
+            and attempt.released in (_RELEASED, _NEUTRALIZED)):
         return A2_TECHNICAL_FAILURE  # erreur SQL ordinaire (deadlock, INERROR...) : pas une substitution
-    return A2_UNCLASSIFIABLE
+    return A2_UNCLASSIFIABLE  # dont : libération non établie après un rollback ou une neutralisation
 
 
 def _transaction(engine, work, attempt=None):
@@ -259,13 +280,15 @@ def _transaction(engine, work, attempt=None):
         try:
             session.commit()
         except Exception:  # noqa: BLE001 — confirmation perdue : jamais présumée
-            _neutralize_unit(session)  # état douteux : jamais rendue saine au pool
+            # État douteux : connexion écartée, jamais rendue saine au pool ; l'issue de la
+            # neutralisation est PROPAGÉE (jamais présumée), le COMMIT reste incertain.
+            attempt.cleanup = _NEUTRALIZED if _neutralize_unit(session) else _UNESTABLISHED
             status = _UNCERTAIN
             return status, value
         status = _COMMITTED
         return status, value
     finally:
-        _release(session)  # un COMMIT confirmé le reste malgré un échec de fermeture
+        attempt.released = _release(session)  # constatée ; un COMMIT confirmé le reste malgré un échec
         attempt.disposition = _disposition(attempt, status)
 
 
@@ -362,12 +385,17 @@ def _open_origin(engine, campaign_id, principal, operation) -> tuple:
 
 def _certify(engine, origin, operation) -> ProofReport:
     """Transactions analytics 2 à 4 (voir l'en-tête)."""
+    registration = _Attempt()
     status, registered = _transaction(engine, lambda db: proofs.register_pending(db, origin=origin,
-                                                                                 operation=operation))
+                                                                                 operation=operation), registration)
     if status == _FAILED:
         return ProofReport(UNKNOWN, proofs.TECHNICAL_UNCERTAINTY)  # rien n'a été inscrit
     if registered.state != proofs.PENDING:
         return _report(registered)  # absente (motif), déjà certifiée, ou déjà résolue : rien n'a été écrit
+    if status == _UNCERTAIN and not registration.discarded():
+        # R05 : COMMIT de l'inscription incertain et connexion non constatée écartée : aucune suite
+        # mutante (ni certification, ni règlement) ; issue inconnue.
+        return ProofReport(UNKNOWN, proofs.TECHNICAL_UNCERTAINTY)
     # COMMIT de l'inscription incertain : la certification relit la MÊME preuve
     # (identifiant et identité) sous verrou et ne crée jamais rien.
     proof_id = registered.proof_id
@@ -379,11 +407,14 @@ def _certify(engine, origin, operation) -> ProofReport:
         return _report(certified)
     if status == _UNCERTAIN and not certified.written:
         return _report(certified)  # rien n'était à écrire : l'état lu sous verrou suffit
-    # R03 : le règlement n'est permis qu'après une tentative ADMISSIBLE
-    # (erreur technique ordinaire sous propriété établie et rollback sûr, ou
-    # COMMIT incertain après contrôles finaux valides). Service jamais
-    # atteint, refus de garde, propriété perdue ou cause indéterminée :
-    # aucun règlement, issue inconnue (pending éventuelle inchangée).
+    # R03 / R05 : le règlement n'est permis qu'après une tentative ADMISSIBLE
+    # (erreur technique ordinaire sous propriété établie, rollback ou
+    # neutralisation sûrs et libération constatée ; ou COMMIT incertain après
+    # contrôles finaux valides ET connexion constatée écartée). Service jamais
+    # atteint, refus de garde, propriété perdue, neutralisation non établie ou
+    # cause indéterminée : aucun règlement, issue inconnue (pending éventuelle
+    # inchangée). Une restitution non mutante (written=False) ci-dessus reste
+    # historique.
     if attempt.disposition not in _SETTLEABLE:
         return ProofReport(UNKNOWN, proofs.TECHNICAL_UNCERTAINTY)
     status, settled = _transaction(engine, lambda db: proofs.settle(db, origin=origin, operation=operation,

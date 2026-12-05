@@ -24,6 +24,7 @@ import sys
 import uuid
 from types import SimpleNamespace
 
+import psycopg2.extensions
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
@@ -201,6 +202,55 @@ def _statements(engine):
 def _pooled(db):
     """Moteur À POOL (une connexion) : retour au pool observable."""
     return sa.create_engine(db.url, pool_size=1, max_overflow=0, connect_args={"application_name": PROOF_APP})
+
+
+class Unclosable(psycopg2.extensions.connection):
+    """Connexion psycopg2 RÉELLE dont la fermeture physique peut être
+    refusée (INJECTION signalée : aucun pilote ne reproduit de façon
+    déterministe une fermeture impossible). `refusals` : nombre d'appels à
+    close() ignorés ; le backend PostgreSQL reste alors RÉELLEMENT vivant,
+    avec sa transaction éventuelle et ses verrous. Toujours fermée pour de
+    bon en fin de test (release_all)."""
+    instances = []
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.refusals = 0
+        Unclosable.instances.append(self)
+
+    def close(self):
+        if self.refusals:
+            self.refusals -= 1
+            return None
+        return super().close()
+
+    @classmethod
+    def release_all(cls):
+        while cls.instances:
+            connection = cls.instances.pop()
+            connection.refusals = 0
+            try:
+                connection.close()  # le serveur annule toute transaction restée ouverte
+            except Exception:  # noqa: BLE001
+                pass
+
+
+NEVER = 10 ** 6  # refus permanent de la fermeture physique
+
+
+def unclosable_engine(url, *, pool=False):
+    arguments = {"application_name": PROOF_APP, "connection_factory": Unclosable}
+    if pool:
+        return sa.create_engine(url, pool_size=1, max_overflow=0, connect_args=arguments)
+    return sa.create_engine(url, poolclass=sa.pool.NullPool, connect_args=arguments)
+
+
+def _releases(monkeypatch, module):
+    """Issues CONSTATÉES de _release (instrument d'observation, délégation au vrai)."""
+    seen = []
+    real = tx._release
+    monkeypatch.setattr(module, "_release", lambda session: seen.append(real(session)) or seen[-1])
+    return seen
 
 
 def _foreign_user_count(db) -> int:
@@ -710,6 +760,146 @@ def test_l13_a_hook_committing_out_of_contract_is_refused_but_not_undone(db):
 
 
 # --------------------------------------------------------------------------
+# Audit PR #261, B01 (R05) côté C / 2C : libération CONSTATÉE, jamais présumée
+# --------------------------------------------------------------------------
+
+def _touch(s):
+    s.execute(sa.text("UPDATE users SET level = level WHERE id = :u"), {"u": USER_A})
+    return "fait"
+
+
+def _losing(engine, *, really_commit):
+    """Confirmation du COMMIT perdue pour la PREMIÈRE unité du moteur
+    (effectué réellement, ou jamais envoyé : transaction serveur restée
+    ouverte tant que la connexion vit)."""
+    lost = []
+
+    def lose(conn):
+        if not lost:
+            lost.append("lost")
+            if really_commit:
+                conn.connection.dbapi_connection.commit()
+            raise OSError("confirmation du COMMIT perdue")
+    sa.event.listen(engine, "commit", lose)
+    return lost
+
+
+@pytest.mark.parametrize("case", ["committed", "commit_lost_neutralized", "commit_lost_unestablished",
+                                  "committed_then_close_failed"])
+def test_l11_l12_r05_the_release_reports_only_what_is_physically_established(db, monkeypatch, case):
+    engine = unclosable_engine(db.url, pool=True)
+    released = _releases(monkeypatch, fb)
+    counts = _counted(engine)
+    try:
+        if case.startswith("commit_lost"):
+            lost = _losing(engine, really_commit=True)
+        if case == "commit_lost_unestablished":
+            sa.event.listen(engine, "connect", lambda dbapi, record: setattr(dbapi, "refusals", NEVER), once=True)
+        if case == "committed_then_close_failed":
+            real_close = Session.close
+
+            def failing_close(session):
+                if tx._opening_of(session) is not None and not released:
+                    raise OSError("fermeture de Session impossible")
+                return real_close(session)
+            monkeypatch.setattr(Session, "close", failing_close)
+        status = fb._transaction(engine, tx._owned(_touch))
+        first = counts["dbapi"][0]
+        expected = {"committed": ((fb._COMMITTED, "fait"), tx._RELEASED),
+                    "commit_lost_neutralized": ((fb._UNCERTAIN, "fait"), tx._NEUTRALIZED),
+                    "commit_lost_unestablished": ((fb._UNCERTAIN, "fait"), tx._UNESTABLISHED),
+                    "committed_then_close_failed": ((fb._COMMITTED, "fait"), tx._NEUTRALIZED)}[case]
+        # Un COMMIT confirmé le reste ; un COMMIT incertain le reste (jamais un échec certain).
+        assert (status, released) == (expected[0], [expected[1]])
+        if case.startswith("commit_lost"):
+            assert lost == ["lost"]
+        if case == "commit_lost_unestablished":
+            assert first.closed == 0  # constat honnête : la connexion physique est RÉELLEMENT restée ouverte
+        else:
+            assert (first.closed != 0) is (case != "committed")
+        assert fb._transaction(engine, tx._owned(_touch)) == (fb._COMMITTED, "fait")
+        # Jamais resservie après un doute, même non neutralisée (retirée du pool) ; réutilisée si saine.
+        assert (counts["dbapi"][1] is first) is (case == "committed")
+    finally:
+        engine.dispose()
+        Unclosable.release_all()
+
+
+def test_l12_r05_an_unneutralized_uncertain_2c_commit_never_concludes_through_its_reread(db, clock, monkeypatch):
+    """2C : après un COMMIT incertain, seule une relecture NON MUTANTE suit,
+    sous les mêmes verrous. Suppression jamais committée (COMMIT jamais
+    envoyé) ET neutralisation non établie (fermeture refusée, INJECTION
+    signalée) : la transaction serveur RÉELLEMENT restée ouverte garde son
+    verrou ; la relecture ne conclut rien (délai de verrou réel), aucune
+    écriture ; une fois la connexion fermée pour de bon, la ligne est intacte."""
+    proof, row = _due_rejected(db, clock)
+    engine = unclosable_engine(db.url)
+    released = _releases(monkeypatch, fb)
+    try:
+        sa.event.listen(engine, "connect", lambda dbapi, record: setattr(dbapi, "refusals", NEVER), once=True)
+        lost = _losing(engine, really_commit=False)
+        seen = _statements(engine)
+        assert lb.purge_proof(engine, proof_id=proof.proof_id) == UNKNOWN_OUTCOME
+        assert lost == ["lost"] and released[0] == tx._UNESTABLISHED
+        assert [s for s in seen if s.startswith("DELETE")].__len__() == 1  # aucune nouvelle tentative
+        assert proof_row(db, proof.proof_id) == row  # suppression jamais visible
+    finally:
+        engine.dispose()
+        Unclosable.release_all()
+    assert proof_row(db, proof.proof_id) == row  # le serveur a annulé la transaction restée ouverte
+
+
+# --------------------------------------------------------------------------
+# Audit PR #261, B02 (R04) : cohérence fermée du travail gardé et de sa relecture
+# --------------------------------------------------------------------------
+
+B02_CASES = {
+    "observe_omitted": (True, {}),
+    "observe_none": (True, {"observe": None}),
+    "observe_historic_unguarded": (True, {"observe": fz.observe_proof}),
+    "observe_unguarded_lambda": (True, {"observe": lambda s, proof_id: fz.observe_proof(s, proof_id=proof_id)}),
+    "unguarded_work_guarded_observe": (False, {"observe": tx._owned(fz.observe_proof)}),
+}
+
+
+@pytest.mark.parametrize("case", list(B02_CASES))
+def test_l14_l16_b02_an_incoherent_reread_is_refused_before_any_work_and_any_connection(db, case):
+    guarded, kwargs = B02_CASES[case]
+    calls = []
+    work = (lambda s, proof_id: calls.append("work"))
+    work = tx._owned(work) if guarded else work
+    counts = _counted(db)
+    for entry in (fb._run, fb._establish):
+        with pytest.raises(TypeError):
+            entry(db, work, uuid.uuid4(), **kwargs)
+    assert calls == [] and counts["connect"] == counts["checkout"] == 0  # refus AVANT tout travail
+
+
+@pytest.mark.parametrize("really_commit", [True, False])
+def test_l14_b02_an_uncertain_commit_with_a_correctly_guarded_reread_is_unchanged(db, clock, units, really_commit):
+    certified = _certified(db)
+    clock.advance(seconds=1)
+    seen, remove = _lose_commit(db, "INSERT INTO product_activity_events", really_commit=really_commit)
+    try:
+        outcome = lb.recover_certified_proof(db, proof_id=certified.proof_id)
+    finally:
+        remove()
+    assert seen == ["lost"] and units.check() == 2  # écriture puis relecture, toutes deux ouvertes et qualifiées
+    assert (outcome.outcome == lb.FINALIZED) is really_commit  # établie par la relecture gardée, jamais présumée
+    assert proof_row(db, certified.proof_id)["status"] == ("recorded" if really_commit else "certified")
+
+
+@pytest.mark.parametrize("entry", ["finalize_in_transaction", "expire_pending_in_transaction"])
+def test_l14_b02_the_two_excluded_historic_entries_keep_their_unguarded_default_reread(db, monkeypatch, entry):
+    opened = []
+    real_open = fb._open
+    monkeypatch.setattr(fb, "_open", lambda *a: opened.append(a) or real_open(*a))
+    report = getattr(fb, entry)(db, proof_id=uuid.uuid4())
+    assert report.state == fz.ABSENT and opened == []  # parcours historique non gardé, relecture par défaut
+    assert fb._coherent(fz.finalize_certified_proof, None) and fb._coherent(fz.resolve_expired_pending_proof, None)
+
+
+# --------------------------------------------------------------------------
 # A1-L15 — lecture READ ONLY et coordination : inchangées
 # --------------------------------------------------------------------------
 
@@ -747,7 +937,8 @@ C_INTERNAL = {"_establish": {"_transaction"}, "_run": {"_establish"}, "finalize_
 EXPECTED_TX = {
     "core/_activity_event_finalization.py": {"_NotOwned", "_bind", "_discard_unit", "_guarded", "_neutralize_unit",
                                              "_open", "_release", "_require_engine", "_seal"},
-    "core/_activity_proof_bridge.py": {"_NEUTRALIZED", "_ROLLED_BACK", "_NotOwned", "_discard_unit",
+    "core/_activity_proof_bridge.py": {"_NEUTRALIZED", "_RELEASED", "_ROLLED_BACK", "_UNESTABLISHED", "_NotOwned",
+                                       "_discard_unit",
                                        "_neutralize_unit", "_open", "_owned", "_release", "_require_engine", "_seal"},
     "core/_activity_proof_lifecycle.py": {"_INTRANS", "_owned", "_require_effective_transaction", "_require_engine"},
     "core/_activity_event_lifecycle.py": {"_owned", "_require_engine"},
@@ -856,7 +1047,12 @@ def _analyze(sources: dict) -> dict:
                         continue  # chaîne interne, vérifiée par C_INTERNAL
                     work = node.args[1] if len(node.args) > 1 else None
                     observe = [k.value for k in node.keywords if k.arg == "observe"]
-                    if hit[1] not in GUARDED_CALLS or not guarded_work(work) or not all(map(guarded_work, observe)):
+                    # _run : relecture gardée EXPLICITE et unique obligatoire (omise, None, non gardée, passée
+                    # par **kwargs ou en position : violation) ; _transaction : aucune relecture.
+                    closed_observe = (len(observe) == 1 and guarded_work(observe[0]) and len(node.args) <= 3
+                                      and all(k.arg is not None for k in node.keywords)) if hit[1] == "_run" else (
+                        observe == [] and len(node.args) == 2 and not node.keywords)
+                    if hit[1] not in GUARDED_CALLS or not guarded_work(work) or not closed_observe:
                         unguarded.append((path, hit[1], ast.unparse(node)[:80]))
             elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings:
                 for name in (C_MODULE, BRIDGE_MODULE, TX_MODULE):
@@ -965,6 +1161,30 @@ NEGATIVE_FIXTURES = {
                               "\ndef _y(engine, w):\n    return _transaction(engine, _bind(w))\n"),
     "establish_without_bind": ("core/_activity_event_finalization.py", None),
     "establish_with_lambda": ("core/_activity_event_finalization.py", None),
+    # B02 (audit) : relecture omise, None, non gardée, contournée, ou retirée de l'appelant nominal.
+    "guarded_run_observe_omitted": (
+        "core/_activity_proof_lifecycle.py",
+        "\ndef _x(engine, w, proof_id):\n    return finalization_boundary._run(engine, _owned(w), proof_id)\n"),
+    "guarded_run_observe_none": (
+        "core/_activity_proof_lifecycle.py",
+        "\ndef _x(engine, w, proof_id):\n    return finalization_boundary._run(engine, _owned(w), proof_id, "
+        "observe=None)\n"),
+    "guarded_run_observe_unguarded_lambda": (
+        "core/_activity_proof_lifecycle.py",
+        "\ndef _x(engine, w, proof_id):\n    return finalization_boundary._run(engine, _owned(w), proof_id, "
+        "observe=lambda db, proof_id: finalization.observe_proof(db, proof_id=proof_id))\n"),
+    "guarded_run_observe_via_kwargs": (
+        "core/_activity_proof_lifecycle.py",
+        "\ndef _x(engine, w, proof_id, **k):\n    return finalization_boundary._run(engine, _owned(w), proof_id, "
+        "**k)\n"),
+    "guarded_run_from_other_whitelisted_module": (
+        "core/_activity_event_lifecycle.py",
+        "\ndef _x(engine, w, proof_id):\n    return finalization_boundary._run(engine, _owned(w), proof_id, "
+        "observe=_owned(w))\n"),
+    "transaction_with_extra_argument": (
+        "core/_activity_campaign_lifecycle.py",
+        "\ndef _x(engine, w):\n    return finalization_boundary._transaction(engine, _owned(w), w)\n"),
+    "nominal_caller_observe_removed": ("core/_activity_proof_lifecycle.py", None),
 }
 
 
@@ -972,7 +1192,12 @@ NEGATIVE_FIXTURES = {
 def test_l16_each_mutated_fixture_is_detected_even_from_a_whitelisted_module(fixture):
     sources = _sources()
     path, addition = NEGATIVE_FIXTURES[fixture]
-    if addition is None:
+    if fixture == "nominal_caller_observe_removed":  # suppression du SEUL observe=_owned(...) de l'appelant nominal
+        nominal = ("finalization_boundary._run(engine, _owned(work), proof_id,\n"
+                   "                                        observe=_owned(finalization.observe_proof))")
+        assert sources[path].count(nominal) == 1
+        sources[path] = sources[path].replace(nominal, "finalization_boundary._run(engine, _owned(work), proof_id)")
+    elif addition is None:
         replacement = {"establish_without_bind": "_transaction(engine, work)",
                        "establish_with_lambda": "_transaction(engine, lambda db: work(db, proof_id=proof_id))"}
         sources[path] = sources[path].replace("_transaction(engine, _bind(work, proof_id=proof_id))",
@@ -980,7 +1205,16 @@ def test_l16_each_mutated_fixture_is_detected_even_from_a_whitelisted_module(fix
         assert sources[path] != _sources()[path]
     else:
         sources[path] = sources.get(path, "") + addition
-    assert _violations(sources) != [], fixture  # le contrôle échoue sur la fixture mutée
+    problems = _violations(sources)
+    assert problems != [], fixture  # le contrôle échoue sur la fixture mutée
+    expected = {"guarded_run_observe_omitted": "appel non gardé", "guarded_run_observe_none": "appel non gardé",
+                "guarded_run_observe_unguarded_lambda": "appel non gardé",
+                "guarded_run_observe_via_kwargs": "appel non gardé",
+                "transaction_with_extra_argument": "appel non gardé",
+                "nominal_caller_observe_removed": "appel non gardé",
+                "guarded_run_from_other_whitelisted_module": "carte C"}.get(fixture)
+    if expected is not None:  # B02 : détecté pour la BONNE raison
+        assert expected in [kind for kind, _ in problems], (fixture, problems)
 
 
 PROBE = r'''

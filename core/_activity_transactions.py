@@ -131,14 +131,16 @@ _QUALIFIED = ("read committed", "off", False)
 
 # Issue du nettoyage d'une unité (R05) : rollback confirmé sur la connexion
 # possédée, restée saine ; connexion écartée (fermée, jamais rendue saine) ;
-# neutralisation non établie ; aucune connexion acquise.
+# neutralisation non établie ; aucune connexion acquise ; fermeture ordinaire
+# d'une unité qui n'exigeait aucune neutralisation (_release seulement).
 _ROLLED_BACK, _NEUTRALIZED, _UNESTABLISHED, _NOTHING = "rolled_back", "neutralized", "unestablished", "nothing"
+_RELEASED = "released"
 
 
 class _Opening:
     """Identités capturées à l'ouverture d'UNE unité (jamais réutilisées)."""
     __slots__ = ("session", "session_transaction", "connection", "connection_transaction", "pool_handle",
-                 "record", "dbapi", "accepted", "qualified", "refused", "pid")
+                 "record", "dbapi", "accepted", "qualified", "refused", "pid", "doubtful")
 
     def __init__(self, session, connection):
         self.session, self.connection = session, connection
@@ -148,6 +150,7 @@ class _Opening:
         self.record = getattr(self.pool_handle, "_connection_record", None)  # entrée du pool de CETTE connexion
         self.dbapi = getattr(self.pool_handle, "dbapi_connection", None)
         self.accepted = self.qualified = self.refused = False
+        self.doubtful = False  # neutralisation EXIGÉE (refus, rollback non confirmé, COMMIT incertain, fermeture)
         self.pid = None  # diagnostic local seulement, jamais une preuve d'identité physique
 
 
@@ -202,24 +205,46 @@ def _neutralize(opening) -> bool:
     entrée de pool n'est invalidée que si elle détient ENCORE cette
     connexion physique et n'est pas reprise ; sinon, la connexion physique
     n'est jamais fermée sous un autre détenteur et la neutralisation n'est
-    pas établie (False)."""
+    pas établie (False).
+
+    L'unité est marquée comme EXIGEANT une neutralisation (doubtful) : sa
+    fermeture ultérieure (_release) ne la déclare établie que sur constat
+    physique (connexion DBAPI fermée), jamais sur une exception ni sur ce
+    retour. Si l'invalidation échoue, la connexion encore détenue est
+    détachée du pool (jamais resservie) avant la tentative de fermeture."""
+    opening.doubtful = True
     connection, dbapi, record = opening.connection, opening.dbapi, opening.record
     try:
-        if not connection.closed:
-            connection.invalidate()  # connexion encore détenue par l'unité
-        elif (record is not None and getattr(record, "dbapi_connection", None) is dbapi
+        if not connection.closed and not connection.invalidated:
+            try:
+                connection.invalidate()  # connexion encore détenue par l'unité
+            except Exception:  # noqa: BLE001 — invalidation interrompue : retirée du pool
+                if not connection.invalidated:
+                    connection.detach()
+        elif (connection.closed and record is not None and getattr(record, "dbapi_connection", None) is dbapi
               and getattr(record, "fairy_ref", None) is None):
             record.invalidate()  # rendue au pool, non reprise : jamais resservie saine
     except Exception:  # noqa: BLE001
         pass
     try:
-        if dbapi is None or dbapi.closed:
-            return dbapi is not None
+        if dbapi is None:
+            return False
+        if dbapi.closed:
+            return True
         if connection.closed:
             return False  # jamais une fermeture sous un autre détenteur
         dbapi.close()
         return bool(dbapi.closed)
     except Exception:  # noqa: BLE001 — neutralisation non établie
+        return False
+
+
+def _discarded(opening) -> bool:
+    """Constat PHYSIQUE, sans SQL ni reconnexion : la connexion DBAPI de
+    l'unité est fermée (le serveur abandonne alors toute transaction)."""
+    try:
+        return opening.dbapi is not None and bool(opening.dbapi.closed)
+    except Exception:  # noqa: BLE001
         return False
 
 
@@ -401,10 +426,36 @@ def _neutralize_unit(session) -> bool:
     return opening is not None and _neutralize(opening)
 
 
-def _release(session) -> None:
-    """Fermeture de la Session possédée ; en cas d'échec, connexion écartée.
-    N'altère jamais l'issue déjà établie."""
+def _release(session) -> str:
+    """Fermeture de la Session possédée. N'altère jamais l'issue déjà
+    établie (un COMMIT confirmé le reste, un COMMIT incertain le reste) ;
+    rend l'issue de la LIBÉRATION, établie sur constat :
+
+    - _NOTHING : aucune connexion acquise par l'unité ;
+    - _RELEASED : unité qui n'exigeait aucune neutralisation, Session fermée
+      normalement (connexion rendue au pool après COMMIT confirmé ou rollback
+      confirmé sur la même connexion) ;
+    - _NEUTRALIZED : neutralisation exigée (refus, rollback non confirmé,
+      COMMIT incertain) ou fermeture en échec, et connexion DBAPI de l'unité
+      CONSTATÉE fermée ;
+    - _UNESTABLISHED : neutralisation exigée mais non constatée ; jamais
+      présumée d'une exception de fermeture.
+
+    Une unité douteuse dont la neutralisation n'est pas encore constatée est
+    de nouveau neutralisée AVANT la fermeture de la Session (jamais rendue
+    au pool comme saine)."""
+    opening = _opening_of(session)
+    if opening is not None and opening.doubtful and not _discarded(opening):
+        _neutralize(opening)
     try:
         session.close()
+        closed = True
     except Exception:  # noqa: BLE001
-        _neutralize_unit(session)
+        closed = False
+    if opening is None:
+        return _NOTHING
+    if not closed and not opening.doubtful:
+        _neutralize(opening)  # fermeture en échec : connexion écartée, puis constat
+    if opening.doubtful:
+        return _NEUTRALIZED if _discarded(opening) else _UNESTABLISHED
+    return _RELEASED

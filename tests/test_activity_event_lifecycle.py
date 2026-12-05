@@ -1764,8 +1764,9 @@ def test_nothing_calls_the_event_lifecycle_outside_the_tests_and_the_documentati
         "from core._activity_transactions import (_NotOwned, _bind, _discard_unit, _guarded, _neutralize_unit, "
         "_open,\n                                        _release, _require_engine, _seal)"),
         REPO_ROOT / "core" / "_activity_proof_bridge.py": (
-        "from core._activity_transactions import (_NEUTRALIZED, _ROLLED_BACK, _NotOwned, _discard_unit, "
-        "_neutralize_unit, _open,\n                                         _owned, _release, _require_engine, _seal)")}
+        "from core._activity_transactions import (_NEUTRALIZED, _RELEASED, _ROLLED_BACK, _UNESTABLISHED, _NotOwned,\n"
+        "                                         _discard_unit, _neutralize_unit, _open, _owned, _release, "
+        "_require_engine,\n                                         _seal)")}
     for path, line in a1_boundaries.items():
         a1_source = path.read_text(encoding="utf-8")
         assert [m for m in markers if m in a1_source] == ["_activity_transactions"]

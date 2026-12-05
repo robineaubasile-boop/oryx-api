@@ -46,6 +46,7 @@ from tests.test_activity_proof_bridge import (  # noqa: F401 — fixtures
     visits,
     wave,
 )
+from tests.test_activity_a1_transactions import NEVER, Unclosable, _releases, unclosable_engine
 from tests.test_migration_0002_analysis_sessions import pg_url  # noqa: F401 — fixture
 
 QUALIFICATION = tx._QUALIFICATION
@@ -550,8 +551,11 @@ def test_r03_the_disposition_is_recorded_at_the_service_call_point_not_at_the_ca
     work = lambda db: attempt.invoke(lambda db_: "fait", db)  # noqa: E731 — construction du callback
     assert attempt.reached is False and bridge._disposition(attempt, bridge._FAILED) == bridge.A2_NOT_REACHED
     assert work(None) == "fait" and attempt.reached is True
-    attempt.intact, attempt.cleanup = True, tx._ROLLED_BACK
+    attempt.intact, attempt.cleanup, attempt.released = True, tx._ROLLED_BACK, tx._RELEASED
     assert bridge._disposition(attempt, bridge._FAILED) == bridge.A2_TECHNICAL_FAILURE
+    attempt.released = tx._UNESTABLISHED  # R05 : libération non constatée après un rollback
+    assert bridge._disposition(attempt, bridge._FAILED) == bridge.A2_UNCLASSIFIABLE
+    attempt.released = tx._RELEASED
     attempt.refused = True
     assert bridge._disposition(attempt, bridge._FAILED) == bridge.A2_GUARD_REFUSED
     attempt.refused, attempt.intact = False, False
@@ -559,7 +563,17 @@ def test_r03_the_disposition_is_recorded_at_the_service_call_point_not_at_the_ca
     attempt.intact, attempt.cleanup = True, tx._UNESTABLISHED
     assert bridge._disposition(attempt, bridge._FAILED) == bridge.A2_UNCLASSIFIABLE
     attempt.sealed = True
+    # R05 : COMMIT incertain ; suite mutante admissible SEULEMENT si la connexion est constatée écartée.
+    for cleanup in (tx._NEUTRALIZED, tx._UNESTABLISHED):
+        attempt.cleanup = cleanup
+        for released, disposition in ((tx._NEUTRALIZED, bridge.A2_COMMIT_UNCERTAIN),
+                                       (tx._UNESTABLISHED, bridge.A2_UNCLASSIFIABLE),
+                                       (tx._RELEASED, bridge.A2_UNCLASSIFIABLE), (None, bridge.A2_UNCLASSIFIABLE)):
+            attempt.released = released
+            assert bridge._disposition(attempt, bridge._UNCERTAIN) == disposition
+    attempt.cleanup, attempt.released = tx._NEUTRALIZED, tx._NEUTRALIZED
     assert bridge._disposition(attempt, bridge._UNCERTAIN) == bridge.A2_COMMIT_UNCERTAIN
+    attempt.released = tx._UNESTABLISHED  # un COMMIT confirmé le reste, quelle que soit la libération
     assert bridge._disposition(attempt, bridge._COMMITTED) == bridge.A2_COMMITTED
     assert bridge._SETTLEABLE == (bridge.A2_TECHNICAL_FAILURE, bridge.A2_COMMIT_UNCERTAIN)
     assert len(set(bridge.A2_DISPOSITIONS)) == 6
@@ -664,6 +678,158 @@ def test_l11_a_confirmed_commit_stays_confirmed_despite_a_failed_close(env, anal
     exact(spy, result)
     assert result.proof == bridge.ProofReport(proofs.CERTIFIED, None)  # COMMIT confirmé : jamais un rollback supposé
     assert calls["settle"] == 0 and [r["status"] for r in registry(analytics)] == ["certified"]
+
+
+# --------------------------------------------------------------------------
+# Audit PR #261, B01 (R03 / R05) : neutralisation CONSTATÉE avant toute suite mutante
+# --------------------------------------------------------------------------
+
+@pytest.fixture
+def unclosable(env, analytics):
+    """Moteur analytics (NullPool, connexions psycopg2 RÉELLES) dont la
+    fermeture physique peut être refusée par phase : INJECTION signalée
+    (aucun pilote ne reproduit de façon déterministe une fermeture
+    impossible). Le backend PostgreSQL reste alors RÉELLEMENT vivant, avec sa
+    transaction et ses verrous. Libéré AVANT le nettoyage de l'environnement."""
+    engine = unclosable_engine(analytics.url)
+    instrument = Phases(engine)
+    try:
+        yield engine, instrument
+    finally:
+        instrument.remove()
+        engine.dispose()
+        Unclosable.release_all()
+
+
+def _refuse_close(times):
+    return lambda dbapi_connection: setattr(dbapi_connection, "refusals", times)
+
+
+def _observed(monkeypatch):
+    dispositions = []
+    real_disposition = bridge._disposition
+    monkeypatch.setattr(bridge, "_disposition", lambda a, s: dispositions.append(real_disposition(a, s)) or
+                        dispositions[-1])
+    return dispositions, _releases(monkeypatch, bridge)
+
+
+def _failing_close(monkeypatch, phases, phase):
+    """Session.close échoue SANS fermer (INJECTION signalée) pour la phase donnée."""
+    closes = []
+    real_close = Session.close
+
+    def failing_close(session):
+        if phases.of(session) == phase:
+            closes.append("failed")
+            raise OSError("fermeture de Session impossible")
+        return real_close(session)
+    monkeypatch.setattr(Session, "close", failing_close)
+    return closes
+
+
+def _durable(analytics):
+    return {table: image for table, image in images(analytics).items() if table != "oryx_sessions"}
+
+
+@pytest.mark.parametrize("really_commit", [True, False])
+@pytest.mark.parametrize("close_fails", [False, True], ids=["neutralization_refused", "and_session_close_failed"])
+def test_l09_l11_l12_b01_an_uncertain_certification_without_established_neutralization_is_never_settled(
+        env, analytics, alice, spy, calls, monkeypatch, unclosable, really_commit, close_fails):
+    """COMMIT A2 réellement effectué ou jamais effectué, confirmation perdue,
+    neutralisation NON établie (fermeture physique refusée ; en plus, échec
+    ultérieur de Session.close) : le COMMIT reste incertain (jamais un
+    rollback présumé), la tentative est non classable, AUCUN règlement."""
+    engine, phases = unclosable
+    campaign = wave(analytics)
+    dispositions, released = _observed(monkeypatch)
+    phases.on_connect[3] = _refuse_close(NEVER)
+    closes = _failing_close(monkeypatch, phases, 3) if close_fails else []
+    seen, remove = _uncertain_commit(engine, "UPDATE product_activity_proof_registry", really_commit=really_commit)
+    try:
+        result = measured(env, engine, alice, phases, campaign=campaign)
+    finally:
+        remove()
+    exact(spy, result)
+    assert seen == ["lost"] and closes == (["failed"] if close_fails else [])
+    assert dispositions[2] == bridge.A2_UNCLASSIFIABLE and released[2] == tx._UNESTABLISHED
+    assert result.proof == bridge.ProofReport(bridge.UNKNOWN, proofs.TECHNICAL_UNCERTAINTY)
+    assert calls["certify_pending"] == 1 and calls["settle"] == 0 and phases.count == 3  # ni retry, ni A3
+    third = [d for d in phases.alive if phases.by_dbapi[id(d)] == 3]
+    assert len(third) == 1 and third[0].closed == 0  # constat honnête : backend RÉELLEMENT resté ouvert
+    [row] = registry(analytics)
+    assert row["status"] == ("certified" if really_commit else "pending")  # jamais "indeterminate"
+    during = _durable(analytics)
+    Unclosable.release_all()  # le serveur annule la transaction restée ouverte (COMMIT jamais effectué)
+    assert _durable(analytics) == during  # aucune mutation différée : images durables identiques (xmin compris)
+
+
+@pytest.mark.parametrize("really_commit, state, status", [(True, proofs.CERTIFIED, "certified"),
+                                                          (False, proofs.INDETERMINATE, "indeterminate")])
+def test_l09_l11_b01_an_uncertain_certification_whose_neutralization_is_established_at_release_is_settled(
+        env, analytics, alice, spy, calls, monkeypatch, unclosable, really_commit, state, status):
+    """Contrôle positif : neutralisation d'abord refusée au COMMIT, puis
+    CONSTATÉE à la libération (fermeture physique effective) : COMMIT
+    incertain admissible, règlement historique de la MÊME preuve, une fois."""
+    engine, phases = unclosable
+    campaign = wave(analytics)
+    dispositions, released = _observed(monkeypatch)
+    phases.on_connect[3] = _refuse_close(2)  # les deux tentatives de _neutralize_unit sont refusées
+    seen, remove = _uncertain_commit(engine, "UPDATE product_activity_proof_registry", really_commit=really_commit)
+    try:
+        result = measured(env, engine, alice, phases, campaign=campaign)
+    finally:
+        remove()
+    exact(spy, result)
+    assert seen == ["lost"] and released[2] == tx._NEUTRALIZED and dispositions[2] == bridge.A2_COMMIT_UNCERTAIN
+    third = [d for d in phases.alive if phases.by_dbapi[id(d)] == 3]
+    assert len(third) == 1 and third[0].closed != 0 and third[0].refusals == 0  # fermeture RÉELLEMENT constatée
+    assert result.proof.state == state and calls["certify_pending"] == 1 and calls["settle"] == 1
+    assert phases.count == 4 and phases.trace[4][:4] == GUARDS + [QUALIFICATION]
+    [row] = registry(analytics)
+    assert row["status"] == status and (row["certified_at"] is not None) is really_commit
+
+
+@pytest.mark.parametrize("really_commit", [True, False])
+def test_l11_l12_b01_an_uncertain_registration_without_established_neutralization_is_never_certified(
+        env, analytics, alice, spy, calls, monkeypatch, unclosable, really_commit):
+    """Même règle sur A1 : inscription au COMMIT incertain et connexion non
+    constatée écartée : ni certification ni règlement (aucune suite mutante)."""
+    engine, phases = unclosable
+    campaign = wave(analytics)
+    _, released = _observed(monkeypatch)
+    phases.on_connect[2] = _refuse_close(NEVER)
+    seen, remove = _uncertain_commit(engine, "INSERT INTO product_activity_proof_registry",
+                                     really_commit=really_commit)
+    try:
+        result = measured(env, engine, alice, phases, campaign=campaign)
+    finally:
+        remove()
+    exact(spy, result)
+    assert seen == ["lost"] and released[1] == tx._UNESTABLISHED
+    assert result.proof == bridge.ProofReport(bridge.UNKNOWN, proofs.TECHNICAL_UNCERTAINTY)
+    assert calls["register_pending"] == 1 and calls["certify_pending"] == 0 and calls["settle"] == 0
+    assert phases.count == 2
+    assert [r["status"] for r in registry(analytics)] == (["pending"] if really_commit else [])
+    during = _durable(analytics)
+    Unclosable.release_all()
+    assert _durable(analytics) == during
+
+
+def test_l11_b01_a_confirmed_commit_stays_confirmed_despite_an_unestablished_neutralization(
+        env, analytics, alice, spy, calls, monkeypatch, unclosable):
+    """COMMIT A2 confirmé, puis Session.close en échec ET fermeture physique
+    refusée : le succès confirmé est préservé (jamais rétrogradé), aucun
+    règlement, aucune réutilisation de la connexion douteuse."""
+    engine, phases = unclosable
+    campaign = wave(analytics)
+    dispositions, released = _observed(monkeypatch)
+    phases.on_connect[3] = _refuse_close(NEVER)
+    closes = _failing_close(monkeypatch, phases, 3)
+    result = measured(env, engine, alice, phases, campaign=campaign)
+    exact(spy, result)
+    assert closes == ["failed"] and released[2] == tx._UNESTABLISHED and dispositions[2] == bridge.A2_COMMITTED
+    assert result.proof == bridge.ProofReport(proofs.CERTIFIED, None)
+    assert calls["settle"] == 0 and phases.count == 3 and [r["status"] for r in registry(analytics)] == ["certified"]
 
 
 # --------------------------------------------------------------------------

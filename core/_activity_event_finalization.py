@@ -46,7 +46,10 @@ _transaction reconnaît nominativement un travail gardé
 SET (qualification pré-SET R01), la scelle sans SQL avant le COMMIT
 (R01 / R02) et écarte la connexion possédée en cas de doute (R05) ;
 _establish transmet ce caractère gardé à l'écriture ET à la relecture
-(_bind, jamais un lambda qui le masquerait). Les deux entrées historiques
+(_bind, jamais un lambda qui le masquerait) ; un travail gardé exige une
+relecture gardée EXPLICITE (jamais la relecture historique par défaut), et
+réciproquement : toute combinaison incohérente est refusée avant toute
+connexion (TypeError). Les deux entrées historiques
 ci-dessus (exclues de la composition cible, conservées pour leurs tests)
 gardent leurs signatures et leur parcours non gardé inchangés. Le filtre
 statique de leurs appelants reste celui des familles 2C.
@@ -151,7 +154,19 @@ def _same_outcome(observed, decision) -> bool:
         decision.proof_id, decision.state, decision.reason, decision.event_id, decision.resolved_at)
 
 
+def _coherent(work, observe) -> bool:
+    """V0-T08/A1 (R04) : cohérence FERMÉE du travail et de sa relecture.
+    Travail gardé : relecture gardée explicite obligatoire (observe absent,
+    None ou non gardé : refus). Travail non gardé (deux entrées historiques
+    exclues) : relecture historique par défaut, inchangée."""
+    if _guarded(work):
+        return observe is not None and _guarded(observe)
+    return observe is None or not _guarded(observe)
+
+
 def _establish(engine, work, proof_id, *, observe=None) -> FinalizationReport:
+    if not _coherent(work, observe):
+        raise TypeError("relecture incohérente avec le travail")  # avant toute connexion
     observe = finalization.observe_proof if observe is None else observe
     status, decision = _transaction(engine, _bind(work, proof_id=proof_id))  # A1 : caractère gardé transmis
     if status == _FAILED:
@@ -178,9 +193,13 @@ def _run(engine, work, proof_id, *, observe=None) -> FinalizationReport:
     """`observe` : relecture d'un COMMIT incertain ; None (appelants
     historiques) = finalization.observe_proof, inchangée. Seule la frontière
     du lot 2C la passe, pour vérifier que cette relecture est elle-même une
-    transaction effective ; aucune autre logique n'est déléguée."""
+    transaction effective ; aucune autre logique n'est déléguée.
+    V0-T08/A1 : travail gardé et relecture gardée vont ensemble (_coherent),
+    sinon TypeError avant toute connexion, comme un type d'entrée invalide."""
     if type(proof_id) is not uuid.UUID:
         raise TypeError("proof_id : uuid.UUID requis")
+    if not _coherent(work, observe):  # A1 (R04) : refus AVANT tout travail, aucune connexion
+        raise TypeError("relecture incohérente avec le travail")
     try:
         report = _establish(engine, work, proof_id, observe=observe)
     except Exception:  # noqa: BLE001 — jamais une exception pour l'appelant

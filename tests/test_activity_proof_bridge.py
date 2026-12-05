@@ -169,8 +169,9 @@ def test_the_bridge_is_dormant_and_imports_exactly_its_two_sides():
                         "core.authz_f2.principal", "core.authz_f2.runner", "core.product_analytics",
                         "core._activity_transactions"}
     assert [a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == "core._activity_transactions"
-            for a in n.names] == ["_NEUTRALIZED", "_ROLLED_BACK", "_NotOwned", "_discard_unit", "_neutralize_unit",
-                                  "_open", "_owned", "_release", "_require_engine", "_seal"]
+            for a in n.names] == ["_NEUTRALIZED", "_RELEASED", "_ROLLED_BACK", "_UNESTABLISHED", "_NotOwned",
+                                  "_discard_unit", "_neutralize_unit", "_open", "_owned", "_release",
+                                  "_require_engine", "_seal"]
     text = BRIDGE.read_text(encoding="utf-8")
     for forbidden in ("os.environ", "getenv", "Thread", "asyncio", "schedule", "socket", "requests", "httpx",
                       "APIRouter", "FastAPI", "record_event", "events", "ProductActivityEventAttribution",
