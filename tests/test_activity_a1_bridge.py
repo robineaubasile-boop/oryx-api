@@ -815,6 +815,30 @@ def test_l11_l12_b01_an_uncertain_registration_without_established_neutralizatio
     assert _durable(analytics) == during
 
 
+def test_l09_l12_b01_a_technical_failure_whose_release_is_not_established_is_never_settled(
+        env, analytics, alice, spy, calls, monkeypatch, unclosable):
+    """Erreur SQL ordinaire (rollback confirmé sur la connexion possédée),
+    puis Session.close en échec ET fermeture physique refusée (INJECTIONS
+    signalées) : libération non constatée, tentative non classable, aucun
+    règlement ; la preuve pending est intacte."""
+    engine, phases = unclosable
+    campaign = wave(analytics)
+    dispositions, released = _observed(monkeypatch)
+    _certify_with(monkeypatch, _sql_error)
+    phases.on_connect[3] = _refuse_close(NEVER)
+    closes = _failing_close(monkeypatch, phases, 3)
+    result = measured(env, engine, alice, phases, campaign=campaign)
+    exact(spy, result)
+    assert closes == ["failed"] and released[2] == tx._UNESTABLISHED and dispositions[2] == bridge.A2_UNCLASSIFIABLE
+    assert result.proof == bridge.ProofReport(bridge.UNKNOWN, proofs.TECHNICAL_UNCERTAINTY)
+    assert calls["certify_pending"] == 1 and calls["settle"] == 0 and phases.count == 3
+    [row] = registry(analytics)
+    assert (row["status"], row["certified_at"]) == ("pending", None)
+    during = _durable(analytics)
+    Unclosable.release_all()
+    assert _durable(analytics) == during
+
+
 def test_l11_b01_a_confirmed_commit_stays_confirmed_despite_an_unestablished_neutralization(
         env, analytics, alice, spy, calls, monkeypatch, unclosable):
     """COMMIT A2 confirmé, puis Session.close en échec ET fermeture physique
