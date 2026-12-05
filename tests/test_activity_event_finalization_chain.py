@@ -100,7 +100,14 @@ def test_the_boundary_and_the_service_are_dormant_and_import_exactly_their_side(
     tree = ast.parse(BOUNDARY.read_text(encoding="utf-8"))
     imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names} | {
         n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
-    assert imported == {"logging", "uuid", "dataclasses", "sqlalchemy", "sqlalchemy.orm", "core.product_analytics"}
+    # V0-T08/A1 (nominatif) : la frontière importe aussi, et seulement, les garde-fous de propriété des unités
+    # gardées (noms exacts) ; aucun autre module.
+    assert imported == {"logging", "uuid", "dataclasses", "sqlalchemy", "sqlalchemy.orm", "core.product_analytics",
+                        "core._activity_transactions"}
+    assert [a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)
+            and n.module == "core._activity_transactions" for a in n.names] == [
+        "_NotOwned", "_bind", "_discard_unit", "_guarded", "_neutralize_unit", "_open", "_release",
+        "_require_engine", "_seal"]
     assert [a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == "core.product_analytics"
             for a in n.names] == ["finalization"]
     text = BOUNDARY.read_text(encoding="utf-8")

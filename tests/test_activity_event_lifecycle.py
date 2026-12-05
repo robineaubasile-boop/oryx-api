@@ -1758,6 +1758,20 @@ def test_nothing_calls_the_event_lifecycle_outside_the_tests_and_the_documentati
     for module in PR5_MODULES:
         check_pr5_module(module)
     allowed |= set(PR5_MODULES)
+    # V0-T08/A1 (nominatif) : la frontière C et le pont B importent les seuls garde-fous de
+    # core/_activity_transactions.py, avec des noms exacts (vérifiés ci-dessous) ; aucun autre marqueur.
+    a1_boundaries = {REPO_ROOT / "core" / "_activity_event_finalization.py": (
+        "from core._activity_transactions import (_NotOwned, _bind, _discard_unit, _guarded, _neutralize_unit, "
+        "_open,\n                                        _release, _require_engine, _seal)"),
+        REPO_ROOT / "core" / "_activity_proof_bridge.py": (
+        "from core._activity_transactions import (_NEUTRALIZED, _RELEASED, _ROLLED_BACK, _UNESTABLISHED, _NotOwned,\n"
+        "                                         _discard_unit, _neutralize_unit, _open, _owned, _release, "
+        "_require_engine,\n                                         _seal)")}
+    for path, line in a1_boundaries.items():
+        a1_source = path.read_text(encoding="utf-8")
+        assert [m for m in markers if m in a1_source] == ["_activity_transactions"]
+        assert a1_source.count("from core._activity_transactions import") == 1 and line in a1_source
+    allowed |= set(a1_boundaries)
     for path in sorted(REPO_ROOT.rglob("*")):
         if (not path.is_file() or path in allowed or ".git" in path.parts or "__pycache__" in path.parts
                 or "node_modules" in path.parts or path.suffix not in (".py", ".js", ".html", ".ts", ".json", ".sh",

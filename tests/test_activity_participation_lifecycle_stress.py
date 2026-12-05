@@ -30,6 +30,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from core import _activity_participation_lifecycle as lb
+from core import _activity_transactions as tx
 from tests.activity_proof_support import PROOF_APP, rows
 from tests.test_activity_event_finalization import USER_A, USER_B, clock, db, engine  # noqa: F401 — fixtures
 from tests.test_activity_participation_lifecycle import (
@@ -136,7 +137,11 @@ def test_the_purge_is_set_based_and_atomic_up_to_fifty_thousand_interactions(db,
     assert _couple(db, campaign_id) == {"participation": None, "sessions": [], "interactions": []}
     assert _world(db) == world and witness is not None
     # Ensembliste : nombre d'instructions indépendant du volume ; aucune ligne chargée en mémoire Python.
-    assert len(timings) == 21, [t[0] for t in timings]
+    # V0-T08/A1 (nominatif) : la seule instruction ajoutée est l'unique qualification de l'unité (R01),
+    # elle aussi indépendante du volume ; les 21 instructions historiques sont inchangées en nombre.
+    qualification = [t for t in timings if t[0] == tx._QUALIFICATION[:60]]
+    assert len(qualification) == 1 and timings[3] == qualification[0], [t[0] for t in timings]
+    assert len(timings) == 21 + 1, [t[0] for t in timings]
     assert peak < 5_000_000, peak
     assert waits == 0
     slowest = max(timings, key=lambda t: t[1])
