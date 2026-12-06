@@ -135,6 +135,26 @@ Toute violation de garde après une mutation lève
 core._activity_temporal._TemporalRefused : le pont annule l'unité entière,
 la classe en refus de garde (jamais une perte de propriété ni une erreur
 technique) et n'autorise aucun règlement.
+
+Unité propriétaire (audit PR #262, B01 / B02) :
+
+- la continuation reçoit à sa création (_begin) le contrôle SANS SQL de
+  l'unité A1 propriétaire et qualifiée, FOURNI par le pont (le mécanisme A1
+  existant, inchangé : le scellé _seal de la frontière transactionnelle A1 ;
+  Session ouverte et qualifiée par la frontière A1, identités capturées
+  intactes, statut INTRANS, aucun SAVEPOINT ni état ORM en attente ; refus
+  de propriété sinon). Ce module n'importe pas A1 ; aucun contrôle par
+  défaut, aucun repli permissif ;
+- chaque sous-chemin renforcé l'exige à l'ENTRÉE (avant toute instruction)
+  puis AVANT toute mutation, et lie ses faits à la MÊME Session et à la
+  MÊME transaction racine active (sessions._Unit) : un plan préparé dans
+  une unité puis soumis à une autre Session ou après la fin de sa
+  transaction racine est refusé sans SQL (sessions._UnitRefused) ;
+- la publication exige en plus que l'unité d'émission soit TERMINÉE (jamais
+  depuis l'unité ouverte) ; le pont ne l'appelle qu'après _COMMITTED ;
+- tout refus de continuation (_RunRefused) ou de liaison (_UnitRefused) est
+  un refus de composition, reconnu NOMINATIVEMENT par le pont comme refus de
+  garde : jamais une erreur technique réglable (aucun règlement A3).
 """
 import dataclasses
 import uuid
@@ -669,15 +689,19 @@ class _RunRefused(ProductAnalyticsError):
     consommé : rien n'est lu ni écrit."""
 
 
+# Refus de liaison des faits à leur unité (B02), défini par la touche privée.
+_UnitRefused = sessions._UnitRefused
+
+
 class _Run:
     """Continuation PRIVÉE d'une exécution (voir l'en-tête). Aucun état
     persistant, aucun registre global, aucun TTL ; non sérialisable, non
     copiable."""
-    __slots__ = ("_attested", "_operation", "_stage", "_entered", "_plan", "_provisional", "_origin", "_candidate",
-                 "__weakref__")
+    __slots__ = ("_attested", "_operation", "_owned", "_stage", "_entered", "_plan", "_provisional", "_origin",
+                 "_candidate", "__weakref__")
 
-    def __init__(self, attested, operation: CommittedOperation):
-        self._attested, self._operation = attested, operation
+    def __init__(self, attested, operation: CommittedOperation, owned):
+        self._attested, self._operation, self._owned = attested, operation, owned
         self._stage, self._entered = _FRESH, False
         self._plan = self._provisional = self._origin = self._candidate = None
 
@@ -717,14 +741,19 @@ class _Run:
         """Fin de l'exécution : plus aucune phase ; références abandonnées."""
         self._stage, self._entered = _CLOSED, True
         self._attested = self._operation = self._plan = self._provisional = self._origin = self._candidate = None
+        self._owned = None
 
 
-def _begin(attested, operation: CommittedOperation) -> _Run:
-    """Continuation d'une exécution F2 attestée à effet nouveau."""
+def _begin(attested, operation: CommittedOperation, *, owned) -> _Run:
+    """Continuation d'une exécution F2 attestée à effet nouveau. `owned` :
+    contrôle SANS SQL de l'unité A1 propriétaire qualifiée, fourni par le
+    pont (voir l'en-tête) ; obligatoire, jamais par défaut."""
     operation = _require_operation(operation)
     if attested is None or not operation.new_effect:
         raise _RunRefused("aucune exécution à effet nouveau")
-    return _Run(attested, operation)
+    if not callable(owned):
+        raise _RunRefused("contrôle d'unité requis")
+    return _Run(attested, operation, owned)
 
 
 def _require_run(run, phase: str) -> _Run:
@@ -732,6 +761,28 @@ def _require_run(run, phase: str) -> _Run:
         raise _RunRefused("continuation privée requise")
     run._enter(phase)
     return run
+
+
+def _owned_unit(run: _Run, db) -> sessions._Unit:
+    """Contrôle d'ENTRÉE d'un sous-chemin renforcé, SANS SQL : unité A1
+    propriétaire qualifiée (contrôle fourni par le pont ; _NotOwned sinon),
+    puis liaison à sa transaction racine active."""
+    owned = run._owned
+    if owned is None:
+        raise _RunRefused("continuation fermée")
+    owned(db)
+    return sessions._unit_of(db)
+
+
+def _same_unit(run: _Run, db, unit) -> None:
+    """AVANT toute mutation, SANS SQL : la même unité A1 propriétaire
+    qualifiée, la même Session et la même transaction racine active que
+    celles des faits capturés."""
+    owned = run._owned
+    if owned is None:
+        raise _RunRefused("continuation fermée")
+    owned(db)
+    sessions._require_unit(db, unit)
 
 
 def _pg_instant(db, point: str) -> datetime:
@@ -774,6 +825,7 @@ def _prepare_origin(db, *, run: _Run, campaign_id: uuid.UUID, environment_key: u
     d'interaction neuve générée ici ; mêmes clés K et même ordre que la
     touche / la clôture 2B-1 ; un environnement déconnecté est terminal."""
     run = _require_run(run, _ORIGIN)
+    unit = _owned_unit(run, db)  # avant toute instruction
     common.require_uuid(campaign_id, "campaign_id")
     common.require_uuid(environment_key, "environment_key")
     operation = run._operation
@@ -789,6 +841,9 @@ def _prepare_origin(db, *, run: _Run, campaign_id: uuid.UUID, environment_key: u
         return SESSION_REFUSALS.get(refused.reason, ORIGIN_UNVERIFIED)
     if touch.key_seen:
         return ORIGIN_UNVERIFIED  # A0 exige une interaction NEUVE
+    sessions._require_unit(db, touch.unit)
+    if touch.unit.root is not unit.root:
+        raise _UnitRefused("faits hors de leur unité")
     run._plan = _Plan(touch, False)
     return run._plan
 
@@ -820,6 +875,7 @@ def _emit_origin(db, *, run: _Run, plan: _Plan, upper_bounds: tuple):
     if not all(type(bound) is _Bound and bound.kind == UPPER for bound in upper_bounds):
         raise _RunRefused("bornes F2 invalides")
     touch = plan.touch
+    _same_unit(run, db, touch.unit)  # AVANT t0 et toute mutation : plan lié à CETTE unité possédée
     if plan.logged_out:
         return NOT_AUTHORIZED
     status, bounds = _acquisition_bounds(touch.participation_status, touch.campaign_status, touch.activated_at,
@@ -832,6 +888,7 @@ def _emit_origin(db, *, run: _Run, plan: _Plan, upper_bounds: tuple):
     if reason is not None:
         return reason  # aucune mutation engagée
     branch, visit_bounds = _visit_branch(touch.visit, t0, common.ACTIVITY_SESSION_INACTIVITY)
+    _same_unit(run, db, touch.unit)  # immédiatement avant la mutation
     image = sessions._apply_touch(db, touch, branch, t0)
     sessions._touch_image(db, touch, image)  # avant t1 ; SAVEPOINT déjà libéré
     provisional = _Provisional(touch.campaign_id, touch.user_id, image.visit_id, image.interaction_key,
@@ -848,8 +905,9 @@ def _publish(run: _Run, provisional: _Provisional) -> OriginSnapshot:
     confirmée de CETTE exécution, en mémoire, sans SQL ni relecture. Jamais
     enregistrée dans _ISSUED (aucune voie historique ne l'accepte)."""
     if (type(run) is not _Run or run._stage != _ORIGIN or not run._entered or run._origin is not None
-            or type(provisional) is not _Provisional or provisional is not run._provisional):
-        raise _RunRefused("publication refusée")
+            or type(provisional) is not _Provisional or provisional is not run._provisional
+            or type(run._plan) is not _Plan or not sessions._unit_ended(run._plan.touch.unit)):
+        raise _RunRefused("publication refusée")  # jamais depuis l'unité d'émission encore ouverte
     operation = run._operation
     run._origin = OriginSnapshot(provisional.campaign_id, provisional.user_id, provisional.visit_id,
                                  provisional.interaction_key, provisional.recorded_at, operation.operation_kind,
@@ -993,6 +1051,7 @@ def _register_guarded(db, *, run: _Run) -> ProofDecision:
     exécution ; nouvel identifiant = candidat de cette tentative, retenu par
     la continuation AVANT l'INSERT."""
     run = _require_run(run, _REGISTRATION)
+    unit = _owned_unit(run, db)  # avant toute instruction
     origin, operation = run._origin, run._operation
     scope = _locked_scope(db, origin, operation)
     t0 = _pg_instant(db, T0)
@@ -1009,6 +1068,7 @@ def _register_guarded(db, *, run: _Run) -> ProofDecision:
     reason = _decide(bounds, t0)
     if reason is not None:
         return _absent(reason)
+    _same_unit(run, db, unit)  # avant la mutation
     candidate = uuid.uuid4()
     run._candidate = candidate  # retenu AVANT l'INSERT : seul identifiant certifiable ensuite
     identity = _identity(origin, operation)
@@ -1045,6 +1105,7 @@ def _certify_guarded(db, *, run: _Run, proof_id: uuid.UUID) -> ProofDecision:
     if type(run) is not _Run or run._candidate is None or proof_id != run._candidate:
         raise _RunRefused("identifiant étranger à cette inscription")
     run = _require_run(run, _CERTIFICATION)
+    unit = _owned_unit(run, db)  # avant toute instruction
     origin, operation = run._origin, run._operation
     scope = _locked_scope(db, origin, operation)
     t0 = _pg_instant(db, T0)
@@ -1081,6 +1142,7 @@ def _certify_guarded(db, *, run: _Run, proof_id: uuid.UUID) -> ProofDecision:
             row.status = CERTIFIED
             row.certified_at = t0
         final = chronology + bounds
+    _same_unit(run, db, unit)  # avant la mutation
     _write(db, apply)
     _proof_image(db, values)
     decision = _decision_of(values, written=True)

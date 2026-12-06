@@ -29,6 +29,7 @@ from sqlalchemy import func, select
 
 from core import _activity_proof_bridge as bridge
 from core import _activity_temporal as tg
+from core import _activity_transactions as tx
 from core.product_analytics import common, proofs
 from core.product_analytics import sessions as ps
 from tests.activity_proof_support import (
@@ -1294,7 +1295,7 @@ def test_r06_mutation_old_origin_reuse_is_detected(env, analytics, alice, monkey
 
 def _scripted_run(attested=None):
     op = proofs.CommittedOperation(USER_A, CREATE, uuid.uuid4(), True)
-    return proofs._begin(attested or object(), op), op
+    return proofs._begin(attested or object(), op, owned=tx._seal), op
 
 
 def test_l07_the_continuation_is_private_single_use_and_bound():
@@ -1323,9 +1324,14 @@ def test_l07_the_continuation_is_private_single_use_and_bound():
         with pytest.raises(proofs._RunRefused):
             run_._take(phase)
     with pytest.raises(proofs._RunRefused):
-        proofs._begin(attested, proofs.CommittedOperation(USER_A, CREATE, uuid.uuid4(), False))
+        proofs._begin(attested, proofs.CommittedOperation(USER_A, CREATE, uuid.uuid4(), False), owned=tx._seal)
     with pytest.raises(proofs._RunRefused):
-        proofs._begin(None, op)
+        proofs._begin(None, op, owned=tx._seal)
+    for owned in (None, True, "tx._seal"):  # B02 : contrôle d'unité obligatoire, jamais par défaut
+        with pytest.raises(proofs._RunRefused):
+            proofs._begin(attested, op, owned=owned)
+    with pytest.raises(TypeError):
+        proofs._begin(attested, op)
 
 
 class NoSql:
@@ -1423,11 +1429,14 @@ def test_l07_a_uniqueness_winner_is_reread_never_overwritten(env, analytics, ali
 
 NEW_PRIVATE = {"core/product_analytics/proofs.py": {"_begin", "_prepare_origin", "_emit_origin", "_publish",
                                                      "_register_guarded", "_certify_guarded", "_Run", "_RunRefused",
-                                                     "_pg_instant", "_locked_scope", "_proof_image"},
+                                                     "_pg_instant", "_locked_scope", "_proof_image", "_owned_unit",
+                                                     "_same_unit"},
                "core/product_analytics/sessions.py": {"_prepare_touch", "_apply_touch", "_touch_image",
-                                                      "_held_visit", "_TouchFacts", "_TouchImage"}}
+                                                      "_held_visit", "_TouchFacts", "_TouchImage", "_UnitRefused",
+                                                      "_Unit", "_unit_of", "_require_unit", "_unit_ended"}}
 NAMES = set().union(*NEW_PRIVATE.values()) | {"_activity_temporal", "_TemporalRefused", "_final_port",
-                                              "_CompositionContext", "_maintenance_instant"}
+                                              "_CompositionContext", "_maintenance_instant", "_simulate_composition",
+                                              "_SyntheticEvidence", "_guard_refused"}
 ALLOWED_CALLERS = {"core/_activity_proof_bridge.py", "core/_activity_temporal.py", "core/product_analytics/proofs.py",
                    "core/product_analytics/sessions.py"}
 
@@ -1445,7 +1454,7 @@ def _repository_sources() -> dict:
     return found
 
 
-GENERIC = {"_Run", "_RunRefused", "_begin", "_publish"}  # noms courts : seulement via un alias de proofs / sessions
+GENERIC = {"_Run", "_RunRefused", "_begin", "_publish", "_Unit"}  # noms courts : seulement via un alias de module
 DISTINCT = NAMES - GENERIC
 MODULES = {"core.product_analytics.proofs", "core.product_analytics.sessions", "core._activity_temporal"}
 WORD = re.compile(r"(?<![A-Za-z0-9_])(" + "|".join(sorted(map(re.escape, DISTINCT))) + r")(?![A-Za-z0-9_])")
@@ -1518,6 +1527,262 @@ def test_l12_each_negative_fixture_is_detected(fixture):
     assert _a2_offenders(sources) != []
 
 
+# ---- A2-L12 renforcé (audit PR #262, B02) : carte NOMINATIVE intramodule ----
+#
+# La carte intermodules ci-dessus ignore les fichiers autorisés ; elle ne
+# démontre donc pas les appelants EXACTS à l'intérieur de ces fichiers. La
+# carte intramodule ci-dessous fige, par fonction (ou méthode) de chaque
+# fichier autorisé, l'ensemble EXACT des noms renforcés qu'elle référence ;
+# des règles structurelles vérifient en plus l'appel sous propriétaire
+# transactionnel, la publication après la transaction, la consommation
+# unique des phases, la liaison au contrôle A1 et l'ordre contrôle -> SQL ->
+# mutation. Limites (documentées dans le dossier) : analyse statique par
+# noms et par ordre de lignes, sans flot de contrôle ni répartition
+# dynamique (données, exec, monkeypatch à l'exécution) ; les contre-épreuves
+# d'exécution (B01 / B02 ci-dessous) la complètent.
+
+INTRA_FILES = ("core/_activity_proof_bridge.py", "core/product_analytics/proofs.py",
+               "core/product_analytics/sessions.py")
+HARDENED = {"_begin", "_prepare_origin", "_emit_origin", "_publish", "_register_guarded", "_certify_guarded", "_Run",
+            "_RunRefused", "_UnitRefused", "_pg_instant", "_locked_scope", "_proof_image", "_owned_unit",
+            "_same_unit", "_require_run", "_prepare_touch", "_apply_touch", "_touch_image", "_held_visit",
+            "_TouchFacts", "_TouchImage", "_Unit", "_unit_of", "_require_unit", "_unit_ended", "_final_port",
+            "_guard_refused", "_seal", "_Plan", "_Provisional", "_TemporalRefused", "_decide", "_confirm",
+            "_visit_branch"}
+MODULE_SCOPE = "<module>"
+EXPECTED_INTRA = {
+    "core/_activity_proof_bridge.py": {
+        "_guard_refused": {"_RunRefused", "_TemporalRefused", "_UnitRefused"},
+        "_transaction": {"_guard_refused", "_seal"},
+        "_open_origin": {"_emit_origin", "_prepare_origin", "_publish"},
+        "_certify": {"_certify_guarded", "_register_guarded"},
+        "run_with_proof_certification": {"_begin", "_seal"},
+    },
+    "core/product_analytics/proofs.py": {
+        MODULE_SCOPE: {"_UnitRefused", "_TouchFacts"},  # alias du refus de liaison ; champ de _Plan (hors imports)
+        "_Run._take": {"_RunRefused"},
+        "_Run._enter": {"_RunRefused"},
+        "_begin": {"_Run", "_RunRefused"},
+        "_require_run": {"_Run", "_RunRefused"},
+        "_owned_unit": {"_Run", "_RunRefused", "_Unit", "_unit_of"},
+        "_same_unit": {"_Run", "_RunRefused", "_require_unit"},
+        "_pg_instant": {"_TemporalRefused"},
+        "_prepare_origin": {"_Plan", "_Run", "_UnitRefused", "_owned_unit", "_prepare_touch", "_require_run",
+                            "_require_unit"},
+        "_emit_origin": {"_Plan", "_Provisional", "_Run", "_RunRefused", "_apply_touch", "_confirm", "_decide",
+                         "_final_port", "_pg_instant", "_same_unit", "_touch_image", "_visit_branch"},
+        "_publish": {"_Plan", "_Provisional", "_Run", "_RunRefused", "_unit_ended"},
+        "_proof_image": {"_TemporalRefused"},
+        "_register_guarded": {"_Run", "_confirm", "_decide", "_final_port", "_locked_scope", "_owned_unit",
+                              "_pg_instant", "_proof_image", "_require_run", "_same_unit"},
+        "_certify_guarded": {"_Run", "_RunRefused", "_TemporalRefused", "_confirm", "_decide", "_final_port",
+                             "_locked_scope", "_owned_unit", "_pg_instant", "_proof_image", "_require_run",
+                             "_same_unit"},
+    },
+    "core/product_analytics/sessions.py": {
+        MODULE_SCOPE: {"_Unit"},  # champ de _TouchFacts (hors imports)
+        "_unit_of": {"_Unit", "_UnitRefused"},
+        "_require_unit": {"_Unit", "_UnitRefused"},
+        "_unit_ended": {"_Unit"},
+        "_TouchFacts.__post_init__": {"_Unit", "_UnitRefused"},
+        "_prepare_touch": {"_TouchFacts", "_unit_of"},
+        "_held_visit": {"_TemporalRefused", "_TouchFacts", "_require_unit"},
+        "_apply_touch": {"_TemporalRefused", "_TouchFacts", "_TouchImage", "_UnitRefused", "_held_visit",
+                         "_require_unit"},
+        "_touch_image": {"_TemporalRefused", "_TouchFacts", "_TouchImage", "_require_unit"},
+    },
+}
+WORKS = ("_prepare_origin", "_emit_origin", "_register_guarded", "_certify_guarded")  # sous propriétaire A1
+ENTRY_CONTROLS = {"_prepare_origin": "_owned_unit", "_register_guarded": "_owned_unit",
+                  "_certify_guarded": "_owned_unit", "_emit_origin": "_same_unit"}
+MUTATIONS = {"_write", "_apply_touch"}
+
+
+def _used(node) -> set:
+    return {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and n.id in HARDENED} | {
+        n.attr for n in ast.walk(node) if isinstance(n, ast.Attribute) and n.attr in HARDENED}
+
+
+def _intra_map(sources) -> dict:
+    found = {}
+    for path in INTRA_FILES:
+        tree = ast.parse(sources[path])
+        scopes, module = {}, set()
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef):
+                scopes[node.name] = _used(node)
+            elif isinstance(node, ast.ClassDef):
+                for member in node.body:
+                    if isinstance(member, ast.FunctionDef):
+                        scopes[f"{node.name}.{member.name}"] = _used(member)
+                module |= {name for member in node.body if not isinstance(member, ast.FunctionDef)
+                           for name in _used(member)}
+            else:
+                module |= _used(node)
+        if module:
+            scopes[MODULE_SCOPE] = module
+        found[path] = {scope: names for scope, names in scopes.items() if names}
+    return found
+
+
+def _parents(tree) -> dict:
+    return {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+
+
+def _callee(call) -> str | None:
+    func = call.func
+    return func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else None
+
+
+def _uses_db(call) -> bool:
+    args = list(call.args) + [k.value for k in call.keywords]
+    func = call.func
+    return any(isinstance(a, ast.Name) and a.id == "db" for a in args) or (
+        isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id == "db")
+
+
+def _structural_problems(sources) -> list:
+    problems = []
+    bridge_tree = ast.parse(sources["core/_activity_proof_bridge.py"])
+    parents = _parents(bridge_tree)
+    owner_works = set()  # lambdas / fonctions imbriquées passées à _transaction (travail sous propriétaire A1)
+    nested = {n.name: n for n in ast.walk(bridge_tree) if isinstance(n, ast.FunctionDef)}
+    for call in [n for n in ast.walk(bridge_tree) if isinstance(n, ast.Call) and _callee(n) == "_transaction"]:
+        for arg in call.args[1:2]:
+            if isinstance(arg, ast.Lambda):
+                owner_works.add(arg)
+            elif isinstance(arg, ast.Name) and arg.id in nested:
+                owner_works.add(nested[arg.id])
+    for node in ast.walk(bridge_tree):
+        if isinstance(node, ast.Attribute) and node.attr in WORKS:
+            ancestor = parents.get(node)
+            while ancestor is not None and ancestor not in owner_works:
+                ancestor = parents.get(ancestor)
+            if ancestor is None:
+                problems.append(("hors propriétaire", node.attr))
+    publishes = [n for n in ast.walk(bridge_tree) if isinstance(n, ast.Attribute) and n.attr == "_publish"]
+    origin = nested["_open_origin"]
+    transactions = [n.lineno for n in ast.walk(origin) if isinstance(n, ast.Call) and _callee(n) == "_transaction"]
+    for node in publishes:
+        ancestor, inside = parents.get(node), False
+        while ancestor is not None and ancestor is not origin:
+            inside |= isinstance(ancestor, (ast.Lambda, ast.FunctionDef))
+            ancestor = parents.get(ancestor)
+        if ancestor is not origin or inside or not transactions or node.lineno < max(transactions):
+            problems.append(("publication", node.lineno))
+    if len(publishes) != 1:
+        problems.append(("publication", len(publishes)))
+    takes = [n.args[0].attr for n in ast.walk(bridge_tree) if isinstance(n, ast.Call) and _callee(n) == "_take"
+             and n.args and isinstance(n.args[0], ast.Attribute)]
+    if sorted(takes) != sorted(["_ORIGIN", "_REGISTRATION", "_CERTIFICATION", "_SETTLEMENT"]):
+        problems.append(("phases", tuple(sorted(takes))))
+    begins = [n for n in ast.walk(bridge_tree) if isinstance(n, ast.Call) and _callee(n) == "_begin"]
+    if len(begins) != 1 or [(k.arg, getattr(k.value, "id", None)) for k in begins[0].keywords] != [("owned", "_seal")]:
+        problems.append(("contrôle A1", len(begins)))
+    for path, entries in (("core/product_analytics/proofs.py", ENTRY_CONTROLS),
+                          ("core/product_analytics/sessions.py", {"_apply_touch": "_require_unit",
+                                                                  "_held_visit": "_require_unit",
+                                                                  "_touch_image": "_require_unit",
+                                                                  "_prepare_touch": "_unit_of"})):
+        functions = {n.name: n for n in ast.parse(sources[path]).body if isinstance(n, ast.FunctionDef)}
+        for name, control in entries.items():
+            calls = sorted((n for n in ast.walk(functions[name]) if isinstance(n, ast.Call)),
+                           key=lambda n: (n.lineno, n.col_offset))
+            db_calls = [n for n in calls if _uses_db(n)]
+            if not db_calls or _callee(db_calls[0]) != control:
+                problems.append(("contrôle d'entrée", f"{path}:{name}"))
+            for index, call in enumerate(db_calls):
+                if _callee(call) in MUTATIONS and path.endswith("proofs.py") and (
+                        index == 0 or _callee(db_calls[index - 1]) != "_same_unit"):
+                    problems.append(("mutation sans liaison", f"{name}:{call.lineno}"))
+    return problems
+
+
+def test_l12_the_intramodule_map_is_exactly_the_nominative_graph():
+    sources = _repository_sources()
+    assert _intra_map(sources) == EXPECTED_INTRA
+    assert _structural_problems(sources) == []
+    # Les entrées historiques des modules autorisés n'apparaissent pas dans la carte.
+    for path, entries in {"core/product_analytics/proofs.py": ("open_origin", "read_origin", "register_pending",
+                                                               "certify_pending", "settle", "server_clock"),
+                          "core/product_analytics/sessions.py": ("touch_activity_session", "close_activity_session",
+                                                                 "finalize_idle_sessions", "attempt_session_touch",
+                                                                 "attempt_session_close")}.items():
+        assert not set(entries) & set(EXPECTED_INTRA[path]), path
+
+
+BRIDGE_PATH, PROOFS_PATH, SESSIONS_PATH = INTRA_FILES
+
+
+def _mutate(sources, path, old, new):
+    assert sources[path].count(old) == 1, (path, old)
+    sources[path] = sources[path].replace(old, new)
+
+
+INTRA_FIXTURES = {
+    # Appel renforcé depuis une fonction historique d'un module déjà autorisé.
+    "historical_settle_calls_certify": (PROOFS_PATH, "    common.lock_identities(db, proof_lock_key(operation))  "
+                                                     "# rang 1, puis rang 5 : sous-ensemble ordonné\n",
+                                        "    _certify_guarded(db, run=None, proof_id=proof_id)\n"
+                                        "    common.lock_identities(db, proof_lock_key(operation))  "
+                                        "# rang 1, puis rang 5 : sous-ensemble ordonné\n"),
+    "historical_touch_calls_apply": (SESSIONS_PATH, "def finalize_idle_sessions(db, *, campaign_id: uuid.UUID) -> list:",
+                                     "def finalize_idle_sessions(db, *, campaign_id: uuid.UUID) -> list:\n"
+                                     "    _apply_touch(db, None, 'absent', None)"),
+    # Appel direct hors propriétaire transactionnel (même fonction, mêmes noms : carte inchangée).
+    "direct_call_outside_owner": (BRIDGE_PATH, "    run._take(proofs._REGISTRATION)\n",
+                                  "    run._take(proofs._REGISTRATION)\n    proofs._register_guarded(None, run=run)\n"),
+    # Appel indirect hors propriétaire : nouvelle fonction du pont.
+    "indirect_helper": (BRIDGE_PATH, "def _admissible_engine(engine) -> bool:",
+                        "def _shortcut(db, run):\n    return proofs._certify_guarded(db, run=run, proof_id=None)\n\n\n"
+                        "def _admissible_engine(engine) -> bool:"),
+    # Contournement de la préparation / de l'applicabilité du plan.
+    "emit_without_entry_binding": (PROOFS_PATH, "    _same_unit(run, db, touch.unit)  # AVANT t0 et toute mutation : "
+                                                "plan lié à CETTE unité possédée\n", ""),
+    "emit_without_binding_before_apply": (PROOFS_PATH, "    _same_unit(run, db, touch.unit)  # immédiatement avant la "
+                                                       "mutation\n", ""),
+    "apply_without_unit": (SESSIONS_PATH, "    _require_unit(db, facts.unit)  # AVANT toute mutation : même Session, "
+                                          "même transaction racine active\n", ""),
+    "register_without_entry_control": (PROOFS_PATH, "    run = _require_run(run, _REGISTRATION)\n"
+                                                    "    unit = _owned_unit(run, db)  # avant toute instruction\n",
+                                       "    run = _require_run(run, _REGISTRATION)\n    unit = None\n"),
+    "apply_without_preparation": (PROOFS_PATH, "def _acquisition_bounds(",
+                                  "def _quick(db, touch, t0):\n    return sessions._apply_touch(db, touch, 'absent', t0)"
+                                  "\n\n\ndef _acquisition_bounds("),
+    # Rejeu de continuation ou publication incohérente.
+    "repeated_take": (BRIDGE_PATH, "    run._take(proofs._CERTIFICATION, proof_id=proof_id)\n",
+                      "    run._take(proofs._CERTIFICATION, proof_id=proof_id)\n"
+                      "    run._take(proofs._CERTIFICATION, proof_id=proof_id)\n"),
+    "publication_inside_the_unit": (BRIDGE_PATH, "        return provisional\n\n    status, value = _transaction(engine, emit)",
+                                    "        return proofs._publish(run, provisional)\n\n"
+                                    "    status, value = _transaction(engine, emit)"),
+    "continuation_without_a1_control": (BRIDGE_PATH, "proofs._begin(attested, operation, owned=_seal)",
+                                        "proofs._begin(attested, operation, owned=lambda db: None)"),
+}
+
+
+@pytest.mark.parametrize("fixture", sorted(INTRA_FIXTURES))
+def test_l12_each_intramodule_negative_fixture_is_detected(fixture):
+    sources = _repository_sources()
+    path, old, new = INTRA_FIXTURES[fixture]
+    _mutate(sources, path, old, new)
+    assert _intra_map(sources) != EXPECTED_INTRA or _structural_problems(sources) != [], fixture
+
+
+@pytest.mark.parametrize("path, extra", [
+    ("core/_activity_transactions.py", "\nfrom core.product_analytics import proofs as _p\nx = _p._register_guarded\n"),
+    ("core/_activity_transactions.py", "\nimport core._activity_temporal\n"),
+    ("core/_activity_proof_lifecycle.py", "\ndef _x(s):\n    return s._require_unit\n"),
+    ("core/_activity_event_finalization.py", "\ndef _x(p):\n    return p._owned_unit\n"),
+])
+def test_l12_the_a1_and_2c_exclusions_are_preserved(path, extra):
+    sources = _repository_sources()
+    sources[path] = sources[path] + extra
+    assert _a2_offenders(sources) != []
+    from tests.test_activity_a1_transactions import _sources, _violations
+    assert _violations(_sources()) == []  # carte A1-L16 inchangée sur l'arbre réel
+
+
 def test_l12_the_historical_entries_never_reach_the_strengthened_path():
     """Les entrées historiques (open_origin, register_pending,
     certify_pending, settle, touch_activity_session) n'appellent aucun
@@ -1586,3 +1851,403 @@ def test_l12_no_identifier_is_logged_by_a_refused_run(env, analytics, alice, cap
     campaign, end = _wave_end(analytics)
     go(env, analytics, alice, campaign, script=[end - US] * 5 + [end])
     no_identifier_logged(caplog)
+
+
+# --------------------------------------------------------------------------
+# Audit PR #262 — B01 (R03 / R04) : un refus de continuation dans le service
+# de certification réellement invoqué n'est JAMAIS réglable
+# --------------------------------------------------------------------------
+
+@pytest.fixture
+def dispositions(monkeypatch):
+    """Dispositions A2 PRIVÉES de chaque transaction du pont, dans l'ordre."""
+    seen = []
+    real = bridge._disposition
+
+    def recorded(attempt, status):
+        value = real(attempt, status)
+        seen.append(value)
+        return value
+    monkeypatch.setattr(bridge, "_disposition", recorded)
+    return seen
+
+
+def _refusing_certification(analytics, case, holder):
+    """Enveloppe du service de certification INVOQUÉ par le pont (au point
+    d'appel effectif : attempt.invoke) : la preuve pending est committée ;
+    la continuation soumise au VRAI service est absente, invalide, déjà
+    consommée, fermée ou étrangère."""
+    real = proofs._certify_guarded
+
+    def refused(db, *, run, proof_id):
+        holder["image"] = image(analytics)  # pending committée, connexion indépendante
+        holder["pending"] = the_proof(analytics)
+        if case == "absent":
+            run = None
+        elif case == "invalid":
+            proof_id = uuid.uuid4()
+        elif case == "consumed":
+            run._enter(proofs._CERTIFICATION)
+        elif case == "closed":
+            run._close()
+        elif case == "foreign":
+            run = _scripted_run()[0]
+        try:
+            return real(db, run=run, proof_id=proof_id)
+        except proofs._RunRefused:
+            holder["refused"] = True
+            raise
+    return refused
+
+
+B01_CASES = ["absent", "invalid", "consumed", "closed", "foreign"]
+
+
+@pytest.mark.parametrize("case", B01_CASES)
+def test_b01_a_refused_continuation_in_the_invoked_certification_is_never_settled(
+        env, analytics, alice, spy, settles, dispositions, monkeypatch, case):
+    campaign = wave(analytics)
+    holder = {}
+    monkeypatch.setattr(proofs, "_certify_guarded", _refusing_certification(analytics, case, holder))
+    result = run(env, analytics, alice, create_command(), campaign)
+    exact(spy, result)  # F2 unique, résultat rendu tel quel
+    assert holder["refused"] and holder["pending"]["status"] == "pending"
+    assert result.proof == UNKNOWN  # rapport prudent
+    assert settles == []  # aucun règlement
+    assert image(analytics) == holder["image"]  # image durable EXACTE : état, dates, xmin
+    row = the_proof(analytics)
+    assert (row["status"], row["certified_at"], row["resolved_at"], row["purge_after_at"]) == (
+        "pending", None, None, None)
+    assert dispositions == [bridge.A2_NOT_REACHED, bridge.A2_NOT_REACHED, bridge.A2_GUARD_REFUSED]
+
+
+def test_b01_mutation_a_run_refusal_classified_as_technical_is_detected(env, analytics, alice, spy, settles,
+                                                                         dispositions, monkeypatch):
+    """MUTATION : le pont ne reconnaît plus _RunRefused / _UnitRefused ; le
+    refus de continuation devient « panne technique réglable » et la pending
+    est réglée : l'oracle B01 échoue."""
+    monkeypatch.setattr(bridge, "_guard_refused", lambda error: type(error) in (tx._NotOwned, tg._TemporalRefused))
+    with pytest.raises(AssertionError):
+        test_b01_a_refused_continuation_in_the_invoked_certification_is_never_settled(
+            env, analytics, alice, spy, settles, dispositions, monkeypatch, "consumed")
+    assert settles and the_proof(analytics)["status"] == "indeterminate"
+    assert bridge.A2_TECHNICAL_FAILURE in dispositions
+
+
+def test_b01_the_refusal_is_never_converted_into_an_ownership_loss():
+    assert bridge._guard_refused(proofs._RunRefused("x")) and bridge._guard_refused(proofs._UnitRefused("x"))
+    assert bridge._guard_refused(tx._NotOwned()) and bridge._guard_refused(tg._TemporalRefused(tg.IMAGE, tg.T1))
+    assert not issubclass(proofs._RunRefused, tx._NotOwned) and not issubclass(proofs._UnitRefused, tx._NotOwned)
+    # Type exact : ni une sous-classe, ni une erreur ordinaire, ni une erreur métier voisine.
+    sub = type("Sub", (proofs._RunRefused,), {})
+    for other in (sub("x"), RuntimeError("x"), sa.exc.OperationalError("s", {}, Exception()),
+                  proofs.ProofRefused("x", reason=proofs.NOT_AUTHORIZED), proofs.InvalidProductAnalyticsInput("x")):
+        assert not bridge._guard_refused(other)
+
+
+# --------------------------------------------------------------------------
+# Audit PR #262 — B02 (R01 / R03 / R05) : faits liés à l'unité A1 possédée
+# --------------------------------------------------------------------------
+
+def test_b02_a_plan_prepared_in_one_unit_is_refused_in_another_session_and_after_its_end(env, analytics, alice):
+    campaign = wave(analytics)
+    before = image(analytics)
+    run_, _ = _scripted_run()
+    run_._take(proofs._ORIGIN)
+    box = {}
+    with Trace(analytics) as trace:
+        def prepare(db):
+            box["db"] = db
+            box["plan"] = proofs._prepare_origin(db, run=run_, campaign_id=campaign, environment_key=alice.session_id)
+            assert type(box["plan"]) is proofs._Plan
+            other = bridge._Attempt()  # autre Session, unité A1 possédée et QUALIFIÉE, même plan
+            box["other"] = bridge._transaction(analytics, lambda db2: other.invoke(
+                proofs._emit_origin, db2, run=run_, plan=box["plan"], upper_bounds=()), other), other
+            raise bridge._Discard("prepared")
+        assert bridge._transaction(analytics, prepare)[0] == bridge._DISCARDED
+        ended = bridge._Attempt()  # nouvelle unité qualifiée, transaction racine de préparation terminée
+        box["ended"] = bridge._transaction(analytics, lambda db: ended.invoke(
+            proofs._emit_origin, db, run=run_, plan=box["plan"], upper_bounds=()), ended), ended
+        trace.mark("SAME-SESSION")
+        with pytest.raises((tx._NotOwned, proofs._UnitRefused)):  # même Session, racine terminée
+            proofs._emit_origin(box["db"], run=run_, plan=box["plan"], upper_bounds=())
+    for (status, value), attempt in (box["other"], box["ended"]):
+        assert (status, value) == (bridge._FAILED, None)
+        assert attempt.refused and attempt.disposition == bridge.A2_GUARD_REFUSED
+    other_unit, prepared, ended_unit = trace.units()
+    assert other_unit == ["ROLLBACK"] and ended_unit == ["ROLLBACK"]  # aucune instruction métier
+    assert "K" in prepared and prepared[-1] == "ROLLBACK"
+    assert [label for _, label in trace.events][-1] == "SAME-SESSION"  # aucune instruction après la marque
+    assert image(analytics) == before
+
+
+def _plan_in_a_discarded_unit(analytics, alice, campaign, run_):
+    box = {}
+
+    def prepare(db):
+        box["plan"] = proofs._prepare_origin(db, run=run_, campaign_id=campaign, environment_key=alice.session_id)
+        raise bridge._Discard(None)
+    bridge._transaction(analytics, prepare)
+    return box["plan"]
+
+
+@pytest.mark.parametrize("subpath", ["prepare", "emit", "register", "certify", "apply_touch", "touch_image"])
+def test_b02_a_strengthened_subpath_outside_a_qualified_a1_unit_runs_no_sql(env, analytics, alice, subpath):
+    """Session ordinaire avec une VRAIE transaction ouverte (INTRANS) mais
+    non ouverte ni qualifiée par A1 ; autres paramètres valides : refus
+    avant toute instruction."""
+    from sqlalchemy.orm import Session
+    campaign = wave(analytics)
+    run_, op = _scripted_run()
+    origin = proofs.OriginSnapshot(campaign, USER_A, uuid.uuid4(), uuid.uuid4(), datetime.now(timezone.utc), CREATE,
+                                   op.operation_id)
+    plan = None
+    if subpath in ("emit", "apply_touch", "touch_image"):
+        run_._take(proofs._ORIGIN)
+        plan = _plan_in_a_discarded_unit(analytics, alice, campaign, run_)
+    elif subpath == "prepare":
+        run_._take(proofs._ORIGIN)
+    else:  # état de continuation posé par le test (échafaudage), contrôle d'unité seul en cause
+        run_._origin, run_._candidate = origin, uuid.uuid4()
+        run_._stage = proofs._REGISTRATION if subpath == "register" else proofs._CERTIFICATION
+    plain = Session(bind=analytics, autoflush=False, expire_on_commit=False)
+    plain.execute(sa.text("SELECT 1"))
+    calls = {
+        "prepare": lambda: proofs._prepare_origin(plain, run=run_, campaign_id=campaign,
+                                                  environment_key=alice.session_id),
+        "emit": lambda: proofs._emit_origin(plain, run=run_, plan=plan, upper_bounds=()),
+        "register": lambda: proofs._register_guarded(plain, run=run_),
+        "certify": lambda: proofs._certify_guarded(plain, run=run_, proof_id=run_._candidate),
+        "apply_touch": lambda: ps._apply_touch(plain, plan.touch, tg.VISIT_ABSENT, datetime.now(timezone.utc)),
+        "touch_image": lambda: ps._touch_image(plain, plan.touch, None),
+    }
+    try:
+        with Trace(analytics) as trace:
+            with pytest.raises((tx._NotOwned, proofs._UnitRefused)):
+                calls[subpath]()
+        assert trace.events == []  # aucune instruction, a fortiori aucune mutation
+    finally:
+        plain.rollback()
+        plain.close()
+    assert image(analytics) == {"V": [], "I": [], "R": []}
+
+
+def test_b02_a_publication_from_the_open_emission_unit_is_refused(env, analytics, alice, monkeypatch, dispositions):
+    campaign = wave(analytics)
+    before = image(analytics)
+    real = proofs._emit_origin
+    box = {}
+
+    def early(db, **kwargs):
+        provisional = real(db, **kwargs)
+        try:
+            proofs._publish(kwargs["run"], provisional)
+        except proofs._RunRefused:
+            box["refused"] = True
+            raise
+        return provisional
+    monkeypatch.setattr(proofs, "_emit_origin", early)
+    result = run(env, analytics, alice, create_command(), campaign)
+    assert box["refused"] and result.proof == A0_LOST and image(analytics) == before
+    assert dispositions == [bridge.A2_NOT_REACHED]  # A0 annulée ; aucune phase suivante
+
+
+# --------------------------------------------------------------------------
+# Audit PR #262 — B03 : attente PostgreSQL RÉELLE entre t0 et t1, échéance
+# réellement franchie pendant l'écriture, t1 refusé
+# --------------------------------------------------------------------------
+
+class ForeignWriter:
+    """ÉCRIVAIN DE TEST hors protocole (connexion indépendante, sans verrou
+    K) : juste avant la PREMIÈRE instruction analytics qui commence par
+    `prefix`, insère dans SA transaction la même ligne sous un autre
+    identifiant et la garde ouverte : l'unité mesurée attend RÉELLEMENT
+    l'index unique (phénomène PostgreSQL). Un fil libère l'attente
+    (ROLLBACK : aucun effet durable de l'écrivain) après avoir constaté
+    l'attente puis le franchissement réel de l'échéance."""
+
+    def __init__(self, analytics, holders, prefix, deadline):
+        self.analytics, self.holders, self.prefix, self.deadline = analytics, holders, prefix, deadline
+        self.fired, self.observed, self.raw, self.releaser = False, {}, None, None
+
+    def _clock(self):
+        with self.holders.connect() as conn:
+            return conn.execute(sa.text("SELECT clock_timestamp()")).scalar_one()
+
+    def _before(self, conn, cursor, statement, parameters, context, executemany):
+        if self.fired or not statement.startswith(self.prefix):
+            return
+        self.fired = True
+        assert isinstance(parameters, dict) and "id" in parameters, (statement, type(parameters))
+        foreign = dict(parameters, id=str(uuid.uuid4()) if isinstance(parameters["id"], str) else uuid.uuid4())
+        self.raw = self.holders.raw_connection()
+        cur = self.raw.cursor()
+        cur.execute(statement, foreign)
+        cur.execute("SELECT clock_timestamp()")
+        self.observed["inserted_at"] = cur.fetchone()[0]
+        self.releaser = Background(self._release)
+        self.releaser.start()
+
+    def _release(self):
+        wait_until(lambda: waiting(self.analytics) == 1, timeout=1.5, message="aucune attente réelle")
+        self.observed["waiting_at"] = self._clock()
+        self.observed["wait"] = rows(self.analytics, "SELECT wait_event_type, wait_event FROM pg_stat_activity "
+                                                     "WHERE application_name = :a AND wait_event_type = 'Lock'",
+                                     a=PROOF_APP)
+        while self._clock() <= self.deadline():
+            time.sleep(0.01)
+        self.observed["released_at"] = self._clock()
+        self.raw.rollback()
+        self.raw.close()
+
+    def __enter__(self):
+        sa.event.listen(self.analytics, "before_cursor_execute", self._before)
+        return self
+
+    def __exit__(self, *exc):
+        sa.event.remove(self.analytics, "before_cursor_execute", self._before)
+        if self.releaser is not None:
+            self.releaser.join(10)
+
+
+def _recorded_instants(monkeypatch, sink):
+    real = proofs._pg_instant
+
+    def recorded(db, point):
+        value = real(db, point)
+        sink.append((point, value))
+        return value
+    monkeypatch.setattr(proofs, "_pg_instant", recorded)
+
+
+def _assert_real_wait_after_t0(writer, t0, t1, deadline):
+    observed = writer.observed
+    assert writer.fired and not writer.releaser.is_alive()
+    assert [row["wait_event"] for row in observed["wait"]] == ["transactionid"]  # attente d'unicité réelle
+    assert t0 < deadline  # t0 réel admissible
+    assert t0 < observed["inserted_at"] <= observed["waiting_at"]  # l'attente commence APRÈS t0
+    assert deadline < observed["released_at"] <= t1  # libérée après le franchissement réel ; t1 refusé
+
+
+def test_b03_a_real_uniqueness_wait_after_t0_crosses_the_window_end_and_t1_refuses_the_registration(
+        env, analytics, alice, holders, spy, settles, monkeypatch, capsys):
+    campaign = wave(analytics)
+    state, instants = {}, []
+    real_publish = proofs._publish
+
+    def publish_then_set_the_deadline(run_, provisional):
+        origin = real_publish(run_, provisional)
+        # Échéance ORIGINALE posée AVANT l'unité A1 (écrivain de test), inchangée ensuite.
+        _expire_window(holders, campaign, delay="600 milliseconds")
+        state["deadline"] = participation(analytics, campaign)["window_end_at"]
+        state["after_a0"] = image(analytics)
+        _recorded_instants(monkeypatch, instants)
+        return origin
+    monkeypatch.setattr(proofs, "_publish", publish_then_set_the_deadline)
+    with ForeignWriter(analytics, holders, "INSERT INTO product_activity_proof_registry",
+                       lambda: state["deadline"]) as writer:
+        result, units, _ = go(env, analytics, alice, campaign)
+    _publish_trace(capsys, "b03-real-wait-a1", units[1:2])
+    exact(spy, result)
+    assert result.proof == UNKNOWN and settles == [] and registry(analytics) == []
+    assert [point for point, _ in instants] == [tg.T0, tg.T1]
+    (_, t0), (_, t1) = instants
+    _assert_real_wait_after_t0(writer, t0, t1, state["deadline"])
+    assert participation(analytics, campaign)["window_end_at"] == state["deadline"]  # échéance inchangée
+    assert image(analytics) == state["after_a0"]  # rollback intégral : V / I exactes (xmin), aucune R
+    a1 = units[1]
+    assert a1[-2:] == ["clock", "ROLLBACK"] and a1.index("clock") < a1.index("INSERT R")
+
+
+def test_b03_a_real_partial_unique_wait_after_t0_crosses_the_window_end_and_t1_refuses_the_emission(
+        env, analytics, alice, holders, monkeypatch, capsys):
+    campaign = wave(analytics)
+    before = image(analytics)
+    state, instants = {}, []
+
+    def set_the_deadline():
+        # Échéance ORIGINALE posée après F2 et AVANT l'unité A0 (écrivain de test), inchangée ensuite.
+        _expire_window(holders, campaign, delay="600 milliseconds")
+        state["deadline"] = participation(analytics, campaign)["window_end_at"]
+    spy = F2Spy(monkeypatch, after=set_the_deadline)
+    _recorded_instants(monkeypatch, instants)
+    with ForeignWriter(analytics, holders, "INSERT INTO product_activity_sessions",
+                       lambda: state["deadline"]) as writer:
+        result, units, _ = go(env, analytics, alice, campaign)
+    _publish_trace(capsys, "b03-real-wait-a0", units[:1])
+    exact(spy, result)
+    assert result.proof == A0_LOST
+    assert [point for point, _ in instants] == [tg.T0, tg.T1]
+    (_, t0), (_, t1) = instants
+    _assert_real_wait_after_t0(writer, t0, t1, state["deadline"])
+    assert participation(analytics, campaign)["window_end_at"] == state["deadline"]
+    assert image(analytics) == before  # aucune visite, aucune interaction, aucune preuve
+    a0 = units[0]
+    assert a0[-2:] == ["clock", "ROLLBACK"] and a0.index("clock") < a0.index("INSERT V")
+
+
+# --------------------------------------------------------------------------
+# Audit PR #262 — B03 : rejeu après purge EFFECTIVE (mécanisme historique)
+# --------------------------------------------------------------------------
+
+def test_b03_a_retained_origin_or_continuation_after_an_effective_purge_produces_nothing(
+        env, analytics, alice, monkeypatch, pg_url):  # noqa: F811
+    from core import _activity_proof_lifecycle as lifecycle
+    campaign, end = _wave_end(analytics)
+    spy = F2Spy(monkeypatch)
+    kept = {}
+    real_begin, real_publish = proofs._begin, proofs._publish
+
+    def begin(attested, operation, *, owned):
+        kept["attested"], kept["operation"] = attested, operation
+        kept["run"] = real_begin(attested, operation, owned=owned)
+        return kept["run"]
+
+    def publish(run_, provisional):
+        kept["origin"] = real_publish(run_, provisional)
+        return kept["origin"]
+    monkeypatch.setattr(proofs, "_begin", begin)
+    monkeypatch.setattr(proofs, "_publish", publish)
+    command = create_command()
+    # 1. Exécution et preuve : rejet terminal établi à t0 (INJECTION d'horloge du seul moteur analytics).
+    result, _, _ = go(env, analytics, alice, campaign, script=[end - US] * 4 + [end, end + US], command=command)
+    assert result.proof == report(proofs.REJECTED, proofs.WINDOW_EXPIRED)
+    proof = the_proof(analytics)
+    assert proof["purge_after_at"] == end + timedelta(hours=168)
+    # 2. Disparition EFFECTIVE par le mécanisme historique (purge 2C, code inchangé), horloge de purge
+    #    INJECTÉE à l'échéance de conservation (égalité admise par la règle historique) sur un moteur dédié.
+    purger = analytics_engine(pg_url)
+    try:
+        with ScriptedClock(purger, [end + timedelta(hours=168)] * 4):
+            outcome = lifecycle.purge_proof(purger, proof_id=proof["id"])
+    finally:
+        purger.dispose()
+    assert outcome.outcome == lifecycle.PURGED, outcome
+    assert registry(analytics) == []
+    after_purge = image(analytics)
+    old_run, origin, operation, attested = kept["run"], kept["origin"], kept["operation"], kept["attested"]
+    assert old_run._stage == proofs._CLOSED  # continuation fermée en fin d'exécution, conservée par le test
+    # 3. Réutilisation par la frontière renforcée : aucune instruction, aucune écriture.
+    with Trace(analytics) as trace:
+        with pytest.raises(proofs._RunRefused):
+            bridge._certify(analytics, old_run, origin, operation)
+        with pytest.raises(proofs._RunRefused):
+            bridge._open_origin(analytics, old_run, campaign, attested.outcome.principal)
+        fresh = real_begin(attested, operation, owned=tx._seal)  # nouvelle continuation, même sortie attestée
+        with pytest.raises(proofs._RunRefused):
+            bridge._certify(analytics, fresh, origin, operation)  # aucune origine publiée par CETTE continuation
+        attempt = bridge._Attempt()
+        status, _ = bridge._transaction(analytics, lambda db: attempt.invoke(proofs._register_guarded, db,
+                                                                             run=old_run), attempt)
+        assert status == bridge._FAILED and attempt.disposition == bridge.A2_GUARD_REFUSED
+    assert trace.units() == [["ROLLBACK"]]  # unité qualifiée refusée avant toute instruction métier
+    # Voie historique : l'origine publiée n'a jamais été émise par open_origin (_ISSUED) : refusée.
+    historical = committed(analytics, lambda db: proofs.register_pending(db, origin=origin, operation=operation))
+    assert (historical.state, historical.reason, historical.written) == (proofs.ABSENT, proofs.ORIGIN_UNVERIFIED,
+                                                                         False)
+    # 4. Rejeu de la même commande : F2 appelé UNE fois pour cet appel (rejeu reconnu), rien d'écrit.
+    again = run(env, analytics, alice, command, campaign)
+    assert again.proof == report(proofs.ABSENT, proofs.NO_NEW_EFFECT)
+    assert spy.calls == 2  # exécution initiale + rejeu explicite : aucune nouvelle tentative F2
+    assert registry(analytics) == []  # ni réinscription, ni certification
+    assert image(analytics) == after_purge  # ni nouvelle origine, ni prolongation (V / I exactes, xmin)

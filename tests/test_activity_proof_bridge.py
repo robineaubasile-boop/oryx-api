@@ -242,8 +242,11 @@ def test_the_caller_can_designate_no_user_visit_interaction_or_environment(monke
     # constructeur d'origine, aucun accès à _ISSUED ni à une origine émise par un ancien helper).
     private = {n.attr for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Attribute)
                and isinstance(n.value, ast.Name) and n.value.id == "proofs" and n.attr.startswith("_")}
+    # Correction B01 de l'audit de la PR #262 (nominatif) : + les deux refus de composition reconnus par
+    # _guard_refused (_RunRefused, _UnitRefused), jamais construits ni levés par la frontière.
     assert private == {"_begin", "_prepare_origin", "_emit_origin", "_publish", "_register_guarded",
-                       "_certify_guarded", "_ORIGIN", "_REGISTRATION", "_CERTIFICATION", "_SETTLEMENT"}
+                       "_certify_guarded", "_ORIGIN", "_REGISTRATION", "_CERTIFICATION", "_SETTLEMENT",
+                       "_RunRefused", "_UnitRefused"}
 
 
 # --------------------------------------------------------------------------

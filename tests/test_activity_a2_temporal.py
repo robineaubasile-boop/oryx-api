@@ -247,10 +247,18 @@ def test_the_visit_branch_does_not_depend_on_the_local_zone():
 
 def _context(**changes):
     values = dict(identity="g-1", epoch=3, generation=7, scope="analytics", confirmed_ref="ref", healthy=True,
-                  cutoff=T + timedelta(seconds=10), w_anchor=T, m0=100.0, budget=5.0,
-                  corridor_low=T - timedelta(seconds=1), corridor_high=T + timedelta(seconds=10))
+                  cutoff=T + timedelta(seconds=10), w_anchor=T, m0=100.0, budget=5.0, rho=1.5,
+                  epsilon=timedelta(milliseconds=200), corridor_low=T - timedelta(seconds=1),
+                  corridor_high=T + timedelta(seconds=10), evidence=tg.SYNTHETIC_EVIDENCE)
     values.update(changes)
     return tg._CompositionContext(**values)
+
+
+OBSERVED = ("g-1", 3, 7)
+
+
+def _simulate(ctx, *, t0=T, t1=T, m1=101.0, observed=OBSERVED):
+    return tg._simulate_composition(ctx, t0=t0, t1=t1, m1=m1, observed=observed)
 
 
 def test_the_dormant_profile_produces_no_permit():
@@ -259,31 +267,91 @@ def test_the_dormant_profile_produces_no_permit():
     _refused(lambda: tg._final_port(tg.DORMANT, t0=T, t1=None), tg.CLOCK_UNAVAILABLE, tg.T1)
 
 
-@pytest.mark.parametrize("profile", [None, True, False, object(), "dormant", type(tg.DORMANT), {"healthy": True}])
+def test_the_dormant_profile_can_never_authorize_an_active_composition():
+    """B04 : le profil dormant ne rend aucun permis et n'est jamais une
+    composition (ni au port, ni en simulation)."""
+    assert tg._final_port(tg.DORMANT, t0=T, t1=T + US) is None
+    _refused(lambda: _simulate(tg.DORMANT), tg.COMPOSITION, tg.PORT)
+
+
+@pytest.mark.parametrize("profile", [None, True, False, object(), "dormant", type(tg.DORMANT), {"healthy": True},
+                                     tg.SIMULATED, tg.SYNTHETIC_EVIDENCE])
 def test_any_other_profile_is_refused_never_a_fallback_to_dormant(profile):
-    _refused(lambda: tg._final_port(profile, t0=T, t1=T, m1=101.0), tg.COMPOSITION, tg.PORT)
+    _refused(lambda: tg._final_port(profile, t0=T, t1=T), tg.COMPOSITION, tg.PORT)
 
 
-def test_a_complete_synthetic_composition_context_passes_the_interface():
-    assert tg._final_port(_context(), t0=T, t1=T + US, m1=101.0) is None
+def test_the_composition_interface_is_explicitly_unusable_without_qualified_evidence():
+    """B04 : même un contexte que la simulation conservatrice accepte est
+    refusé par le port final : aucune preuve qualifiée n'existe dans ce lot
+    (rho, epsilon, budgets, continuité d'époque : lots futurs et Q0)."""
+    ctx = _context()
+    assert _simulate(ctx, t1=T + US) is tg.SIMULATED and repr(tg.SIMULATED) == "_Simulation(<synthetic>)"
+    _refused(lambda: tg._final_port(ctx, t0=T, t1=T + US), tg.COMPOSITION, tg.PORT)
+    _refused(lambda: tg._final_port(tg.SIMULATED, t0=T, t1=T + US), tg.COMPOSITION, tg.PORT)
+    assert "m1" not in tg._final_port.__code__.co_varnames  # aucune entrée de budget monotone au port actif
+
+
+def test_a_case_accepted_by_the_unit_rate_formula_is_refused_by_the_conservative_bound():
+    """B04 : W = w + (m1 - m0) = T + 4 s < cutoff (T + 5 s) ; majoration
+    conservatrice W = w + rho * (m1 - m0) + epsilon = T + 6.2 s >= cutoff."""
+    ctx = _context(cutoff=T + timedelta(seconds=5))
+    unit_rate = ctx.w_anchor + timedelta(seconds=104.0 - ctx.m0)
+    assert unit_rate < ctx.cutoff  # l'ancienne formule l'aurait accepté
+    _refused(lambda: _simulate(ctx, m1=104.0), tg.COMPOSITION, tg.PORT)
+    # Contrôle positif : même contexte, budget consommé plus petit, borne conservatrice sous le cutoff.
+    assert _simulate(ctx, m1=101.0) is tg.SIMULATED  # T + 1.5 s + 0.2 s < T + 5 s
+
+
+@pytest.mark.parametrize("offset, accepted", [(-US, True), (timedelta(0), False), (US, False)])
+def test_the_conservative_bound_is_strict_at_the_cutoff(offset, accepted):
+    # W_upper = T + 1.5 * 1 s + 0.2 s = T + 1.7 s ; cutoff à ±1 µs.
+    ctx = _context(cutoff=T + timedelta(seconds=1.7) - offset)
+    if accepted:
+        assert _simulate(ctx) is tg.SIMULATED
+    else:
+        _refused(lambda: _simulate(ctx), tg.COMPOSITION, tg.PORT)
+
+
+@pytest.mark.parametrize("changes", [
+    {"rho": None}, {"rho": 1}, {"rho": 0.0}, {"rho": 0.5}, {"rho": -1.0}, {"rho": float("nan")},
+    {"rho": float("inf")}, {"epsilon": None}, {"epsilon": 0.2}, {"epsilon": -US},
+])
+def test_missing_or_incoherent_majoration_parameters_are_refused(changes):
+    _refused(lambda: _simulate(_context(**changes)), tg.COMPOSITION, tg.PORT)
+
+
+@pytest.mark.parametrize("observed", [("g-2", 3, 7), ("g-1", 4, 7), ("g-1", 3, 8), ("g-1", 3), None,
+                                      ["g-1", 3, 7], ("g-1", True, 7)])
+def test_an_incompatible_identity_epoch_or_generation_is_refused(observed):
+    _refused(lambda: _simulate(_context(), observed=observed), tg.COMPOSITION, tg.PORT)
+
+
+@pytest.mark.parametrize("evidence", [None, object(), "qualified", True, tg.DORMANT, tg.SIMULATED])
+def test_an_unavailable_composition_evidence_is_refused(evidence):
+    _refused(lambda: _simulate(_context(evidence=evidence)), tg.COMPOSITION, tg.PORT)
 
 
 @pytest.mark.parametrize("changes, m1, t1", [
     ({"identity": None}, 101.0, T), ({"scope": None}, 101.0, T), ({"confirmed_ref": None}, 101.0, T),
     ({"epoch": "3"}, 101.0, T), ({"generation": 7.0}, 101.0, T), ({"healthy": 1}, 101.0, T),
     ({"healthy": False}, 101.0, T), ({"m0": 100}, 101.0, T), ({"budget": 0.0}, 101.0, T),
-    ({"budget": 5}, 101.0, T), ({}, None, T), ({}, 101, T),
+    ({"budget": 5}, 101.0, T), ({}, None, T), ({}, 101, T), ({}, float("nan"), T),
     ({}, 99.0, T),                                   # monotone qui recule
     ({}, 105.0, T),                                  # budget monotone atteint (égalité refuse)
-    ({"cutoff": T + timedelta(seconds=1)}, 101.0, T),   # W_upper == cutoff : refus (D1-Q11 synthétique)
-    ({"cutoff": T}, 100.0, T),                       # t1 == cutoff
+    ({"cutoff": T}, 100.0, T),                       # t1 == cutoff : cutoff atteint
+    ({"cutoff": T - US}, 100.0, T - US),             # cutoff dépassé
     ({"corridor_high": T}, 101.0, T),                # borne haute du corridor stricte
     ({"corridor_low": T + US}, 101.0, T + US),       # t0 hors corridor
     ({"w_anchor": T.replace(tzinfo=None)}, 101.0, T),
     ({"cutoff": None}, 101.0, T),
+    ({"rho": 1e300}, 101.0, T),                      # débordement : refus, jamais une exception brute
 ])
-def test_the_composition_interface_refuses_any_missing_equal_expired_or_incoherent_value(changes, m1, t1):
-    _refused(lambda: tg._final_port(_context(**changes), t0=T, t1=t1, m1=m1), tg.COMPOSITION, tg.PORT)
+def test_the_simulation_refuses_any_missing_equal_expired_or_incoherent_value(changes, m1, t1):
+    epoch = changes.get("epoch", 3)
+    generation = changes.get("generation", 7)
+    observed = (changes.get("identity", "g-1"), epoch, generation)
+    _refused(lambda: tg._simulate_composition(_context(**changes), t0=T if t1 >= T else t1, t1=t1, m1=m1,
+                                              observed=observed), tg.COMPOSITION, tg.PORT)
 
 
 def test_the_maintenance_time_interface_is_independent_and_closed():

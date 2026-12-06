@@ -32,11 +32,17 @@ Contrat (spécification locale A2 V1.1, R02 / R04) :
   (idle_expires_at d'origine) ; la nouvelle échéance écrite par une
   prolongation n'est jamais une borne d'admissibilité à t1.
 - Port final (R04) : le profil local est explicitement DORMANT et ne
-  produit AUCUN permis d'acquisition ; le profil de composition future
-  (G / W) exige un contexte d'autorité complet, sans valeur par défaut
-  permissive, sans booléen libre et sans repli vers le profil dormant. Ce
-  module n'implémente ni G, ni W, ni M, n'invente aucun seuil et ne présente
-  jamais une horloge monotone locale comme une qualification indépendante.
+  produit AUCUN permis d'acquisition. L'interface de composition future
+  (G / W) est EXPLICITEMENT NON UTILISABLE tant que ses preuves qualifiées
+  n'existent pas (audit PR #262, B04) : _final_port la refuse toujours. Une
+  simulation PURE et séparée (_simulate_composition) vérifie la majoration
+  conservatrice AF3 W_upper(m) = w + rho * (m - m0) + epsilon sur des
+  paramètres EXPLICITEMENT fournis ; son résultat n'est jamais une autorité.
+  Aucune valeur par défaut permissive, aucun booléen libre, aucun repli
+  vers le profil dormant. Ce module n'implémente ni G, ni W, ni M, n'invente
+  aucun seuil (rho, epsilon, budgets, époques : lots futurs et Q0) et ne
+  présente jamais une horloge monotone locale comme une qualification
+  indépendante.
 
 Modèle de confiance : deux lectures PostgreSQL ne détectent ni un recul
 caché ni un saut en avant arbitraire (AF3, D1 / B1 / E1 / Q3) ; la garde
@@ -226,6 +232,20 @@ class _Dormant:
 DORMANT = _Dormant()
 
 
+class _SyntheticEvidence:
+    """Marqueur EXPLICITEMENT synthétique de « preuve de composition »,
+    réservé à la simulation (_simulate_composition). Ce n'est jamais une
+    preuve qualifiée (B1 / D1 / B2 / B3 / B4, Q0) : aucun port ne
+    l'accepte comme autorité."""
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return "_SyntheticEvidence()"
+
+
+SYNTHETIC_EVIDENCE = _SyntheticEvidence()
+
+
 @dataclass(frozen=True, slots=True)
 class _CompositionContext:
     """Contexte d'autorité de la FUTURE composition G / W (B1 / D1 / B2 /
@@ -236,10 +256,15 @@ class _CompositionContext:
     identity / epoch / generation / scope / confirmed_ref : identité du
     permis capturé ; healthy : santé / capacité constatée (booléen exact) ;
     cutoff : cutoff W ORIGINAL (borne haute stricte) ; w_anchor : borne
-    haute du temps réel établie par le challenge W, ancrée sur m0 (instant
+    haute w du temps réel établie par le challenge W, ancrée sur m0 (instant
     monotone AVANT l'envoi du challenge, jamais m1 à réception) ; m0 et
-    budget : budget monotone (secondes) ; corridor_low / corridor_high :
-    corridor admissible des instants PostgreSQL (borne haute stricte)."""
+    budget : budget monotone (secondes) ; rho / epsilon : paramètres de la
+    majoration CONSERVATRICE AF3 W_upper(m) = w + rho * (m - m0) + epsilon,
+    FOURNIS explicitement (leurs valeurs qualifiées relèvent des lots futurs
+    et de Q0 : jamais présumées ici, ni rho = 1 ni epsilon = 0 par défaut) ;
+    corridor_low / corridor_high : corridor admissible des instants
+    PostgreSQL (borne haute stricte) ; evidence : preuve de composition
+    (aucune preuve qualifiée n'existe dans ce lot)."""
     identity: object
     epoch: int
     generation: int
@@ -250,35 +275,79 @@ class _CompositionContext:
     w_anchor: datetime
     m0: float
     budget: float
+    rho: float
+    epsilon: timedelta
     corridor_low: datetime
     corridor_high: datetime
+    evidence: object
 
 
-def _final_port(profile, *, t0, t1, m1=None) -> None:
+def _final_port(profile, *, t0, t1) -> None:
     """Port final, APRÈS la dernière lecture PostgreSQL (t1), sans I/O ni SQL
     supplémentaires ; retourne immédiatement vers les scellés A1.
 
-    - DORMANT (seul profil local) : aucun permis produit ; seules les
-      bornes locales déjà contrôlées s'appliquent ;
-    - _CompositionContext : vérifications synthétiques de l'interface future
-      (W_upper = w_anchor + (m1 - m0) < cutoff, budget monotone, corridor
-      PostgreSQL) ; toute absence, égalité au cutoff, expiration ou
-      incohérence refuse ;
-    - toute autre valeur (None, booléen, objet libre) : refus, jamais un
-      repli vers DORMANT."""
-    t0, t1 = _instant(t0, T0), _instant(t1, T1)
+    - DORMANT (seul profil local) : aucun permis produit (retour None) ;
+      seules les bornes locales déjà contrôlées s'appliquent ; le profil
+      dormant n'autorise JAMAIS une composition active ;
+    - _CompositionContext : interface EXPLICITEMENT NON UTILISABLE dans ce
+      lot (audit PR #262, B04) : aucune preuve qualifiée de composition
+      n'existe (rho, epsilon, budgets, continuité d'époque : lots futurs et
+      Q0) ; refus, même si la simulation synthétique l'accepterait ;
+    - toute autre valeur (None, booléen, résultat de simulation, objet
+      libre) : refus, jamais un repli vers DORMANT."""
+    _instant(t0, T0)
+    _instant(t1, T1)
     if profile is DORMANT:
         return None
-    if type(profile) is not _CompositionContext:
-        raise _TemporalRefused(COMPOSITION, PORT)
-    ctx = profile
+    raise _TemporalRefused(COMPOSITION, PORT)
+
+
+def _finite(value) -> bool:
+    return type(value) is float and value == value and value not in (float("inf"), float("-inf"))
+
+
+class _Simulation:
+    """Résultat d'une simulation synthétique acceptée : JAMAIS un permis, une
+    autorité ni un profil (refusé par _final_port)."""
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return "_Simulation(<synthetic>)"
+
+
+SIMULATED = _Simulation()
+
+
+def _simulate_composition(ctx, *, t0, t1, m1, observed) -> _Simulation:
+    """Contrôle synthétique PUR de la composition future, sur des bornes
+    CONSERVATRICES explicitement fournies (AF3) :
+
+        W_upper(m1) = w_anchor + rho * (m1 - m0) + epsilon  <  cutoff
+
+    avec 0 <= m1 - m0 < budget, rho fini >= 1 (une majoration de rapport
+    inférieur à 1 n'est pas établie localement), epsilon >= 0, t1 < cutoff,
+    corridor_low <= t0 <= t1 < corridor_high, identité / époque /
+    génération observées au port égales à celles capturées, preuve de
+    composition présente (seul le marqueur synthétique est reconnu ici).
+    Toute absence, égalité au cutoff, expiration ou incohérence refuse.
+    Rend SIMULATED, jamais une autorité utilisable."""
+    t0, t1 = _instant(t0, T0), _instant(t1, T1)
+    if type(ctx) is not _CompositionContext:
+        raise _TemporalRefused(COMPOSITION, PORT)  # dont DORMANT : jamais une composition active
     try:
+        if type(ctx.evidence) is not _SyntheticEvidence:
+            raise _TemporalRefused(COMPOSITION, PORT)  # preuve de composition indisponible
         valid = (type(ctx.epoch) is int and type(ctx.generation) is int and ctx.identity is not None
                  and ctx.scope is not None and ctx.confirmed_ref is not None and ctx.healthy is True
-                 and type(ctx.m0) is float and type(ctx.budget) is float and type(m1) is float
-                 and ctx.budget > 0.0)
+                 and _finite(ctx.m0) and _finite(ctx.budget) and _finite(m1) and ctx.budget > 0.0
+                 and _finite(ctx.rho) and ctx.rho >= 1.0
+                 and type(ctx.epsilon) is timedelta and ctx.epsilon >= timedelta(0))
         if not valid:
             raise _TemporalRefused(COMPOSITION, PORT)
+        if (type(observed) is not tuple or len(observed) != 3
+                or observed != (ctx.identity, ctx.epoch, ctx.generation)
+                or type(observed[1]) is not int or type(observed[2]) is not int):
+            raise _TemporalRefused(COMPOSITION, PORT)  # identité / époque / génération incompatibles
         instants = (ctx.cutoff, ctx.w_anchor, ctx.corridor_low, ctx.corridor_high)
         if not all(type(v) is datetime and v.tzinfo is not None and v.utcoffset() is not None for v in instants):
             raise _TemporalRefused(COMPOSITION, PORT)  # contexte incohérent : jamais une heure présumée
@@ -286,14 +355,14 @@ def _final_port(profile, *, t0, t1, m1=None) -> None:
         elapsed = m1 - ctx.m0
         if not (0.0 <= elapsed < ctx.budget):
             raise _TemporalRefused(COMPOSITION, PORT)
-        w_upper = anchor + timedelta(seconds=elapsed)
+        w_upper = anchor + timedelta(seconds=ctx.rho * elapsed) + ctx.epsilon
         if not (w_upper < cutoff and low <= t0 <= t1 < high and t1 < cutoff):
             raise _TemporalRefused(COMPOSITION, PORT)
     except _TemporalRefused:
         raise
-    except Exception:  # noqa: BLE001 — contrôle impossible : refus
+    except Exception:  # noqa: BLE001 — contrôle impossible (débordement, valeur illisible) : refus
         raise _TemporalRefused(COMPOSITION, PORT) from None
-    return None
+    return SIMULATED
 
 
 @dataclass(frozen=True, slots=True)

@@ -131,6 +131,22 @@ renforcé, sans nouveau point d'entrée ni changement F2 :
   disposition A2_GUARD_REFUSED, aucun règlement, aucune autre branche,
   aucune nouvelle tentative ; jamais converti en _NotOwned ni en erreur
   technique réglable.
+
+Corrections de l'audit de la PR #262 :
+
+- B01 (R03 / R04) : un refus de continuation (proofs._RunRefused :
+  continuation absente, étrangère, fermée, droit déjà consommé, identifiant
+  étranger) ou de liaison d'unité (proofs._UnitRefused) dans un service
+  invoqué n'est JAMAIS une tentative admissible : il est reconnu
+  NOMINATIVEMENT par _guard_refused, comme _NotOwned et _TemporalRefused
+  (disposition A2_GUARD_REFUSED, unité annulée et écartée, aucun
+  règlement), sans être converti en _NotOwned. Les erreurs SQL ordinaires
+  et les COMMIT incertains admissibles gardent leur classification ;
+- B02 (R01 / R03 / R05) : la continuation reçoit à sa création le contrôle
+  SANS SQL de l'unité A1 propriétaire qualifiée (_seal, mécanisme A1
+  existant, inchangé) ; les sous-chemins renforcés l'exigent à l'entrée et
+  avant toute mutation, et lient leurs faits à la même Session et à la
+  même transaction racine active (voir core.product_analytics.proofs).
 """
 import logging
 import uuid
@@ -270,6 +286,14 @@ def _disposition(attempt, status) -> str:
     return A2_UNCLASSIFIABLE  # dont : libération non établie après un rollback ou une neutralisation
 
 
+def _guard_refused(error) -> bool:
+    """Refus de garde reconnus NOMINATIVEMENT (type exact, jamais une
+    sous-classe ni un motif textuel) : propriété A1 (_NotOwned), garde
+    temporelle (_TemporalRefused), continuation (_RunRefused) et liaison
+    d'unité (_UnitRefused). Jamais une erreur technique réglable."""
+    return type(error) in (_NotOwned, _TemporalRefused, proofs._RunRefused, proofs._UnitRefused)
+
+
 def _transaction(engine, work, attempt=None):
     """(issue, valeur) d'une transaction analytics DISTINCTE de F2. Jamais
     d'exception : _FAILED (rien committé), _DISCARDED (annulée par le travail
@@ -307,9 +331,10 @@ def _transaction(engine, work, attempt=None):
                 status, value = _DISCARDED, discard.value
             return status, value  # propriété ou nettoyage non établis : _FAILED, jamais un refus présumé
         except Exception as error:  # noqa: BLE001 — rien n'est committé
-            # A2 (R04) : un refus de garde temporelle est reconnu NOMINATIVEMENT, comme un refus de garde
-            # A1, jamais comme une perte de propriété ni une erreur technique réglable.
-            attempt.refused = type(error) is _NotOwned or type(error) is _TemporalRefused
+            # A2 (R04, B01) : un refus de garde temporelle, de continuation ou de liaison d'unité est reconnu
+            # NOMINATIVEMENT, comme un refus de garde A1, jamais comme une perte de propriété ni une erreur
+            # technique réglable.
+            attempt.refused = _guard_refused(error)
             attempt.intact, attempt.cleanup = _discard_unit(session, refused=attempt.refused)
             value = None
             return status, value
@@ -531,7 +556,7 @@ def run_with_proof_certification(runner, credential, command, *, analytics_engin
         else:
             # Continuation PRIVÉE de CETTE exécution (A2, R03) ; environnement = session F2 authentifiée
             # qui a exécuté l'opération (principal vérifié par _committed_operation) ; jamais l'appelant.
-            run = proofs._begin(attested, operation)
+            run = proofs._begin(attested, operation, owned=_seal)  # contrôle A1 sans SQL de l'unité possédée
             origin, origin_reason = _open_origin(analytics_engine, run, campaign_id, attested.outcome.principal)
             if origin is None:
                 report = ProofReport(proofs.ABSENT, origin_reason)

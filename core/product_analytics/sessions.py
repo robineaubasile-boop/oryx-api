@@ -92,10 +92,19 @@ leurs résultats. Le sous-chemin privé :
   neuve à t0 ; mutations et flush dans un SAVEPOINT libéré avant t1 ;
 - relit l'image écrite (lecture par clé primaire, sans verrou nouveau)
   avant t1 ; toute divergence refuse (_TemporalRefused, motif IMAGE).
+
+Liaison à l'unité (audit PR #262, B02) : les faits préparés portent la
+liaison PRIVÉE (_Unit) de la Session et de sa transaction racine ACTIVE où
+ils ont été capturés. _apply_touch, _held_visit et _touch_image exigent,
+AVANT toute instruction ou mutation, la MÊME Session et la MÊME transaction
+racine encore active ; sinon _UnitRefused, sans SQL. La qualification de
+l'unité A1 propriétaire est exigée par l'appelant (registre des preuves,
+contrôle fourni par le pont) avant la préparation et avant l'application ;
+ce module n'importe ni A1 ni le pont et ne crée aucune autorité.
 """
 import hashlib
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from sqlalchemy import select
@@ -412,6 +421,67 @@ def attempt_session_close(db, *, campaign_id: uuid.UUID, user_id: str, environme
 # V0-T08/A2 — sous-chemin PRIVÉ de la touche (W16), consommé par A0 seulement
 # --------------------------------------------------------------------------
 
+class _UnitRefused(ProductAnalyticsError):
+    """Faits préparés soumis hors de leur unité (autre Session, transaction
+    racine terminée ou remplacée) ou unité sans transaction racine active :
+    rien n'est lu ni écrit. Refus de composition, jamais une erreur
+    technique réglable."""
+
+
+class _Unit:
+    """Liaison PRIVÉE des faits à l'unité où ils ont été capturés :
+    identités d'objets de la Session et de sa transaction racine. Jamais une
+    autorité, jamais sérialisée ni copiée."""
+    __slots__ = ("session", "root")
+
+    def __init__(self, session, root):
+        self.session, self.root = session, root
+
+    def __reduce_ex__(self, protocol):
+        raise TypeError("liaison d'unité non sérialisable")
+
+    def __copy__(self):
+        raise TypeError("liaison d'unité non copiable")
+
+    def __deepcopy__(self, memo):
+        raise TypeError("liaison d'unité non copiable")
+
+    def __repr__(self) -> str:
+        return "_Unit(<private>)"
+
+
+def _root_of(db):
+    try:
+        root = db.get_transaction()
+        active = root is not None and root.parent is None and root.is_active
+    except Exception:  # noqa: BLE001 — Session illisible : refus, jamais une autorisation
+        return None
+    return root if active else None
+
+
+def _unit_of(db) -> _Unit:
+    """Liaison de l'unité COURANTE, sans SQL : transaction racine active
+    exigée (jamais ouverte ici)."""
+    root = _root_of(db)
+    if root is None:
+        raise _UnitRefused("aucune unité active")
+    return _Unit(db, root)
+
+
+def _require_unit(db, unit) -> None:
+    """Même Session, même transaction racine, toujours active ; sans SQL."""
+    if type(unit) is not _Unit or unit.session is not db or _root_of(db) is not unit.root:
+        raise _UnitRefused("faits hors de leur unité")
+
+
+def _unit_ended(unit) -> bool:
+    """La transaction racine liée est terminée (COMMIT ou ROLLBACK) ; sans SQL."""
+    try:
+        return type(unit) is _Unit and not unit.root.is_active
+    except Exception:  # noqa: BLE001
+        return False
+
+
 @dataclass(frozen=True, slots=True)
 class _TouchFacts:
     """Faits ORIGINAUX d'une touche A0, capturés sous verrous AVANT toute
@@ -428,8 +498,11 @@ class _TouchFacts:
     close_by_at: datetime
     key_seen: bool
     visit: _VisitFacts
+    unit: _Unit = field(compare=False, repr=False)  # liaison PRIVÉE à l'unité de capture (B02)
 
     def __post_init__(self):
+        if type(self.unit) is not _Unit:
+            raise _UnitRefused("faits sans unité")
         for name in ("window_start_at", "window_end_at", "close_by_at"):
             object.__setattr__(self, name, _fact(getattr(self, name), required=True))
         object.__setattr__(self, "activated_at", _fact(self.activated_at, required=False))
@@ -454,7 +527,10 @@ def _prepare_touch(db, *, campaign_id: uuid.UUID, user_id: str, environment_key:
     """Rangs K(env, clé) -> participation FOR SHARE -> campagne FOR SHARE ->
     visite ouverte FOR UPDATE (mêmes clés et même ordre que la touche
     historique), puis faits figés par valeur. Aucune écriture ni flush.
-    ActivitySessionRefused('not_participant') sans participation."""
+    ActivitySessionRefused('not_participant') sans participation. Les faits
+    sont liés à l'unité courante (transaction racine active exigée AVANT
+    toute instruction)."""
+    unit = _unit_of(db)
     digest = _validate(campaign_id, user_id, environment_key, interaction_key)
     enrolled, campaign = _lock(db, campaign_id, user_id, digest, interaction_key)
     seen = db.execute(select(ProductActivitySessionInteraction.interaction_key).where(
@@ -467,13 +543,14 @@ def _prepare_touch(db, *, campaign_id: uuid.UUID, user_id: str, environment_key:
         current.end_reason)
     return _TouchFacts(campaign_id, user_id, digest, interaction_key, enrolled.participation_status,
                        enrolled.window_start_at, enrolled.window_end_at, campaign.status, campaign.activated_at,
-                       campaign.close_by_at, seen, visit)
+                       campaign.close_by_at, seen, visit, unit)
 
 
 def _held_visit(db, facts: _TouchFacts) -> ProductActivitySession:
     """Visite déjà verrouillée par _prepare_touch (carte d'identité de la
     Session : aucune instruction) ; ses valeurs doivent être EXACTEMENT les
     faits originaux."""
+    _require_unit(db, getattr(facts, "unit", None))
     visit = db.get(ProductActivitySession, facts.visit.id)
     original = facts.visit
     if (visit is None or (visit.campaign_id, visit.user_id, visit.environment_digest)
@@ -489,7 +566,10 @@ def _apply_touch(db, facts: _TouchFacts, branch: str, t0: datetime) -> _TouchIma
     """Applique la SEULE branche décidée à t0 (dates écrites = t0 selon le
     contrat 2B-1), dans un SAVEPOINT libéré avant le retour. La décision
     d'admissibilité appartient à l'appelant (garde temporelle)."""
-    if type(facts) is not _TouchFacts or branch not in VISIT_BRANCHES or facts.key_seen:
+    if type(facts) is not _TouchFacts:
+        raise _UnitRefused("faits absents")
+    _require_unit(db, facts.unit)  # AVANT toute mutation : même Session, même transaction racine active
+    if branch not in VISIT_BRANCHES or facts.key_seen:
         raise _TemporalRefused(IMAGE, T1)
     if (branch == VISIT_ABSENT) is facts.visit.exists:
         raise _TemporalRefused(IMAGE, T1)
@@ -527,6 +607,7 @@ def _touch_image(db, facts: _TouchFacts, image: _TouchImage) -> None:
     """Relit l'image écrite AVANT t1 (clés primaires, sans verrou nouveau :
     lignes déjà verrouillées ou créées par l'unité) ; refus si elle diffère
     de l'image attendue."""
+    _require_unit(db, getattr(facts, "unit", None))
     table, interactions = ProductActivitySession.__table__, ProductActivitySessionInteraction.__table__
     expected = [(image.visit_id, facts.campaign_id, facts.user_id, facts.digest, image.opened_at,
                  image.last_activity_at, image.idle_expires_at, None, None)]
