@@ -1,0 +1,11 @@
+absent-visit unit0 K > K > read I > K > K > P S > C S > read I > V X > FS S > t0 > SAVEPOINT > INSERT V > INSERT I > RELEASE > read V > read I > t1 > COMMIT
+absent-visit unit1 K > P S > C S > V S > I S > R X > t0 > SAVEPOINT > INSERT R > RELEASE > read R > t1 > COMMIT
+absent-visit unit2 K > P S > C S > V S > I S > R X > t0 > SAVEPOINT > read R > UPDATE R > RELEASE > read R > t1 > COMMIT
+continue-visit unit0 K > K > read I > K > K > P S > C S > read I > V X > FS S > t0 > read V > SAVEPOINT > UPDATE V > INSERT I > RELEASE > read V > read I > t1 > COMMIT
+expired-visit unit0 K > K > read I > K > K > P S > C S > read I > V X > FS S > t0 > read V > SAVEPOINT > UPDATE V > INSERT V > INSERT I > RELEASE > read V > read I > t1 > COMMIT
+a0-refused-at-t1 unit0 K > K > read I > K > K > P S > C S > read I > V X > FS S > t0 > read V > SAVEPOINT > UPDATE V > INSERT I > RELEASE > read V > read I > t1 > ROLLBACK
+a2-refused-at-t1 unit0 K > K > read I > K > K > P S > C S > read I > V X > FS S > t0 > SAVEPOINT > INSERT V > INSERT I > RELEASE > read V > read I > t1 > COMMIT
+a2-refused-at-t1 unit1 K > P S > C S > V S > I S > R X > t0 > SAVEPOINT > INSERT R > RELEASE > read R > t1 > COMMIT
+a2-refused-at-t1 unit2 K > P S > C S > V S > I S > R X > t0 > SAVEPOINT > read R > UPDATE R > RELEASE > read R > t1 > ROLLBACK
+b03-real-wait-a1 unit0 K > P S > C S > V S > I S > R X > t0 > SAVEPOINT > INSERT R > RELEASE > read R > t1 > ROLLBACK
+b03-real-wait-a0 unit0 K > K > read I > K > K > P S > C S > read I > V X > FS S > t0 > SAVEPOINT > INSERT V > INSERT I > RELEASE > read V > read I > t1 > ROLLBACK

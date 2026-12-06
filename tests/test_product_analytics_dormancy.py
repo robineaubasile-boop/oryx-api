@@ -122,7 +122,13 @@ ALLOWED_IMPORTS = {"hashlib", "json", "re", "uuid", "dataclasses", "datetime", "
 # V0-T08 Lot 2B-2 bloc B, audit PR #253 (nominatif) : proofs.py émet l'origine
 # d'une opération via le service 2B-1 (sessions) et garde les origines émises
 # en références faibles (weakref) ; aucun autre module n'en bénéficie.
-EXTRA_IMPORTS = {"proofs.py": {"weakref", "core.product_analytics.sessions"},
+EXTRA_IMPORTS = {"proofs.py": {"weakref", "core.product_analytics.sessions",
+                               # V0-T08/A2 (nominatif) : garde temporelle privée et pure (aucun SQL, aucune
+                               # autorité) des sous-chemins renforcés W21 à W23.
+                               "core._activity_temporal"},
+                 # V0-T08/A2 (nominatif) : la touche privée W16 consommée par A0 reprend les valeurs
+                 # immuables et le refus typé de la même garde ; aucun autre module du paquet.
+                 "sessions.py": {"core._activity_temporal"},
                  # V0-T08 Lot 2B-2 bloc C (nominatif) : la finalisation relit le
                  # registre (proofs) et écrit par le chemin certifié de events.
                  "finalization.py": {"core.product_analytics.events", "core.product_analytics.proofs"},
