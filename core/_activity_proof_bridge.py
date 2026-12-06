@@ -98,6 +98,39 @@ V0-T08/A1 (A1-T01 à A1-T03, A1-T05 ; corrections R01, R02, R03, R05) :
   lots ultérieurs) ;
 - le contrôle d'URL (a bis) n'est qu'un filtre négatif historique, jamais
   une preuve d'identité physique (A1-T05, transfert B4).
+
+V0-T08/A2 (gardes temporelles, refus des effets tardifs ; spécification
+locale A2 V1.1, R01 à R06) — remplace b. à e. ci-dessus par le parcours
+renforcé, sans nouveau point d'entrée ni changement F2 :
+
+- continuation PRIVÉE (proofs._Run) créée après la vérification d'une
+  nouvelle attestation admissible, liée par identité d'objet à CETTE sortie
+  attestée ; chaque phase consomme son droit une seule fois ; fermée en fin
+  d'exécution (finally), quoi qu'il arrive ;
+- b'. A0 : proofs._prepare_origin (K(env, clé neuve), déconnexion constatée
+  sous K, participation S, campagne S, visite X), PUIS la session F2 FOR
+  SHARE (_capture_f2_session : faits figés, verrou gardé jusqu'à la fin de
+  l'unité ; décision PURE _f2_session_refusal ; échéance absolue passée par
+  valeur comme borne haute STRICTE à t0 et à t1), PUIS proofs._emit_origin
+  (t0, une seule branche, touche privée, image, t1). Le verrou F2 précède
+  désormais t0 et toute mutation (il n'est plus pris après la touche).
+  L'origine n'est PUBLIÉE (proofs._publish, en mémoire, sans SQL) qu'après
+  le retour _COMMITTED ; _FAILED, _DISCARDED, _UNCERTAIN ou refus : aucune
+  origine, même si visite et interaction sont durables ;
+- c'. A1 : proofs._register_guarded (V / I FOR SHARE avant R ; t0 ; t1) ;
+  seule une inscription ÉCRITE par cette tentative, sur le candidat
+  d'identifiant de cette exécution, ouvre la certification ; une preuve
+  préexistante exacte ou le gagnant d'une collision n'est qu'une
+  restitution ;
+- d'. A2 : proofs._certify_guarded sur ce MÊME identifiant ;
+- e'. A3 : proofs.settle historique, inchangé, sous les dispositions A1 ;
+- un refus de garde temporelle (core._activity_temporal._TemporalRefused :
+  borne franchie à t1, horloge indisponible ou en recul, chronologie ou
+  image incohérente) est reconnu NOMINATIVEMENT par _transaction avant tout
+  COMMIT : unité entière annulée (nettoyage A1 avec refused=True),
+  disposition A2_GUARD_REFUSED, aucun règlement, aucune autre branche,
+  aucune nouvelle tentative ; jamais converti en _NotOwned ni en erreur
+  technique réglable.
 """
 import logging
 import uuid
@@ -111,6 +144,7 @@ from core.authz_f2 import attestations as att
 from core.authz_f2 import commands as c
 from core.authz_f2.principal import AuthorizedPrincipal
 from core.authz_f2.runner import AUTHORIZED, AttestedOutcome, AuthorizedTransactionRunner
+from core._activity_temporal import UPPER, _Bound, _TemporalRefused
 from core._activity_transactions import (_NEUTRALIZED, _RELEASED, _ROLLED_BACK, _UNESTABLISHED, _NotOwned,
                                          _discard_unit, _neutralize_unit, _open, _owned, _release, _require_engine,
                                          _seal)
@@ -273,7 +307,9 @@ def _transaction(engine, work, attempt=None):
                 status, value = _DISCARDED, discard.value
             return status, value  # propriété ou nettoyage non établis : _FAILED, jamais un refus présumé
         except Exception as error:  # noqa: BLE001 — rien n'est committé
-            attempt.refused = type(error) is _NotOwned
+            # A2 (R04) : un refus de garde temporelle est reconnu NOMINATIVEMENT, comme un refus de garde
+            # A1, jamais comme une perte de propriété ni une erreur technique réglable.
+            attempt.refused = type(error) is _NotOwned or type(error) is _TemporalRefused
             attempt.intact, attempt.cleanup = _discard_unit(session, refused=attempt.refused)
             value = None
             return status, value
@@ -339,69 +375,104 @@ def _same_canonical_database(runner, engine) -> bool:
         return False
 
 
-def _f2_session_problem(db, principal) -> str | None:
-    """Contrôle de non-révocation de la session F2 qui a exécuté
-    l'opération, DANS la transaction d'émission et APRÈS tous ses verrous
-    analytics (voir l'en-tête). None si active ; sinon motif fermé. Le
-    verrou partagé est gardé jusqu'à la fin de la transaction."""
+@dataclass(frozen=True, slots=True)
+class _F2Session:
+    """Faits de non-révocation de la session F2, capturés SOUS son verrou FOR
+    SHARE (valeurs seulement, jamais secret, empreinte ni génération)."""
+    user_id: str
+    status: str
+    revoked_at: object
+    absolute_expires_at: object
+
+
+def _capture_f2_session(db, principal) -> _F2Session | None:
+    """Capture verrouillée (A2, R01) : DERNIER rang de A0 avant t0, après les
+    verrous analytics et AVANT toute mutation ; verrou partagé gardé jusqu'à
+    la fin de l'unité. None : session absente."""
     row = db.execute(_F2_SESSION_STATUS, {"session_id": str(principal.session_id)}).mappings().one_or_none()
-    if row is None or row["user_id"] != principal.user_id:
+    if row is None:
+        return None
+    return _F2Session(row["user_id"], row["status"], row["revoked_at"], row["absolute_expires_at"])
+
+
+def _f2_session_refusal(facts, principal) -> str | None:
+    """Décision PURE sur les faits capturés (aucune instruction) : None si la
+    session est active, non révoquée, du principal, avec une échéance
+    absolue ; sinon motif fermé. L'échéance elle-même est une borne haute
+    STRICTE vérifiée à t0 et à t1 (_f2_session_bounds)."""
+    if type(facts) is not _F2Session or facts.user_id != principal.user_id:
         return proofs.SOURCE_UNVERIFIED  # absente ou d'un autre propriétaire
-    if row["status"] == _F2_REVOKED:
+    if facts.status == _F2_REVOKED:
         return proofs.NOT_AUTHORIZED  # logout, admin ou security : même protection
-    if row["status"] != _F2_ACTIVE or row["revoked_at"] is not None or row["absolute_expires_at"] is None:
+    if facts.status != _F2_ACTIVE or facts.revoked_at is not None or facts.absolute_expires_at is None:
         return proofs.SOURCE_UNVERIFIED  # incohérente
-    now = db.execute(sa.text("SELECT clock_timestamp()")).scalar_one()  # lue APRÈS le verrou
-    if now >= row["absolute_expires_at"]:
-        return proofs.NOT_AUTHORIZED  # expiration absolue atteinte : l'égalité refuse
     return None
 
 
-def _open_origin(engine, campaign_id, principal, operation) -> tuple:
-    """(OriginSnapshot émis, None) ou (None, motif fermé) ; ne lève jamais.
-    Panne, refus ou COMMIT incertain : aucune origine n'est présumée (le
-    registre n'a pas été touché). Un refus de la session F2 annule TOUTE
-    l'émission."""
-    def open_(db):
-        try:
-            origin = proofs.open_origin(db, campaign_id=campaign_id, environment_key=principal.session_id,
-                                        operation=operation)
-        except proofs.ProofRefused as refused:
-            return None, refused.reason  # rien n'a été écrit
-        except proofs.InvalidProductAnalyticsInput:
-            return None, proofs.ORIGIN_UNVERIFIED
-        problem = _f2_session_problem(db, principal)  # dernier verrou, gardé jusqu'au COMMIT
-        if problem is not None:
-            raise _Discard((None, problem))  # ROLLBACK : ni interaction, ni visite, ni prolongation
-        return origin, None
+def _f2_session_bounds(facts: _F2Session) -> tuple:
+    """Échéance absolue F2 : borne haute stricte (l'égalité refuse, comme le
+    runner) ; une valeur illisible refuse (_TemporalRefused)."""
+    return (_Bound("f2_session_absolute_expires_at", UPPER, facts.absolute_expires_at, proofs.NOT_AUTHORIZED),)
 
-    status, value = _transaction(engine, open_)
+
+def _open_origin(engine, run, campaign_id, principal) -> tuple:
+    """(OriginSnapshot PUBLIÉE après COMMIT confirmé, None) ou (None, motif
+    fermé) ; ne lève jamais. Panne, refus, COMMIT incertain : aucune origine
+    (le registre n'a pas été touché)."""
+    run._take(proofs._ORIGIN)  # droit consommé AVANT l'appel effectif
+
+    def emit(db):
+        try:
+            plan = proofs._prepare_origin(db, run=run, campaign_id=campaign_id,
+                                          environment_key=principal.session_id)
+        except proofs.InvalidProductAnalyticsInput:
+            raise _Discard((None, proofs.ORIGIN_UNVERIFIED)) from None
+        if type(plan) is str:
+            raise _Discard((None, plan))  # rien n'a été écrit
+        facts = _capture_f2_session(db, principal)  # FS S : avant t0 et avant toute mutation
+        problem = _f2_session_refusal(facts, principal)
+        if problem is not None:
+            raise _Discard((None, problem))
+        provisional = proofs._emit_origin(db, run=run, plan=plan, upper_bounds=_f2_session_bounds(facts))
+        if type(provisional) is str:
+            raise _Discard((None, provisional))  # refus à t0 : aucune mutation engagée
+        return provisional
+
+    status, value = _transaction(engine, emit)
     if status == _DISCARDED:
         return value
     if status != _COMMITTED:
+        return None, proofs.TECHNICAL_UNCERTAINTY  # aucune origine utilisable, même si V / I sont durables
+    try:
+        return proofs._publish(run, value), None  # APRÈS le COMMIT confirmé, en mémoire, sans SQL
+    except Exception:  # noqa: BLE001 — publication impossible : mesure perdue, aucun rattrapage
         return None, proofs.TECHNICAL_UNCERTAINTY
-    return value
 
 
-def _certify(engine, origin, operation) -> ProofReport:
-    """Transactions analytics 2 à 4 (voir l'en-tête)."""
+def _certify(engine, run, origin, operation) -> ProofReport:
+    """Transactions analytics 2 à 4 (voir l'en-tête, c'. à e.)."""
+    run._take(proofs._REGISTRATION)
     registration = _Attempt()
-    status, registered = _transaction(engine, lambda db: proofs.register_pending(db, origin=origin,
-                                                                                 operation=operation), registration)
+    status, registered = _transaction(engine, lambda db: proofs._register_guarded(db, run=run), registration)
     if status == _FAILED:
         return ProofReport(UNKNOWN, proofs.TECHNICAL_UNCERTAINTY)  # rien n'a été inscrit
     if registered.state != proofs.PENDING:
         return _report(registered)  # absente (motif), déjà certifiée, ou déjà résolue : rien n'a été écrit
+    if not registered.written or registered.proof_id != run._candidate:
+        # A2 (R03) : une preuve pending préexistante exacte ou le gagnant d'une collision n'est pas une
+        # inscription de CETTE tentative : restitution pure, aucune suite mutante sur un ID étranger.
+        return _report(registered)
     if status == _UNCERTAIN and not registration.discarded():
         # R05 : COMMIT de l'inscription incertain et connexion non constatée écartée : aucune suite
         # mutante (ni certification, ni règlement) ; issue inconnue.
         return ProofReport(UNKNOWN, proofs.TECHNICAL_UNCERTAINTY)
-    # COMMIT de l'inscription incertain : la certification relit la MÊME preuve
-    # (identifiant et identité) sous verrou et ne crée jamais rien.
+    # COMMIT de l'inscription incertain (connexion écartée) : la certification relit la MÊME preuve
+    # (identifiant candidat de cette exécution et identité) sous verrou et ne crée jamais rien.
     proof_id = registered.proof_id
+    run._take(proofs._CERTIFICATION, proof_id=proof_id)
     attempt = _Attempt()
-    status, certified = _transaction(engine, lambda db: attempt.invoke(proofs.certify_pending, db, origin=origin,
-                                                                       operation=operation, proof_id=proof_id),
+    status, certified = _transaction(engine, lambda db: attempt.invoke(proofs._certify_guarded, db, run=run,
+                                                                       proof_id=proof_id),
                                      attempt)
     if status == _COMMITTED:
         return _report(certified)
@@ -411,12 +482,13 @@ def _certify(engine, origin, operation) -> ProofReport:
     # (erreur technique ordinaire sous propriété établie, rollback ou
     # neutralisation sûrs et libération constatée ; ou COMMIT incertain après
     # contrôles finaux valides ET connexion constatée écartée). Service jamais
-    # atteint, refus de garde, propriété perdue, neutralisation non établie ou
-    # cause indéterminée : aucun règlement, issue inconnue (pending éventuelle
-    # inchangée). Une restitution non mutante (written=False) ci-dessus reste
-    # historique.
+    # atteint, refus de garde (dont le refus temporel A2), propriété perdue,
+    # neutralisation non établie ou cause indéterminée : aucun règlement,
+    # issue inconnue (pending éventuelle inchangée). Une restitution non
+    # mutante (written=False) ci-dessus reste historique.
     if attempt.disposition not in _SETTLEABLE:
         return ProofReport(UNKNOWN, proofs.TECHNICAL_UNCERTAINTY)
+    run._take(proofs._SETTLEMENT)
     status, settled = _transaction(engine, lambda db: proofs.settle(db, origin=origin, operation=operation,
                                                                     proof_id=proof_id))
     if status != _COMMITTED and (status == _FAILED or settled.written):
@@ -446,6 +518,7 @@ def run_with_proof_certification(runner, credential, command, *, analytics_engin
 
     attested = runner._run_attested(credential, command)  # UN SEUL appel F2 ; jamais rejoué
 
+    run = None
     try:
         operation, reason = _committed_operation(command, attested)
         if operation is None:
@@ -456,14 +529,24 @@ def run_with_proof_certification(runner, credential, command, *, analytics_engin
             # Moteur inadmissible (refus statique) ou autre base : rien n'est écrit, aucune connexion.
             report = ProofReport(proofs.ABSENT, proofs.SOURCE_UNVERIFIED)
         else:
-            # Environnement = session F2 authentifiée qui a exécuté l'opération
-            # (principal vérifié par _committed_operation) ; jamais l'appelant.
-            origin, origin_reason = _open_origin(analytics_engine, campaign_id, attested.outcome.principal,
-                                                 operation)
-            report = (ProofReport(proofs.ABSENT, origin_reason) if origin is None
-                      else _certify(analytics_engine, origin, operation))
+            # Continuation PRIVÉE de CETTE exécution (A2, R03) ; environnement = session F2 authentifiée
+            # qui a exécuté l'opération (principal vérifié par _committed_operation) ; jamais l'appelant.
+            run = proofs._begin(attested, operation)
+            origin, origin_reason = _open_origin(analytics_engine, run, campaign_id, attested.outcome.principal)
+            if origin is None:
+                report = ProofReport(proofs.ABSENT, origin_reason)
+            elif not run._bound(attested):
+                report = ProofReport(UNKNOWN, proofs.TECHNICAL_UNCERTAINTY)
+            else:
+                report = _certify(analytics_engine, run, origin, operation)
     except Exception:  # noqa: BLE001 — la mesure ne fait jamais échouer l'opération
         report = ProofReport(UNKNOWN, proofs.TECHNICAL_UNCERTAINTY)
+    finally:
+        if run is not None:
+            try:
+                run._close()  # fin de l'exécution : plus aucune phase, références abandonnées
+            except Exception:  # noqa: BLE001
+                pass
     try:
         _log(report)
     except Exception:  # noqa: BLE001

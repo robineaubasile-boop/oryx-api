@@ -126,18 +126,26 @@ def phases(analytics):
     instrument.remove()
 
 
+# V0-T08/A2 (nominatif) : le pont compose désormais les sous-chemins PRIVÉS
+# renforcés du registre ; chaque phase reste comptée sous son libellé
+# historique (A0 = open_origin, A1 = register_pending, A2 = certify_pending,
+# A3 = settle, inchangé), assertions A1 inchangées.
+PHASE_SERVICES = {"open_origin": "_prepare_origin", "register_pending": "_register_guarded",
+                  "certify_pending": "_certify_guarded", "settle": "settle"}
+
+
 class Calls:
     """Compte les appels des services du registre (délégation au vrai service)."""
 
     def __init__(self, monkeypatch):
         self.counts = {}
-        for name in ("open_origin", "register_pending", "certify_pending", "settle"):
-            real = getattr(proofs, name)
+        for name, service in PHASE_SERVICES.items():
+            real = getattr(proofs, service)
 
             def counted(*args, _real=real, _name=name, **kwargs):
                 self.counts[_name] = self.counts.get(_name, 0) + 1
                 return _real(*args, **kwargs)
-            monkeypatch.setattr(proofs, name, counted)
+            monkeypatch.setattr(proofs, service, counted)
 
     def __getitem__(self, name):
         return self.counts.get(name, 0)
@@ -371,9 +379,9 @@ def test_l08_an_unqualified_certification_never_settles_the_durable_pending_proo
 # --------------------------------------------------------------------------
 
 def _certify_with(monkeypatch, after):
-    """Remplace proofs.certify_pending par le VRAI service suivi de `after`
-    (dans la même transaction, sur la même Session)."""
-    real = proofs.certify_pending
+    """Remplace la certification composée par le pont (A2 : proofs._certify_guarded)
+    par le VRAI service suivi de `after` (dans la même transaction, sur la même Session)."""
+    real = proofs._certify_guarded
     seen = []
 
     def certify(db, **kwargs):
@@ -381,7 +389,7 @@ def _certify_with(monkeypatch, after):
         seen.append(decision)
         after(db)
         return decision
-    monkeypatch.setattr(proofs, "certify_pending", certify)
+    monkeypatch.setattr(proofs, "_certify_guarded", certify)
     return seen
 
 
@@ -456,7 +464,7 @@ def test_l12_a_real_lock_timeout_in_the_certification_is_admissible_and_settles_
         env, analytics, alice, spy, phases, calls, monkeypatch):
     campaign = wave(analytics)
     holders = []
-    real_certify = proofs.certify_pending
+    real_certify = proofs._certify_guarded
     third = sa.create_engine(analytics.url, poolclass=sa.pool.NullPool)  # hors des phases numérotées
 
     def certify(db, **kwargs):  # verrou RÉEL tenu par une autre transaction sur la ligne de la preuve
@@ -466,7 +474,7 @@ def test_l12_a_real_lock_timeout_in_the_certification_is_admissible_and_settles_
             return real_certify(db, **kwargs)
         finally:
             holders[-1].rollback()  # libérée avant A3
-    monkeypatch.setattr(proofs, "certify_pending", certify)
+    monkeypatch.setattr(proofs, "_certify_guarded", certify)
     result = measured(env, analytics, alice, phases, campaign=campaign)
     third.dispose()
     exact(spy, result)

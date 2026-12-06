@@ -71,6 +71,27 @@ commit() ni de rollback() de la transaction de l'appelant.
 Conservation : les lignes du registre ne contiennent qu'une clé aléatoire,
 son type, l'empreinte d'environnement, la session et un instant serveur ;
 elles suivent la conservation de leur participation (purge : lot 2C).
+
+V0-T08/A2 (W16, sous-chemin PRIVÉ consommé uniquement par l'émission A0 du
+registre des preuves, elle-même composée par le pont B dormant) :
+_prepare_touch / _apply_touch / _touch_image. Ils ne remplacent rien :
+touch_activity_session, close_activity_session, finalize_idle_sessions et
+les contrats attempt_* gardent leurs signatures, leur horloge historique et
+leurs résultats. Le sous-chemin privé :
+
+- prépare SOUS VERROUS (mêmes clés K et même ordre que _lock : K(env, clé)
+  triées, participation FOR SHARE, campagne FOR SHARE, visite ouverte FOR
+  UPDATE) et fige les faits ORIGINAUX par valeur (_TouchFacts), sans flush
+  ni écriture ; une clé déjà vue (même exacte) n'est jamais une interaction
+  neuve ;
+- applique à l'instant PostgreSQL t0 lu par son appelant (jamais
+  common.utcnow) la SEULE branche décidée par la garde temporelle
+  (core._activity_temporal) : visite absente (ouverture), continuable
+  (prolongation : opened_at et identité conservés), expirée (clôture
+  'inactivity' de l'ancienne, flush, nouvelle visite) ; puis l'interaction
+  neuve à t0 ; mutations et flush dans un SAVEPOINT libéré avant t1 ;
+- relit l'image écrite (lecture par clé primaire, sans verrou nouveau)
+  avant t1 ; toute divergence refuse (_TemporalRefused, motif IMAGE).
 """
 import hashlib
 import uuid
@@ -85,6 +106,17 @@ from core.models import (
     ProductActivitySessionInteraction,
     ProductCampaign,
     ProductCampaignParticipant,
+)
+from core._activity_temporal import (
+    IMAGE,
+    T1,
+    VISIT_ABSENT,
+    VISIT_BRANCHES,
+    VISIT_CONTINUE,
+    VISIT_EXPIRED,
+    _fact,
+    _TemporalRefused,
+    _VisitFacts,
 )
 from core.product_analytics import campaigns, common
 from core.product_analytics.common import (
@@ -374,3 +406,143 @@ def attempt_session_close(db, *, campaign_id: uuid.UUID, user_id: str, environme
     F2, hors périmètre) : n'interrompt jamais la déconnexion."""
     return _attempt(db, close_activity_session, campaign_id=campaign_id, user_id=user_id,
                     environment_key=environment_key, interaction_key=interaction_key)
+
+
+# --------------------------------------------------------------------------
+# V0-T08/A2 — sous-chemin PRIVÉ de la touche (W16), consommé par A0 seulement
+# --------------------------------------------------------------------------
+
+@dataclass(frozen=True, slots=True)
+class _TouchFacts:
+    """Faits ORIGINAUX d'une touche A0, capturés sous verrous AVANT toute
+    mutation : valeurs seulement (aucune référence ORM vivante)."""
+    campaign_id: uuid.UUID
+    user_id: str
+    digest: str
+    interaction_key: uuid.UUID
+    participation_status: str
+    window_start_at: datetime
+    window_end_at: datetime
+    campaign_status: str
+    activated_at: datetime | None
+    close_by_at: datetime
+    key_seen: bool
+    visit: _VisitFacts
+
+    def __post_init__(self):
+        for name in ("window_start_at", "window_end_at", "close_by_at"):
+            object.__setattr__(self, name, _fact(getattr(self, name), required=True))
+        object.__setattr__(self, "activated_at", _fact(self.activated_at, required=False))
+
+
+@dataclass(frozen=True, slots=True)
+class _TouchImage:
+    """Image attendue de la branche appliquée à t0 (valeurs) : visite courante
+    et, pour la branche expirée, visite close."""
+    branch: str
+    visit_id: uuid.UUID
+    opened_at: datetime
+    last_activity_at: datetime
+    idle_expires_at: datetime
+    interaction_key: uuid.UUID
+    recorded_at: datetime
+    closed_visit_id: uuid.UUID | None = None
+
+
+def _prepare_touch(db, *, campaign_id: uuid.UUID, user_id: str, environment_key: uuid.UUID,
+                   interaction_key: uuid.UUID) -> _TouchFacts:
+    """Rangs K(env, clé) -> participation FOR SHARE -> campagne FOR SHARE ->
+    visite ouverte FOR UPDATE (mêmes clés et même ordre que la touche
+    historique), puis faits figés par valeur. Aucune écriture ni flush.
+    ActivitySessionRefused('not_participant') sans participation."""
+    digest = _validate(campaign_id, user_id, environment_key, interaction_key)
+    enrolled, campaign = _lock(db, campaign_id, user_id, digest, interaction_key)
+    seen = db.execute(select(ProductActivitySessionInteraction.interaction_key).where(
+        ProductActivitySessionInteraction.campaign_id == campaign_id,
+        ProductActivitySessionInteraction.user_id == user_id,
+        ProductActivitySessionInteraction.interaction_key == interaction_key).limit(1)).first() is not None
+    current = _open_session(db, campaign_id, user_id, digest)
+    visit = _VisitFacts(False) if current is None else _VisitFacts(
+        True, current.id, current.opened_at, current.last_activity_at, current.idle_expires_at, current.finalized_at,
+        current.end_reason)
+    return _TouchFacts(campaign_id, user_id, digest, interaction_key, enrolled.participation_status,
+                       enrolled.window_start_at, enrolled.window_end_at, campaign.status, campaign.activated_at,
+                       campaign.close_by_at, seen, visit)
+
+
+def _held_visit(db, facts: _TouchFacts) -> ProductActivitySession:
+    """Visite déjà verrouillée par _prepare_touch (carte d'identité de la
+    Session : aucune instruction) ; ses valeurs doivent être EXACTEMENT les
+    faits originaux."""
+    visit = db.get(ProductActivitySession, facts.visit.id)
+    original = facts.visit
+    if (visit is None or (visit.campaign_id, visit.user_id, visit.environment_digest)
+            != (facts.campaign_id, facts.user_id, facts.digest)
+            or (visit.opened_at, visit.last_activity_at, visit.idle_expires_at, visit.finalized_at, visit.end_reason)
+            != (original.opened_at, original.last_activity_at, original.idle_expires_at, original.finalized_at,
+                original.end_reason)):
+        raise _TemporalRefused(IMAGE, T1)
+    return visit
+
+
+def _apply_touch(db, facts: _TouchFacts, branch: str, t0: datetime) -> _TouchImage:
+    """Applique la SEULE branche décidée à t0 (dates écrites = t0 selon le
+    contrat 2B-1), dans un SAVEPOINT libéré avant le retour. La décision
+    d'admissibilité appartient à l'appelant (garde temporelle)."""
+    if type(facts) is not _TouchFacts or branch not in VISIT_BRANCHES or facts.key_seen:
+        raise _TemporalRefused(IMAGE, T1)
+    if (branch == VISIT_ABSENT) is facts.visit.exists:
+        raise _TemporalRefused(IMAGE, T1)
+    record = {"campaign_id": facts.campaign_id, "user_id": facts.user_id, "interaction_key": facts.interaction_key,
+              "kind": ACTIVITY, "digest": facts.digest, "now": t0}
+    idle = t0 + ACTIVITY_SESSION_INACTIVITY
+    if branch == VISIT_CONTINUE:
+        current = _held_visit(db, facts)
+
+        def extend():
+            current.last_activity_at = t0
+            current.idle_expires_at = idle
+            _record(db, session_id=current.id, **record)
+        _write(db, extend)
+        return _TouchImage(branch, current.id, facts.visit.opened_at, t0, idle, facts.interaction_key, t0)
+    current = _held_visit(db, facts) if branch == VISIT_EXPIRED else None
+    session = ProductActivitySession(
+        id=uuid.uuid4(), campaign_id=facts.campaign_id, user_id=facts.user_id, environment_digest=facts.digest,
+        opened_at=t0, last_activity_at=t0, idle_expires_at=idle, finalized_at=None, end_reason=None)
+
+    def reopen():
+        if current is not None:  # expirée : finalisée sans aucune activité inventée
+            current.finalized_at = t0
+            current.end_reason = INACTIVITY
+            db.flush()  # libère l'index partiel avant l'ouverture
+        db.add(session)
+        db.flush()
+        _record(db, session_id=session.id, **record)
+    _write(db, reopen)
+    return _TouchImage(branch, session.id, t0, t0, idle, facts.interaction_key, t0,
+                       current.id if current is not None else None)
+
+
+def _touch_image(db, facts: _TouchFacts, image: _TouchImage) -> None:
+    """Relit l'image écrite AVANT t1 (clés primaires, sans verrou nouveau :
+    lignes déjà verrouillées ou créées par l'unité) ; refus si elle diffère
+    de l'image attendue."""
+    table, interactions = ProductActivitySession.__table__, ProductActivitySessionInteraction.__table__
+    expected = [(image.visit_id, facts.campaign_id, facts.user_id, facts.digest, image.opened_at,
+                 image.last_activity_at, image.idle_expires_at, None, None)]
+    ids = [image.visit_id]
+    if image.closed_visit_id is not None:
+        original = facts.visit
+        expected.append((image.closed_visit_id, facts.campaign_id, facts.user_id, facts.digest, original.opened_at,
+                         original.last_activity_at, original.idle_expires_at, image.recorded_at, INACTIVITY))
+        ids.append(image.closed_visit_id)
+    columns = (table.c.id, table.c.campaign_id, table.c.user_id, table.c.environment_digest, table.c.opened_at,
+               table.c.last_activity_at, table.c.idle_expires_at, table.c.finalized_at, table.c.end_reason)
+    found = {row[0]: tuple(row) for row in db.execute(select(*columns).where(table.c.id.in_(ids))).all()}
+    interaction = db.execute(select(interactions.c.interaction_kind, interactions.c.environment_digest,
+                                    interactions.c.session_id, interactions.c.recorded_at).where(
+        interactions.c.campaign_id == facts.campaign_id, interactions.c.user_id == facts.user_id,
+        interactions.c.interaction_key == image.interaction_key)).all()
+    if ([found.get(identity) for identity in ids] != expected
+            or [tuple(row) for row in interaction] != [(ACTIVITY, facts.digest, image.visit_id, image.recorded_at)]):
+        raise _TemporalRefused(IMAGE, T1)

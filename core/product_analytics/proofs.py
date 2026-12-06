@@ -99,6 +99,42 @@ owner_conflict, visit_conflict, operation_conflict, window_expired,
 not_authorized ; indeterminate pour technical_uncertainty.
 finalization_expired relève du bloc C (fenêtre de finalisation) et n'est
 jamais écrit ici.
+
+V0-T08/A2 — sous-chemins PRIVÉS du parcours renforcé (W21 à W23), consommés
+UNIQUEMENT par le pont B dormant (frontière privée hors du paquet, sans
+appelant), jamais par une route, un worker ou un autre module. Les fonctions publiques
+ci-dessus (open_origin, read_origin, register_pending, certify_pending,
+settle) restent inchangées : signatures, horloges et résultats historiques
+(recette de bas niveau, exclues de la nouvelle composition).
+
+- _Run : continuation PRIVÉE d'UNE exécution F2 attestée (non persistée,
+  non sérialisable, non copiable, jamais exposée). Liée par identité d'objet
+  à la sortie attestée, à l'opération, puis à l'origine confirmée et au
+  candidat d'identifiant de preuve ; progression monotone, chaque droit de
+  phase consommé une seule fois ; fermée en fin d'exécution. Ce n'est ni
+  une capacité M, ni une ACL contre du Python arbitraire.
+- A0 (W21 + W16) : _prepare_origin (K(env, clé neuve) triées, constat de
+  déconnexion sous K, participation S, campagne S, visite X ; faits figés),
+  puis, APRÈS le verrou FOR SHARE de la session F2 pris par le pont,
+  _emit_origin (t0 = clock_timestamp() lu seul après les verrous ; branche
+  unique ; touche privée ; image relue ; t1 ; mêmes faits). Le résultat est
+  une origine PROVISOIRE (_Provisional), jamais enregistrée dans _ISSUED ni
+  utilisable : _publish ne la convertit en OriginSnapshot qu'après le
+  retour _COMMITTED de la transaction, en mémoire, sans SQL.
+- A1 (W22) : _register_guarded : K(preuve) -> participation S -> campagne S
+  -> visite S -> interaction S -> preuve X (absence constatée sous K) -> t0 ;
+  INSERT pending à t0 ; image relue ; t1 ; aucune exigence de visite encore
+  ouverte, aucune réauthentification F2 rétroactive.
+- A2 (W23) : _certify_guarded : même ordre, MÊME identifiant (le candidat
+  de cette exécution) ; promotion à t0 ou rejet historique admissible à t0
+  (motif établi à t0 ET à t1) ; une borne franchie pour la première fois à
+  t1 annule l'unité (jamais une conversion en rejet ou en règlement).
+- A3 (W24) : settle, INCHANGÉ (K(preuve) -> preuve X -> horloge).
+
+Toute violation de garde après une mutation lève
+core._activity_temporal._TemporalRefused : le pont annule l'unité entière,
+la classe en refus de garde (jamais une perte de propriété ni une erreur
+technique) et n'autorise aucun règlement.
 """
 import dataclasses
 import uuid
@@ -115,6 +151,25 @@ from core.models import (
     ProductActivitySessionInteraction,
     ProductCampaign,
     ProductCampaignParticipant,
+)
+from core._activity_temporal import (
+    ANCHOR,
+    CHRONOLOGY,
+    CLOCK_UNAVAILABLE,
+    DORMANT,
+    IMAGE,
+    LOWER,
+    T0,
+    T1,
+    UPPER,
+    _Bound,
+    _confirm,
+    _decide,
+    _fact,
+    _final_port,
+    _instant,
+    _TemporalRefused,
+    _visit_branch,
 )
 from core.product_analytics import campaigns, common, sessions
 from core.product_analytics.common import (
@@ -596,3 +651,445 @@ def settle(db, *, origin: OriginSnapshot, operation: CommittedOperation, proof_i
         return _decision(proof, written=False)
     _write(db, lambda: _resolve(proof, INDETERMINATE, TECHNICAL_UNCERTAINTY, now))
     return _decision(proof, written=True)
+
+
+# --------------------------------------------------------------------------
+# V0-T08/A2 — parcours renforcé PRIVÉ (voir l'en-tête)
+# --------------------------------------------------------------------------
+
+# Phases de la continuation, dans leur seul ordre possible.
+_FRESH, _ORIGIN, _PUBLISHED, _REGISTRATION, _CERTIFICATION, _SETTLEMENT, _CLOSED = (
+    "fresh", "origin", "published", "registration", "certification", "settlement", "closed")
+_NEXT = {_ORIGIN: (_FRESH,), _REGISTRATION: (_PUBLISHED,), _CERTIFICATION: (_REGISTRATION,),
+         _SETTLEMENT: (_CERTIFICATION,)}
+
+
+class _RunRefused(ProductAnalyticsError):
+    """Continuation absente, étrangère, fermée, ou droit de phase déjà
+    consommé : rien n'est lu ni écrit."""
+
+
+class _Run:
+    """Continuation PRIVÉE d'une exécution (voir l'en-tête). Aucun état
+    persistant, aucun registre global, aucun TTL ; non sérialisable, non
+    copiable."""
+    __slots__ = ("_attested", "_operation", "_stage", "_entered", "_plan", "_provisional", "_origin", "_candidate",
+                 "__weakref__")
+
+    def __init__(self, attested, operation: CommittedOperation):
+        self._attested, self._operation = attested, operation
+        self._stage, self._entered = _FRESH, False
+        self._plan = self._provisional = self._origin = self._candidate = None
+
+    def __reduce_ex__(self, protocol):
+        raise TypeError("continuation privée non sérialisable")
+
+    def __copy__(self):
+        raise TypeError("continuation privée non copiable")
+
+    def __deepcopy__(self, memo):
+        raise TypeError("continuation privée non copiable")
+
+    def __repr__(self) -> str:
+        return "_Run(<private>)"
+
+    def _bound(self, attested) -> bool:
+        """Liée à CETTE sortie attestée (identité d'objet), non fermée."""
+        return self._stage != _CLOSED and self._attested is attested
+
+    def _take(self, phase: str, *, proof_id=None) -> None:
+        """Consomme le droit de `phase` AVANT l'appel effectif ; un refus ou
+        une erreur ultérieure n'en rend jamais un second."""
+        if phase not in _NEXT or self._stage not in _NEXT[phase]:
+            raise _RunRefused("progression refusée")
+        if phase == _REGISTRATION and self._origin is None:
+            raise _RunRefused("origine non confirmée")
+        if phase == _CERTIFICATION and (self._candidate is None or proof_id != self._candidate):
+            raise _RunRefused("identifiant étranger à cette inscription")
+        self._stage, self._entered = phase, False
+
+    def _enter(self, phase: str) -> None:
+        if self._stage != phase or self._entered:
+            raise _RunRefused("droit de phase absent ou déjà consommé")
+        self._entered = True
+
+    def _close(self) -> None:
+        """Fin de l'exécution : plus aucune phase ; références abandonnées."""
+        self._stage, self._entered = _CLOSED, True
+        self._attested = self._operation = self._plan = self._provisional = self._origin = self._candidate = None
+
+
+def _begin(attested, operation: CommittedOperation) -> _Run:
+    """Continuation d'une exécution F2 attestée à effet nouveau."""
+    operation = _require_operation(operation)
+    if attested is None or not operation.new_effect:
+        raise _RunRefused("aucune exécution à effet nouveau")
+    return _Run(attested, operation)
+
+
+def _require_run(run, phase: str) -> _Run:
+    if type(run) is not _Run:
+        raise _RunRefused("continuation privée requise")
+    run._enter(phase)
+    return run
+
+
+def _pg_instant(db, point: str) -> datetime:
+    """clock_timestamp() PostgreSQL, lu dans SA PROPRE instruction, après
+    les acquisitions (ni now(), ni transaction_timestamp(), ni
+    statement_timestamp(), ni heure Python). Lecture impossible, NULL ou
+    naïve : refus fermé, jamais une heure présumée."""
+    try:
+        value = db.execute(select(func.clock_timestamp())).scalar_one()
+    except Exception:  # noqa: BLE001 — source indisponible : refus fermé, la propriété reste qualifiée par A1
+        raise _TemporalRefused(CLOCK_UNAVAILABLE, point) from None
+    return _instant(value, point)
+
+
+# ---- A0 : préparation, émission provisoire, publication après COMMIT -----
+
+@dataclass(frozen=True, slots=True)
+class _Plan:
+    """Faits originaux A0 figés sous verrous (aucune référence ORM)."""
+    touch: sessions._TouchFacts
+    logged_out: bool
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class _Provisional:
+    """Image PROVISOIRE de l'origine, calculée avant t1 : jamais une origine
+    utilisable (ni OriginSnapshot, ni _ISSUED) avant _publish."""
+    campaign_id: uuid.UUID
+    user_id: str
+    visit_id: uuid.UUID
+    interaction_key: uuid.UUID
+    recorded_at: datetime
+
+    def __repr__(self) -> str:
+        return "_Provisional(<private>)"
+
+
+def _prepare_origin(db, *, run: _Run, campaign_id: uuid.UUID, environment_key: uuid.UUID):
+    """A0, avant le verrou F2 : _Plan, ou motif fermé (rien d'écrit). Clé
+    d'interaction neuve générée ici ; mêmes clés K et même ordre que la
+    touche / la clôture 2B-1 ; un environnement déconnecté est terminal."""
+    run = _require_run(run, _ORIGIN)
+    common.require_uuid(campaign_id, "campaign_id")
+    common.require_uuid(environment_key, "environment_key")
+    operation = run._operation
+    interaction_key = uuid.uuid4()  # jamais fournie par l'appelant
+    owner, digest = operation.owner_user_id, sessions.environment_digest(environment_key)
+    common.lock_identities(db, *session_lock_keys(campaign_id, owner, digest, interaction_key))
+    if _logged_out(db, campaign_id, owner, digest):
+        return NOT_AUTHORIZED  # constaté sous K(env) : jamais rouvert, aucune autre prise
+    try:
+        touch = sessions._prepare_touch(db, campaign_id=campaign_id, user_id=owner, environment_key=environment_key,
+                                        interaction_key=interaction_key)
+    except ActivitySessionRefused as refused:
+        return SESSION_REFUSALS.get(refused.reason, ORIGIN_UNVERIFIED)
+    if touch.key_seen:
+        return ORIGIN_UNVERIFIED  # A0 exige une interaction NEUVE
+    run._plan = _Plan(touch, False)
+    return run._plan
+
+
+def _acquisition_bounds(participation_status, campaign_status, activated_at, window_start_at, window_end_at,
+                        close_by_at) -> tuple:
+    """(motif d'état ou None, bornes) communs aux acquisitions A0 à A2 :
+    activation (ANCHOR : une activation future est incohérente), J0 (LOWER),
+    close_by_at et fin de fenêtre (UPPER strictes)."""
+    if participation_status != ENROLLED or campaign_status != ACTIVE:
+        return NOT_AUTHORIZED, ()
+    if activated_at is None:
+        return ORIGIN_UNVERIFIED, ()
+    return None, (_Bound("campaign_close_by_at", UPPER, close_by_at, WINDOW_EXPIRED),
+                  _Bound("window_start_at", LOWER, window_start_at, NOT_AUTHORIZED),
+                  _Bound("window_end_at", UPPER, window_end_at, WINDOW_EXPIRED),
+                  _Bound("campaign_activated_at", ANCHOR, activated_at, CHRONOLOGY))
+
+
+def _emit_origin(db, *, run: _Run, plan: _Plan, upper_bounds: tuple):
+    """A0, APRÈS le verrou FOR SHARE de la session F2 (pris par le pont) :
+    t0, décision d'une seule branche sur les faits originaux (dont les
+    bornes hautes F2 fournies par valeur), touche privée, image relue, t1,
+    mêmes prédicats, port final dormant. _Provisional ou motif fermé (rien
+    d'écrit) ; _TemporalRefused après mutation (unité annulée)."""
+    if type(run) is not _Run or run._stage != _ORIGIN or not run._entered or plan is not run._plan \
+            or type(plan) is not _Plan or run._provisional is not None:
+        raise _RunRefused("émission hors de sa continuation")
+    if not all(type(bound) is _Bound and bound.kind == UPPER for bound in upper_bounds):
+        raise _RunRefused("bornes F2 invalides")
+    touch = plan.touch
+    if plan.logged_out:
+        return NOT_AUTHORIZED
+    status, bounds = _acquisition_bounds(touch.participation_status, touch.campaign_status, touch.activated_at,
+                                         touch.window_start_at, touch.window_end_at, touch.close_by_at)
+    if status is not None:
+        return status
+    bounds = bounds + tuple(upper_bounds)
+    t0 = _pg_instant(db, T0)  # APRÈS toutes les acquisitions, instruction distincte
+    reason = _decide(bounds, t0)
+    if reason is not None:
+        return reason  # aucune mutation engagée
+    branch, visit_bounds = _visit_branch(touch.visit, t0, common.ACTIVITY_SESSION_INACTIVITY)
+    image = sessions._apply_touch(db, touch, branch, t0)
+    sessions._touch_image(db, touch, image)  # avant t1 ; SAVEPOINT déjà libéré
+    provisional = _Provisional(touch.campaign_id, touch.user_id, image.visit_id, image.interaction_key,
+                               image.recorded_at)
+    t1 = _pg_instant(db, T1)  # DERNIÈRE instruction SQL de l'unité
+    _confirm(bounds + visit_bounds, t0, t1)  # faits ORIGINAUX (jamais la nouvelle échéance)
+    _final_port(DORMANT, t0=t0, t1=t1)  # profil local : aucun permis produit
+    run._provisional = provisional
+    return provisional
+
+
+def _publish(run: _Run, provisional: _Provisional) -> OriginSnapshot:
+    """APRÈS le retour _COMMITTED de la transaction A0 seulement : origine
+    confirmée de CETTE exécution, en mémoire, sans SQL ni relecture. Jamais
+    enregistrée dans _ISSUED (aucune voie historique ne l'accepte)."""
+    if (type(run) is not _Run or run._stage != _ORIGIN or not run._entered or run._origin is not None
+            or type(provisional) is not _Provisional or provisional is not run._provisional):
+        raise _RunRefused("publication refusée")
+    operation = run._operation
+    run._origin = OriginSnapshot(provisional.campaign_id, provisional.user_id, provisional.visit_id,
+                                 provisional.interaction_key, provisional.recorded_at, operation.operation_kind,
+                                 operation.operation_id)
+    run._stage, run._provisional = _PUBLISHED, None
+    return run._origin
+
+
+# ---- A1 / A2 : verrous, faits et image ------------------------------------
+
+@dataclass(frozen=True, slots=True)
+class _ScopeFacts:
+    """Faits ORIGINAUX des phases A1 / A2, capturés sous K(preuve), P S, C S,
+    V S, I S et R X (valeurs seulement)."""
+    participation_status: str | None
+    campaign_status: str | None
+    activated_at: datetime | None
+    window_start_at: datetime | None
+    window_end_at: datetime | None
+    close_by_at: datetime | None
+    origin_problem: str | None
+    proof: tuple | None  # (id, status, created_at, certified_at, resolved_at, resolution_reason, purge_after_at,
+    #                       recorded_event_id, identité)
+
+
+_PROOF_COLUMNS = ("id", "status", "created_at", "certified_at", "resolved_at", "resolution_reason", "purge_after_at",
+                  "recorded_event_id")
+
+
+def _proof_values(proof) -> tuple | None:
+    if proof is None:
+        return None
+    identity = tuple(getattr(proof, field) for field in ("campaign_id", "user_id", "visit_id", "interaction_key",
+                                                         "interaction_kind", "event_type", "surface",
+                                                         "source_operation_kind", "source_operation_id"))
+    values = tuple(getattr(proof, column) for column in _PROOF_COLUMNS)
+    return values[:2] + tuple(_fact(v, required=False) for v in values[2:5]) + values[5:6] + (
+        _fact(values[6], required=False), values[7], identity)
+
+
+def _locked_scope(db, origin: OriginSnapshot, operation: CommittedOperation) -> _ScopeFacts:
+    """K(preuve) -> participation S -> campagne S -> visite S -> interaction S
+    -> preuve X, puis faits figés. V / I sont préverrouillées AVANT R (FK de
+    l'INSERT, protection contre leur purge) et relues sous verrou ; aucune
+    première prise de V / I après R."""
+    common.lock_identities(db, proof_lock_key(operation))
+    participation = _participation(db, origin.campaign_id, origin.user_id, shared_lock=True)
+    campaign = campaigns.lock_campaign(db, origin.campaign_id, shared=True) if participation is not None else None
+    visit = db.execute(select(ProductActivitySession).where(ProductActivitySession.id == origin.visit_id)
+                       .with_for_update(read=True).execution_options(populate_existing=True)).scalar_one_or_none()
+    interaction = db.execute(select(ProductActivitySessionInteraction).where(
+        ProductActivitySessionInteraction.campaign_id == origin.campaign_id,
+        ProductActivitySessionInteraction.user_id == origin.user_id,
+        ProductActivitySessionInteraction.interaction_key == origin.interaction_key)
+        .with_for_update(read=True).execution_options(populate_existing=True)).scalar_one_or_none()
+    proof = _proof_for_update(db, operation)
+    problem = None
+    if participation is None or campaign is None:
+        problem = NOT_AUTHORIZED
+    elif visit is None or (visit.campaign_id, visit.user_id) != (origin.campaign_id, origin.user_id):
+        problem = VISIT_CONFLICT
+    elif interaction is None or interaction.interaction_kind != ACTIVITY:
+        problem = ORIGIN_UNVERIFIED
+    elif interaction.session_id != origin.visit_id:
+        problem = VISIT_CONFLICT
+    elif interaction.recorded_at != origin.recorded_at:
+        problem = ORIGIN_UNVERIFIED
+    return _ScopeFacts(
+        None if participation is None else participation.participation_status,
+        None if campaign is None else campaign.status,
+        None if campaign is None else _fact(campaign.activated_at, required=False),
+        None if participation is None else _fact(participation.window_start_at, required=True),
+        None if participation is None else _fact(participation.window_end_at, required=True),
+        None if campaign is None else _fact(campaign.close_by_at, required=True),
+        problem, _proof_values(proof))
+
+
+def _origin_bounds(scope: _ScopeFacts, origin: OriginSnapshot) -> tuple:
+    """(motif ou None, bornes) : origine historiquement admissible (acceptée
+    à partir de l'activation, dans [J0, fin de fenêtre) et avant
+    close_by_at : ORIGIN_UNVERIFIED sinon, comme read_origin), puis état
+    P / C et bornes d'acquisition ; ANCHOR : origine <= t (jamais
+    d'antidate)."""
+    if scope.origin_problem is not None:
+        return scope.origin_problem, ()
+    recorded = origin.recorded_at
+    if not (scope.activated_at is not None and scope.activated_at <= recorded
+            and scope.window_start_at <= recorded < scope.window_end_at and recorded < scope.close_by_at):
+        return ORIGIN_UNVERIFIED, ()
+    status, bounds = _acquisition_bounds(scope.participation_status, scope.campaign_status, scope.activated_at,
+                                         scope.window_start_at, scope.window_end_at, scope.close_by_at)
+    if status is not None:
+        return status, ()
+    return None, bounds + (_Bound("origin_recorded_at", ANCHOR, recorded, CHRONOLOGY),)
+
+
+def _proof_image(db, expected: tuple) -> None:
+    """Relit la preuve écrite AVANT t1 (clé primaire ; la ligne est déjà
+    verrouillée ou créée par l'unité) ; refus si elle diffère."""
+    table = ProductActivityProof.__table__
+    columns = [table.c[name] for name in _PROOF_COLUMNS]
+    identity = [table.c[name] for name in ("campaign_id", "user_id", "visit_id", "interaction_key",
+                                           "interaction_kind", "event_type", "surface", "source_operation_kind",
+                                           "source_operation_id")]
+    rows = db.execute(select(*columns, *identity).where(table.c.id == expected[0])).all()
+    found = [tuple(row[:len(columns)]) + (tuple(row[len(columns):]),) for row in rows]
+    if found != [expected]:
+        raise _TemporalRefused(IMAGE, T1)
+
+
+def _decision_of(values: tuple, *, written: bool, reason=None) -> ProofDecision:
+    """ProofDecision construite depuis des VALEURS (aucun accès ORM, donc
+    aucun chargement paresseux après t1)."""
+    return ProofDecision(values[1], reason if reason is not None else values[5], written, values[0], values[2],
+                         values[3])
+
+
+def _expected_identity(origin: OriginSnapshot, operation: CommittedOperation) -> tuple:
+    identity = _identity(origin, operation)
+    return tuple(identity[field] for field in ("campaign_id", "user_id", "visit_id", "interaction_key",
+                                               "interaction_kind", "event_type", "surface",
+                                               "source_operation_kind", "source_operation_id"))
+
+
+def _mismatch(values: tuple, expected: tuple) -> str | None:
+    """Comme _identity_mismatch, sur des valeurs."""
+    stored = values[8]
+    if stored == expected:
+        return None
+    if stored[1] != expected[1]:
+        return OWNER_CONFLICT
+    if stored[0] == expected[0] and stored[2] != expected[2]:
+        return VISIT_CONFLICT
+    return OPERATION_CONFLICT
+
+
+# ---- A1 : inscription renforcée ------------------------------------------
+
+def _register_guarded(db, *, run: _Run) -> ProofDecision:
+    """W22 renforcé (voir l'en-tête). Origine = celle confirmée de CETTE
+    exécution ; nouvel identifiant = candidat de cette tentative, retenu par
+    la continuation AVANT l'INSERT."""
+    run = _require_run(run, _REGISTRATION)
+    origin, operation = run._origin, run._operation
+    scope = _locked_scope(db, origin, operation)
+    t0 = _pg_instant(db, T0)
+    expected = _expected_identity(origin, operation)
+    if scope.proof is not None:
+        mismatch = _mismatch(scope.proof, expected)
+        # Restitution PURE d'un état existant : aucune date ni garde de création réappliquée.
+        return _absent(mismatch) if mismatch is not None else _decision_of(scope.proof, written=False)
+    reason, bounds = _origin_bounds(scope, origin)
+    if reason is not None:
+        return _absent(reason)
+    if t0 < origin.recorded_at:
+        return _absent(TECHNICAL_UNCERTAINTY)  # horloges incohérentes : causalité non établie (historique)
+    reason = _decide(bounds, t0)
+    if reason is not None:
+        return _absent(reason)
+    candidate = uuid.uuid4()
+    run._candidate = candidate  # retenu AVANT l'INSERT : seul identifiant certifiable ensuite
+    identity = _identity(origin, operation)
+    proof = ProductActivityProof(id=candidate, status=PENDING, created_at=t0, certified_at=None, resolved_at=None,
+                                 recorded_event_id=None, resolution_reason=None, purge_after_at=None, **identity)
+    try:
+        _write(db, lambda: db.add(proof))
+    except IntegrityError as exc:
+        if not common.is_unique_violation(exc, SOURCE_OPERATION_UNIQUE):
+            raise
+        # Défense finale (écrivain hors service) : relecture PURE de la même identité, au rang R ;
+        # jamais un écrasement, jamais une suite mutante sur le gagnant.
+        run._candidate = None
+        winner = _proof_values(_proof_for_update(db, operation))
+        if winner is None:
+            raise
+        mismatch = _mismatch(winner, expected)
+        return _absent(mismatch) if mismatch is not None else _decision_of(winner, written=False)
+    values = (candidate, PENDING, t0, None, None, None, None, None, expected)
+    _proof_image(db, values)
+    decision = _decision_of(values, written=True)
+    t1 = _pg_instant(db, T1)  # DERNIÈRE instruction SQL de l'unité
+    _confirm(bounds, t0, t1)
+    _final_port(DORMANT, t0=t0, t1=t1)
+    return decision
+
+
+# ---- A2 : certification renforcée ----------------------------------------
+
+def _certify_guarded(db, *, run: _Run, proof_id: uuid.UUID) -> ProofDecision:
+    """W23 renforcé (voir l'en-tête) : MÊME identifiant (candidat de cette
+    exécution, exigé égal à `proof_id`), même origine, mêmes bornes
+    originales."""
+    if type(run) is not _Run or run._candidate is None or proof_id != run._candidate:
+        raise _RunRefused("identifiant étranger à cette inscription")
+    run = _require_run(run, _CERTIFICATION)
+    origin, operation = run._origin, run._operation
+    scope = _locked_scope(db, origin, operation)
+    t0 = _pg_instant(db, T0)
+    if scope.proof is None:
+        return _absent(TECHNICAL_UNCERTAINTY)  # rien n'est créé ici
+    stored = scope.proof
+    mismatch = _mismatch(stored, _expected_identity(origin, operation))
+    if mismatch is not None or stored[0] != proof_id:
+        return _absent(mismatch or OPERATION_CONFLICT)
+    if stored[1] != PENDING:
+        return _decision_of(stored, written=False)  # certified : idempotent ; résolue : jamais ressuscitée
+    created_at = stored[2]
+    if not (origin.recorded_at <= created_at <= t0):
+        return _decision_of(stored, written=False, reason=TECHNICAL_UNCERTAINTY)  # aucune date inventée
+    chronology = (_Bound("origin_recorded_at", ANCHOR, origin.recorded_at, CHRONOLOGY),
+                  _Bound("proof_created_at", ANCHOR, created_at, CHRONOLOGY))
+    reason, bounds = _origin_bounds(scope, origin)
+    if reason is None:
+        reason = _decide(bounds, t0)
+    if reason is not None:
+        # Rejet historique ADMISSIBLE à t0 : motif terminal fermé établi à t0, chronologie établie ;
+        # la borne haute franchie n'est pas réappliquée à une résolution dont elle est le motif.
+        values = (proof_id, REJECTED, created_at, stored[3], t0, reason, t0 + REGISTRY_RETENTION, None, stored[8])
+
+        def apply():
+            row = db.get(ProductActivityProof, proof_id)
+            _resolve(row, REJECTED, reason, t0)
+        final = chronology
+    else:
+        values = (proof_id, CERTIFIED, created_at, t0, None, None, None, None, stored[8])
+
+        def apply():
+            row = db.get(ProductActivityProof, proof_id)
+            row.status = CERTIFIED
+            row.certified_at = t0
+        final = chronology + bounds
+    _write(db, apply)
+    _proof_image(db, values)
+    decision = _decision_of(values, written=True)
+    t1 = _pg_instant(db, T1)  # DERNIÈRE instruction SQL de l'unité
+    _confirm(final, t0, t1)
+    if values[1] == REJECTED:
+        # Même branche, même motif à t1 (faits originaux immuables sous verrous, t1 >= t0).
+        again, again_bounds = _origin_bounds(scope, origin)
+        if (again or _decide(again_bounds, t1)) != reason:
+            raise _TemporalRefused(reason, T1)
+    _final_port(DORMANT, t0=t0, t1=t1)
+    return decision
