@@ -38,7 +38,6 @@ import sys
 import threading
 import uuid
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
 
 import pytest
 import sqlalchemy as sa
@@ -165,13 +164,17 @@ def test_the_bridge_is_dormant_and_imports_exactly_its_two_sides():
         n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
     # V0-T08/A1 (nominatif) : seul ajout, les garde-fous transactionnels
     # partagés avec les chemins 2C gardés, noms exacts figés ci-dessous.
+    # V0-T08/A2 (nominatif) : seul ajout, la garde temporelle privée (borne
+    # haute F2 par valeur, refus temporel reconnu nominativement), noms exacts.
     assert imported == {"logging", "uuid", "dataclasses", "types", "sqlalchemy", "sqlalchemy.orm", "core.authz_f2",
                         "core.authz_f2.principal", "core.authz_f2.runner", "core.product_analytics",
-                        "core._activity_transactions"}
+                        "core._activity_transactions", "core._activity_temporal"}
     assert [a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == "core._activity_transactions"
             for a in n.names] == ["_NEUTRALIZED", "_RELEASED", "_ROLLED_BACK", "_UNESTABLISHED", "_NotOwned",
                                   "_discard_unit", "_neutralize_unit", "_open", "_owned", "_release",
                                   "_require_engine", "_seal"]
+    assert [a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == "core._activity_temporal"
+            for a in n.names] == ["UPPER", "_Bound", "_TemporalRefused"]
     text = BRIDGE.read_text(encoding="utf-8")
     for forbidden in ("os.environ", "getenv", "Thread", "asyncio", "schedule", "socket", "requests", "httpx",
                       "APIRouter", "FastAPI", "record_event", "events", "ProductActivityEventAttribution",
@@ -233,7 +236,17 @@ def test_the_caller_can_designate_no_user_visit_interaction_or_environment(monke
     # Le registre n'accepte que l'origine émise : la frontière n'en construit aucune elle-même.
     text = BRIDGE.read_text(encoding="utf-8")
     assert "OriginSnapshot(" not in text and "read_origin" not in text and "_issue" not in text
-    assert "proofs._" not in text and "interaction_key" not in text and "visit_id" not in text
+    assert "interaction_key" not in text and "visit_id" not in text
+    # V0-T08/A2 (nominatif) : la frontière ne nomme du registre, hors de son API publique historique, que les
+    # sous-chemins PRIVÉS du parcours renforcé et les phases de la continuation, liste EXACTE (aucun
+    # constructeur d'origine, aucun accès à _ISSUED ni à une origine émise par un ancien helper).
+    private = {n.attr for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Attribute)
+               and isinstance(n.value, ast.Name) and n.value.id == "proofs" and n.attr.startswith("_")}
+    # Correction B01 de l'audit de la PR #262 (nominatif) : + les deux refus de composition reconnus par
+    # _guard_refused (_RunRefused, _UnitRefused), jamais construits ni levés par la frontière.
+    assert private == {"_begin", "_prepare_origin", "_emit_origin", "_publish", "_register_guarded",
+                       "_certify_guarded", "_ORIGIN", "_REGISTRATION", "_CERTIFICATION", "_SETTLEMENT",
+                       "_RunRefused", "_UnitRefused"}
 
 
 # --------------------------------------------------------------------------
@@ -623,14 +636,16 @@ def _pause_after_the_f2_share(monkeypatch):
     """Suspend l'émission JUSTE APRÈS la lecture FOR SHARE de la session F2
     (dernier verrou), avant son COMMIT."""
     inside, release = threading.Event(), threading.Event()
-    real = bridge._f2_session_problem
+    # V0-T08/A2 (nominatif) : la lecture FOR SHARE est désormais la capture verrouillée, AVANT t0 et toute
+    # mutation (_capture_f2_session) ; même point de suspension : juste après le verrou F2.
+    real = bridge._capture_f2_session
 
     def paused(db, principal):
-        problem = real(db, principal)
+        facts = real(db, principal)
         inside.set()
         assert release.wait(20)
-        return problem
-    monkeypatch.setattr(bridge, "_f2_session_problem", paused)
+        return facts
+    monkeypatch.setattr(bridge, "_capture_f2_session", paused)
     return inside, release
 
 
@@ -777,7 +792,9 @@ def test_an_expired_f2_session_is_refused_and_equality_refuses(env, analytics, a
     """Borne d'expiration absolue : émission refusée dès clock_timestamp() >=
     absolute_expires_at (lue après le verrou, comme T_authorization)."""
     campaign = wave(analytics)
-    real = bridge._f2_session_problem
+    # V0-T08/A2 (nominatif) : contrôle scindé en capture verrouillée (_capture_f2_session) et décision à t0 /
+    # t1 sur l'échéance capturée ; l'échéance est amenée à l'instant présent juste avant la capture.
+    real = bridge._capture_f2_session
 
     def at_expiry(db, principal):
         db.execute(sa.text("SELECT 1"))
@@ -787,39 +804,37 @@ def test_an_expired_f2_session_is_refused_and_equality_refuses(env, analytics, a
                                  "created_at = t.at - interval '15 days' FROM (SELECT clock_timestamp() AS at) t "
                                  "WHERE id = :s"), {"s": principal.session_id})
         return real(db, principal)
-    monkeypatch.setattr(bridge, "_f2_session_problem", at_expiry)
+    monkeypatch.setattr(bridge, "_capture_f2_session", at_expiry)
     result = run(env, analytics, alice, create_command(), campaign)
     _unchanged_f2(env, spy, result)
     assert result.proof == bridge.ProofReport(proofs.ABSENT, proofs.NOT_AUTHORIZED)
     assert registry(analytics) == [] and interactions(analytics) == [] and visits(analytics) == []
 
 
-class _Rows:
-    """Base factice : rend la ligne de session puis l'horloge PostgreSQL."""
-
-    def __init__(self, row, now):
-        self.answers = [row, now]
-
-    def execute(self, statement, params=None):
-        answer = self.answers.pop(0)
-        return SimpleNamespace(mappings=lambda: SimpleNamespace(one_or_none=lambda: answer),
-                               scalar_one=lambda: answer)
-
-
 def test_the_absolute_expiry_bound_is_strict_like_the_runner():
+    """V0-T08/A2 (nominatif) : le contrôle historique _f2_session_problem est
+    scindé en capture verrouillée, décision PURE sur les faits capturés et
+    borne haute STRICTE évaluée à t0 puis t1 (core._activity_temporal) ; mêmes
+    cas, mêmes motifs, l'égalité refuse toujours."""
+    from core._activity_temporal import _decide
     principal = AuthorizedPrincipal(USER_A, uuid.uuid4(), uuid.uuid4(), "email_otp")
     expires = datetime(2026, 12, 9, 12, tzinfo=timezone.utc)
-    active = {"user_id": USER_A, "status": "active", "revoked_at": None, "absolute_expires_at": expires}
-    check = bridge._f2_session_problem
-    assert check(_Rows(active, expires - timedelta(microseconds=1)), principal) is None
-    assert check(_Rows(active, expires), principal) == proofs.NOT_AUTHORIZED  # l'égalité refuse
-    assert check(_Rows(active, expires + timedelta(microseconds=1)), principal) == proofs.NOT_AUTHORIZED
-    revoked = {**active, "status": "revoked", "revoked_at": expires}
-    assert check(_Rows(revoked, None), principal) == proofs.NOT_AUTHORIZED
-    for incoherent in ({**active, "revoked_at": expires}, {**active, "status": "paused"},
-                       {**active, "absolute_expires_at": None}, {**active, "user_id": USER_B}):
-        assert check(_Rows(incoherent, expires - timedelta(days=1)), principal) == proofs.SOURCE_UNVERIFIED
-    assert check(_Rows(None, None), principal) == proofs.SOURCE_UNVERIFIED
+    active = bridge._F2Session(USER_A, "active", None, expires)
+
+    def check(facts, now):
+        problem = bridge._f2_session_refusal(facts, principal)
+        return problem if problem is not None else _decide(bridge._f2_session_bounds(facts), now)
+    assert check(active, expires - timedelta(microseconds=1)) is None
+    assert check(active, expires) == proofs.NOT_AUTHORIZED  # l'égalité refuse
+    assert check(active, expires + timedelta(microseconds=1)) == proofs.NOT_AUTHORIZED
+    revoked = bridge._F2Session(USER_A, "revoked", expires, expires)
+    assert check(revoked, None) == proofs.NOT_AUTHORIZED
+    for incoherent in (bridge._F2Session(USER_A, "active", expires, expires),
+                       bridge._F2Session(USER_A, "paused", None, expires),
+                       bridge._F2Session(USER_A, "active", None, None),
+                       bridge._F2Session(USER_B, "active", None, expires)):
+        assert check(incoherent, expires - timedelta(days=1)) == proofs.SOURCE_UNVERIFIED
+    assert check(None, None) == proofs.SOURCE_UNVERIFIED
 
 
 def test_another_session_of_the_same_user_is_not_affected(env, analytics, monkeypatch):
@@ -889,12 +904,12 @@ def test_a_visit_closed_between_registration_and_certification_keeps_the_proof(e
     """Une clôture ultérieure (déconnexion) n'invalide pas une interaction
     historiquement valide."""
     campaign = wave(analytics)
-    real = proofs.certify_pending
+    real = proofs._certify_guarded  # V0-T08/A2 (nominatif) : certification composée par le pont
 
     def close_then_certify(db, **kwargs):
         close(analytics, campaign, USER_A, environment=alice.session_id)  # autre transaction, committée
         return real(db, **kwargs)
-    monkeypatch.setattr(proofs, "certify_pending", close_then_certify)
+    monkeypatch.setattr(proofs, "_certify_guarded", close_then_certify)
     command = create_command()
     assert run(env, analytics, alice, command, campaign).proof == bridge.ProofReport(proofs.CERTIFIED, None)
     row = certified_row(analytics, CREATE, command.operation_id, alice, campaign)
@@ -904,11 +919,30 @@ def test_a_visit_closed_between_registration_and_certification_keeps_the_proof(e
 
 def test_an_operation_after_j_plus_12_emits_no_origin(env, analytics, alice, spy, monkeypatch):
     campaign = wave(analytics)
-    later = common.utcnow() + TWELVE_DAYS + timedelta(microseconds=1)
-    monkeypatch.setattr(common, "utcnow", lambda: later)  # horloge analytics seulement : F2 inchangé
-    result = exact(spy, run(env, analytics, alice, create_command(), campaign))
+    # V0-T08/A2 (nominatif) : A0 décide sur clock_timestamp() PostgreSQL (plus common.utcnow) ; même
+    # décalage (J+12 + 1 µs), INJECTÉ sur l'horloge PostgreSQL du seul moteur analytics : F2 inchangé.
+    remove = _shifted_analytics_clock(analytics, TWELVE_DAYS + timedelta(microseconds=1))
+    try:
+        result = exact(spy, run(env, analytics, alice, create_command(), campaign))
+    finally:
+        remove()
     assert result.proof == bridge.ProofReport(proofs.ABSENT, proofs.WINDOW_EXPIRED)
     assert registry(analytics) == [] and interactions(analytics) == [] and len(env.receipts()) == 1
+
+
+def _shifted_analytics_clock(analytics, delta):
+    """INJECTION signalée (V0-T08/A2) : les lectures clock_timestamp() du seul
+    moteur analytics sont décalées de `delta` (réécriture de l'instruction) ;
+    F2 et toute autre horloge restent réelles."""
+    micros = int(delta / timedelta(microseconds=1))
+
+    def shift(conn, cursor, statement, parameters, context, executemany):
+        if statement.startswith("SELECT clock_timestamp()"):
+            statement = statement.replace("clock_timestamp()", f"(clock_timestamp() + interval '{micros} microseconds')",
+                                          1)
+        return statement, parameters
+    sa.event.listen(analytics, "before_cursor_execute", shift, retval=True)
+    return lambda: sa.event.remove(analytics, "before_cursor_execute", shift)
 
 
 def test_a_replay_from_a_second_device_never_reattributes_the_certified_operation(env, analytics, alice):
@@ -1052,7 +1086,7 @@ def _boom(*args, **kwargs):
 
 
 def test_a_failed_pending_registration_changes_nothing(env, analytics, alice, spy, monkeypatch):
-    monkeypatch.setattr(proofs, "register_pending", _boom)
+    monkeypatch.setattr(proofs, "_register_guarded", _boom)  # V0-T08/A2 (nominatif) : inscription composée
     result = run(env, analytics, alice, create_command(), wave(analytics))
     _unchanged_f2(env, spy, result)
     assert result.proof == bridge.ProofReport(bridge.UNKNOWN, proofs.TECHNICAL_UNCERTAINTY)
@@ -1061,7 +1095,7 @@ def test_a_failed_pending_registration_changes_nothing(env, analytics, alice, sp
 
 def test_a_failed_certification_leaves_an_indeterminate_proof_never_a_certified_one(env, analytics, alice, spy,
                                                                                    monkeypatch):
-    monkeypatch.setattr(proofs, "certify_pending", _boom)
+    monkeypatch.setattr(proofs, "_certify_guarded", _boom)  # V0-T08/A2 (nominatif) : certification composée
     result = run(env, analytics, alice, create_command(), wave(analytics))
     _unchanged_f2(env, spy, result)
     assert result.proof == bridge.ProofReport(proofs.INDETERMINATE, proofs.TECHNICAL_UNCERTAINTY)
@@ -1070,10 +1104,12 @@ def test_a_failed_certification_leaves_an_indeterminate_proof_never_a_certified_
                                                                               "technical_uncertainty")
 
 
-@pytest.mark.parametrize("target", ["read_origin", "open_origin", "_open_origin", "_certify", "_committed_operation",
-                                    "_log"])
+# V0-T08/A2 (nominatif) : l'émission composée par le pont n'appelle plus read_origin / open_origin (recette
+# historique de bas niveau) mais les sous-chemins privés _prepare_origin / _emit_origin ; mêmes assertions.
+@pytest.mark.parametrize("target", ["_prepare_origin", "_emit_origin", "_open_origin", "_certify",
+                                    "_committed_operation", "_log"])
 def test_an_unexpected_analytics_error_changes_nothing(env, analytics, alice, spy, monkeypatch, target):
-    monkeypatch.setattr(proofs if target in ("read_origin", "open_origin") else bridge, target, _boom)
+    monkeypatch.setattr(proofs if target in ("_prepare_origin", "_emit_origin") else bridge, target, _boom)
     result = run(env, analytics, alice, create_command(), wave(analytics))
     _unchanged_f2(env, spy, result)
     if target == "_log":
@@ -1155,7 +1191,7 @@ def test_an_uncertain_registration_commit_never_creates_a_proof_by_itself(env, a
 
 def test_an_uncertain_settlement_claims_nothing(env, analytics, alice, spy, monkeypatch):
     campaign = wave(analytics)
-    monkeypatch.setattr(proofs, "certify_pending", _boom)
+    monkeypatch.setattr(proofs, "_certify_guarded", _boom)  # V0-T08/A2 (nominatif) : certification composée
     seen, remove = _uncertain_commit(analytics, "UPDATE product_activity_proof_registry", really_commit=False)
     try:
         result = run(env, analytics, alice, create_command(), campaign)
