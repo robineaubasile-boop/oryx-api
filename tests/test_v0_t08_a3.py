@@ -32,6 +32,7 @@ identifiant, aucune valeur de document ni secret : étiquettes, relations,
 issues, versions et durées seulement.
 """
 import ast
+import functools
 import json
 import re
 import threading
@@ -80,7 +81,8 @@ from tests.test_activity_event_finalization import (  # noqa: F401 — fixtures 
     engine,
     finalize,
 )
-from tests.test_activity_event_lifecycle import _certified_event, _event, _historical, _lose_commit, _shorten
+from tests.test_activity_event_lifecycle import (_certified_event, _event, _historical, _lose_commit, _shorten,
+                                                 _shortened_certified)
 from tests.test_activity_participation_lifecycle import _expire_campaign, _two_campaigns, _withdraw
 from tests.test_migration_0002_analysis_sessions import REPO_ROOT
 from tests.test_migration_0002_analysis_sessions import pg_url  # noqa: F401 — fixture
@@ -1122,6 +1124,60 @@ def test_l05_a_failure_before_or_after_each_e1_dml_restores_the_whole_image(db, 
     assert eb.expire_event(db, event_id=event.id) == eb.EventOutcome(expected)
 
 
+def _fail_seen(engine, prefix, when):
+    """Comme `_fail`, en constatant que le point visé a été atteint."""
+    seen = []
+    event = "after_cursor_execute" if when == "after" else "before_cursor_execute"
+
+    def boom(conn, cursor, statement, parameters, context, executemany):
+        if statement.startswith(prefix) and not seen:
+            seen.append(prefix)
+            raise RuntimeError("panne injectée (banc)")
+    sa.event.listen(engine, event, boom)
+    return seen, lambda: sa.event.remove(engine, event, boom)
+
+
+# Contre-épreuves historiques rapprochées (non dupliquées) : APRÈS chaque DELETE R/A/E et après RELEASE
+# (tests/test_activity_event_lifecycle.py::test_a_failure_after_any_delete_leaves_no_partial_state_and_the_rerun_is_clean),
+# APRÈS l'UPDATE de retrait partiel et après RELEASE (…::test_a_failure_during_a_partial_removal_writes_nothing).
+# Ci-dessous, variantes A3 complémentaires : AVANT et APRÈS chaque instruction de la purge E1 d'un événement
+# CERTIFIÉ (R référençante, A, E, RELEASE), et AVANT / APRÈS le RELEASE du retrait partiel.
+@pytest.mark.parametrize("when", ["before", "after"])
+@pytest.mark.parametrize("prefix", [f"DELETE FROM {REGISTRY}", f"DELETE FROM {ATTRIBUTIONS}",
+                                    f"DELETE FROM {EVENTS}", "RELEASE SAVEPOINT"])
+def test_l05_a_failure_before_or_after_each_certified_e1_purge_statement_restores_the_whole_image(db, clock, prefix,
+                                                                                                when):
+    proof = _shortened_certified(db, clock)
+    assert eb.inspect_event(db, event_id=proof.id).outcome == eb.VALID  # héritage raccourci admissible
+    before = image(db)
+    assert before[REGISTRY] and before[ATTRIBUTIONS] and before[EVENTS]
+    seen, remove = _fail_seen(db, prefix, when)
+    try:
+        outcome = eb.expire_event(db, event_id=proof.id)
+    finally:
+        remove()
+    assert seen == [prefix]
+    assert outcome == eb.EventOutcome(eb.UNKNOWN, eb.TECHNICAL_UNCERTAINTY)
+    assert image(db) == before  # tout ou rien, xmin compris
+    assert eb.expire_event(db, event_id=proof.id) == eb.EventOutcome(eb.PURGED)
+
+
+@pytest.mark.parametrize("when", ["before", "after"])
+def test_l05_a_failure_at_the_release_of_a_partial_removal_restores_the_whole_image(db, clock, when):
+    event, scopes = _due_multi(db, clock)
+    clock.set(scopes[0].expires_at)
+    before = image(db)
+    seen, remove = _fail_seen(db, "RELEASE SAVEPOINT", when)
+    try:
+        outcome = eb.expire_event(db, event_id=event.id)
+    finally:
+        remove()
+    assert seen == ["RELEASE SAVEPOINT"]
+    assert outcome == eb.EventOutcome(eb.UNKNOWN, eb.TECHNICAL_UNCERTAINTY)
+    assert image(db) == before
+    assert eb.expire_event(db, event_id=event.id) == eb.EventOutcome(eb.PRUNED)
+
+
 def test_l05_e1_removes_only_the_expired_scopes_at_equality_and_keeps_the_rest_bit_for_bit(db, clock):
     event, scopes = _due_multi(db, clock)
     first, second = scopes
@@ -1333,8 +1389,26 @@ class Graph:
                 todo.extend(self.edges.get(node, ()))
         return seen
 
+    def _reverse(self):
+        if getattr(self, "_reversed", None) is None:
+            self._reversed = {}
+            for node, out in self.edges.items():
+                for target in out:
+                    self._reversed.setdefault(target, set()).add(node)
+        return self._reversed
+
     def referrers(self, target):
-        return {node for node, out in self.edges.items() if target in out and node != target}
+        return {node for node in self._reverse().get(target, ()) if node != target}
+
+    def ancestors(self, targets):
+        """Nœuds qui atteignent au moins une cible (cibles comprises)."""
+        reverse, seen, todo = self._reverse(), set(), [t for t in targets if t in self.edges]
+        while todo:
+            node = todo.pop()
+            if node not in seen:
+                seen.add(node)
+                todo.extend(reverse.get(node, ()))
+        return seen
 
 
 def _definitions(tree):
@@ -1391,47 +1465,270 @@ def _resolve(expression, aliases, module, local, modules):
     return f"{target}:{rest[0]}" if rest else None
 
 
+def _alias_assignment(node) -> bool:
+    """`a = b` ou `a, b = c, d` (noms seuls) : alias suivi, pas une fuite."""
+    if not isinstance(node, ast.Assign):
+        return False
+    values = node.value.elts if isinstance(node.value, ast.Tuple) else [node.value]
+    return all(isinstance(v, ast.Name) for v in values)
+
+
+@functools.lru_cache(maxsize=None)
+def _module_graph(module, text, modules):
+    """Arêtes et indirections d'UN module (mis en cache par texte exact)."""
+    graph, tree = Graph(), ast.parse(text)
+    aliases = _imports(module, tree, modules, graph)
+    local = {name.split(".")[0] for name, _ in _definitions(tree)}
+    module_scope = _scope_aliases(tree.body, aliases, module, local, modules)
+    top = [n for n in tree.body if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
+                                                      ast.Import, ast.ImportFrom))]
+    top = [n for n in top if not _alias_assignment(n)]
+    graph.unresolved.extend((module, f"module reference {m}") for m in _module_escapes(top, module_scope))
+    for name, function in _definitions(tree):
+        node = f"{module}:{name}"
+        scoped = _scope_aliases(function.body, module_scope, module, local, modules)
+        out = graph.edges.setdefault(node, set())
+        graph.unresolved.extend((node, f"module reference {m}") for m in _module_escapes(
+            [n for n in function.body if not _alias_assignment(n)],
+            scoped))
+        for sub in ast.walk(function):
+            if isinstance(sub, (ast.Name, ast.Attribute)) and not isinstance(getattr(sub, "ctx", None), ast.Store):
+                target = _resolve(sub, scoped, module, local, modules)
+                if target is not None and target != node:
+                    out.add(target)
+            if (isinstance(sub, ast.Constant) and isinstance(sub.value, str)
+                    and (sub.value in PROTECTED_NAMES and not module.startswith("core.product_analytics.event")
+                         and module != "core._activity_event_finalization"
+                         or sub.value in PROTECTED_MODELS and module != "core.models")):
+                graph.unresolved.append((node, f"indirection {sub.value}"))  # getattr / chaîne
+    return {node: frozenset(out) for node, out in graph.edges.items()}, tuple(graph.unresolved)
+
+
 def build_graph(sources) -> Graph:
-    graph, modules = Graph(), set(sources)
+    graph, modules = Graph(), frozenset(sources)
     for module, text in sources.items():
-        tree = ast.parse(text)
-        aliases = _imports(module, tree, modules, graph)
-        local = {name.split(".")[0] for name, _ in _definitions(tree)}
-        for name, function in _definitions(tree):
-            node = f"{module}:{name}"
-            out = graph.edges.setdefault(node, set())
-            for sub in ast.walk(function):
-                if isinstance(sub, (ast.Name, ast.Attribute)) and not isinstance(getattr(sub, "ctx", None),
-                                                                                  ast.Store):
-                    target = _resolve(sub, aliases, module, local, modules)
-                    if target is not None and target != node:
-                        out.add(target)
-                if (isinstance(sub, ast.Constant) and sub.value in PROTECTED_NAMES
-                        and not module.startswith("core.product_analytics.event")
-                        and module != "core._activity_event_finalization"):
-                    graph.unresolved.append((node, f"indirection {sub.value}"))  # getattr / chaîne
+        edges, unresolved = _module_graph(module, text, modules)
+        for node, out in edges.items():
+            graph.edges.setdefault(node, set()).update(out)
+        graph.unresolved.extend(unresolved)
     return graph
 
 
-def mutation_sites(sources) -> set:
-    """(fonction, nature) de chaque construction ORM ou SQL textuelle d'une écriture de E."""
-    found = set()
+# Modèles et tables protégés (E et leurs parents / dépendances, notation AF2).
+PROTECTED_MODELS = {"ProductActivityEvent": "E", "ProductActivityEventAttribution": "A", "ProductActivityProof": "R",
+                    "ProductCampaignParticipant": "P", "ProductCampaign": "C", "ProductActivitySession": "V",
+                    "ProductActivitySessionInteraction": "I", "ProductCampaignCohort": "H", "ProductCohortSeat": "L"}
+PROTECTED_TABLES = {"product_activity_events": "E", "product_activity_event_attributions": "A",
+                    "product_activity_proof_registry": "R", "product_campaign_participants": "P",
+                    "product_campaigns": "C", "product_activity_sessions": "V",
+                    "product_activity_session_interactions": "I", "product_campaign_cohorts": "H",
+                    "product_cohort_seats": "L"}
+RETENTION_ATTRS = {"retention_scopes", "next_scope_expires_at", "purge_after_at"}
+SESSION_WRITES = {"add", "add_all", "merge", "delete", "bulk_save_objects"}
+BULK_MAPPINGS = {"bulk_insert_mappings", "bulk_update_mappings"}
+_SESSION_RECEIVER = re.compile(r"^(db|session|sess|s|conn|connection|bind)$")
+_SQL_DML = re.compile(r"(?i)\b(insert\s+into|update|delete\s+from|truncate(?:\s+table)?|copy)\s+(?:only\s+)?"
+                      r"(?:public\.)?\"?(" + "|".join(PROTECTED_TABLES) + r")\b")
+
+
+@functools.lru_cache(maxsize=None)
+def protected_columns() -> frozenset:
+    """Attributs mappés des modèles protégés (lecture AST de core/models.py)."""
+    tree = ast.parse((REPO_ROOT / "core" / "models.py").read_text(encoding="utf-8"))
+    names = set()
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef) and node.name in PROTECTED_MODELS:
+            for item in node.body:
+                targets = (item.targets if isinstance(item, ast.Assign)
+                           else [item.target] if isinstance(item, ast.AnnAssign) else [])
+                names |= {t.id for t in targets if isinstance(t, ast.Name) and not t.id.startswith("__")}
+    return frozenset(names)
+
+
+def _analytics_zone(module, aliases) -> bool:
+    """Module Analytics, ou qui importe un modèle protégé ou un module Analytics."""
+    if module.startswith(("core.product_analytics", "core._activity_")):
+        return True
+    for kind, target in aliases.values():
+        if target.startswith(("core.product_analytics", "core._activity_")):
+            return True
+        if kind == "symbol" and _table_of(target):
+            return True
+    return False
+
+
+def _scope_aliases(body, aliases, module, local, modules):
+    """Alias d'une portée (module ou fonction), y compris par tuple :
+    `cl = campaign_lifecycle`, `pl, el = proof_lifecycle, event_lifecycle`,
+    `registry = ProductActivityProof`, `ins = insert`… ; les définitions
+    imbriquées ne sont pas parcourues."""
+    scoped = dict(aliases)
+
+    def bind(target, value):
+        if isinstance(target, ast.Name):
+            if isinstance(value, ast.Name) and value.id in scoped:
+                scoped[target.id] = scoped[value.id]
+            else:
+                qualified = _qualified(value, scoped, module, local, modules)
+                if qualified is not None:
+                    scoped[target.id] = ("symbol", qualified)
+        elif isinstance(target, ast.Tuple) and isinstance(value, ast.Tuple) and len(target.elts) == len(value.elts):
+            for t, v in zip(target.elts, value.elts):
+                bind(t, v)
+    todo = list(body)
+    while todo:
+        node = todo.pop(0)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            continue
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                bind(target, node.value)
+        todo.extend(ast.iter_child_nodes(node))
+    return scoped
+
+
+SENSITIVE_PREFIXES = ("core.product_analytics", "core._activity_")
+
+
+def _module_escapes(nodes, scoped):
+    """Références NUES à un module sensible (passé, stocké ou retourné comme
+    valeur) : indirection non suivie par le graphe."""
+    bases = {id(sub.value) for node in nodes for sub in ast.walk(node) if isinstance(sub, ast.Attribute)}
+    escapes = []
+    for node in nodes:
+        for sub in ast.walk(node):
+            if (isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Load) and id(sub) not in bases
+                    and scoped.get(sub.id, ("", ""))[0] == "module"
+                    and scoped[sub.id][1].startswith(SENSITIVE_PREFIXES)):
+                escapes.append(scoped[sub.id][1])
+    return escapes
+
+
+def _qualified(expression, aliases, module, local, modules):
+    """Nom qualifié `module:Symbole[.attribut]` d'une expression, y compris
+    pour un module hors production (sqlalchemy), ou None."""
+    chain = []
+    while isinstance(expression, ast.Attribute):
+        chain.append(expression.attr)
+        expression = expression.value
+    if not isinstance(expression, ast.Name):
+        return None
+    chain = [expression.id] + chain[::-1]
+    head = chain[0]
+    if head in aliases:
+        kind, target = aliases[head]
+        if kind == "symbol":
+            return ".".join([target] + chain[1:])
+        rest = chain[1:]
+        while rest and (f"{target}.{rest[0]}" in modules or not ":" in target and rest[0][:1].islower()
+                        and len(rest) > 1 and f"{target}.{rest[0]}".startswith("sqlalchemy")):
+            target, rest = f"{target}.{rest[0]}", rest[1:]
+        return ".".join([f"{target}:{rest[0]}"] + rest[1:]) if rest else f"{target}:"
+    if head in local:
+        return ".".join([f"{module}:{head}"] + chain[1:])
+    return None
+
+
+def _table_of(qualified):
+    """Lettre AF2 d'un modèle protégé (`core.models:Modèle` ou `.__table__`)."""
+    if qualified is None or not qualified.startswith("core.models:"):
+        return None
+    return PROTECTED_MODELS.get(qualified.split(":", 1)[1].split(".")[0])
+
+
+def _query_model(expression, scoped, module, local, modules):
+    """Modèle protégé interrogé par une chaîne `….query(Modèle)….` ou None."""
+    while isinstance(expression, (ast.Call, ast.Attribute)):
+        if isinstance(expression, ast.Call):
+            if isinstance(expression.func, ast.Attribute) and expression.func.attr == "query" and expression.args:
+                return _table_of(_qualified(expression.args[0], scoped, module, local, modules))
+            expression = expression.func
+        else:
+            expression = expression.value
+    return None
+
+
+def mutation_inventory(sources) -> dict:
+    """Inventaire EXACT des sites de mutation des tables protégées, par
+    fonction : {fonction: {(nature, table)}}. Résout les alias de modèles
+    ORM et d'opérations SQLAlchemy (import `as`, module aliasé, affectation
+    locale) ; couvre construction ORM, insert/update/delete Core ou ORM,
+    `Modèle.__table__`, query().update/delete, écritures de session et
+    bulk, affectation ou setattr des attributs de conservation, SQL
+    textuel (constantes et f-strings). Table inconnue : '?'."""
+    found, modules, columns = {}, frozenset(sources), protected_columns()
     for module, text in sources.items():
-        for name, function in _definitions(ast.parse(text)):
-            node = f"{module}:{name}"
-            for sub in ast.walk(function):
-                if isinstance(sub, ast.Call):
-                    callee = sub.func.attr if isinstance(sub.func, ast.Attribute) else getattr(sub.func, "id", None)
-                    if callee == "ProductActivityEvent":
-                        found.add((node, "insert"))
-                    if callee in ("insert", "update", "delete") and sub.args:
-                        target = sub.args[0]
-                        target = target.attr if isinstance(target, ast.Attribute) else getattr(target, "id", None)
-                        if target == "ProductActivityEvent":
-                            found.add((node, callee))
-                if isinstance(sub, ast.Constant) and isinstance(sub.value, str) and _SQL_DML_E.search(sub.value):
-                    found.add((node, "sql"))
+        for node, sites in _module_mutations(module, text, modules, columns).items():
+            found[node] = set(found.get(node, set())) | set(sites)
     return found
+
+
+@functools.lru_cache(maxsize=None)
+def _module_mutations(module, text, modules, columns):
+    found = {}
+    tree = ast.parse(text)
+    graph = Graph()
+    aliases = _imports(module, tree, modules, graph)
+    zone = _analytics_zone(module, aliases)
+    local = {name.split(".")[0] for name, _ in _definitions(tree)}
+    module_scope = _scope_aliases(tree.body, aliases, module, local, modules)
+    for name, function in _definitions(tree):
+        node = f"{module}:{name}"
+        scoped = _scope_aliases(function.body, module_scope, module, local, modules)
+        sites = set()
+        for sub in ast.walk(function):
+            if isinstance(sub, ast.Call):
+                func = sub.func
+                callee = _qualified(func, scoped, module, local, modules)
+                table = _table_of(callee)
+                if table and "." not in callee.split(":", 1)[1]:
+                    sites.add(("construct", table))
+                if callee and callee.startswith("sqlalchemy") and callee.rsplit(":", 1)[-1] in (
+                        "insert", "update", "delete"):
+                    arg = _table_of(_qualified(sub.args[0], scoped, module, local, modules)) if sub.args else None
+                    sites.add((callee.rsplit(":", 1)[-1], arg or "?"))
+                if isinstance(func, ast.Attribute):
+                    receiver = _qualified(func.value, scoped, module, local, modules)
+                    if func.attr in ("insert", "update", "delete") and _table_of(receiver):
+                        sites.add((func.attr, _table_of(receiver)))  # Modèle.__table__.insert() …
+                    queried = _query_model(func.value, scoped, module, local, modules)
+                    if func.attr in ("update", "delete") and queried:
+                        sites.add((f"query_{func.attr}", queried))
+                    if func.attr in BULK_MAPPINGS:
+                        arg = _table_of(_qualified(sub.args[0], scoped, module, local, modules)) if sub.args else None
+                        sites.add((func.attr, arg or "?"))
+                    tail = func.value.attr if isinstance(func.value, ast.Attribute) else getattr(
+                        func.value, "id", "")
+                    if (zone and func.attr in SESSION_WRITES and sub.args and not queried
+                            and _SESSION_RECEIVER.match(tail or "")):
+                        sites.add((f"session_{func.attr}", "?"))
+                if (isinstance(func, ast.Name) and func.id == "setattr" and len(sub.args) >= 2
+                        and isinstance(sub.args[1], ast.Constant)
+                        and (sub.args[1].value in RETENTION_ATTRS or zone and sub.args[1].value in columns)):
+                    sites.add(("set_attribute", sub.args[1].value))
+            targets = (sub.targets if isinstance(sub, ast.Assign)
+                       else [sub.target] if isinstance(sub, (ast.AugAssign, ast.AnnAssign)) else [])
+            for target in targets:
+                for leaf in ast.walk(target):
+                    if (isinstance(leaf, ast.Attribute) and isinstance(leaf.ctx, ast.Store)
+                            and (leaf.attr in RETENTION_ATTRS or zone and leaf.attr in columns)
+                            and not (isinstance(leaf.value, ast.Name) and leaf.value.id == "self")):
+                        sites.add(("set_attribute", leaf.attr))
+            if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
+                for verb, table in _SQL_DML.findall(sub.value):
+                    sites.add((f"sql_{verb.split()[0].lower()}", PROTECTED_TABLES[table]))
+        if sites:
+            found[node] = frozenset(sites)
+    return found
+
+
+
+
+def mutation_sites(sources) -> set:
+    """Sites de mutation de E seule : (fonction, nature) — vue restreinte
+    historique de l'inventaire complet."""
+    return {(node, kind if kind in ("insert", "update", "delete") else "insert" if kind == "construct" else kind)
+            for node, sites in mutation_inventory(sources).items() for kind, table in sites if table == "E"}
 
 
 EXPECTED_ROUTES = {
@@ -1448,15 +1745,231 @@ EXPECTED_ROUTES = {
 }
 # Écrivains de E atteints par chaque ROUTE (registre §3, complément R01).
 EXPECTED_SINKS = {"certified": {INSERT_E}, "events": {UPDATE_E, DELETE_E}}
-OBSERVATIONS = ("core.product_analytics.finalization:observe_proof",
-                "core.product_analytics.event_lifecycle:_observe_attempt",
-                "core.product_analytics.event_lifecycle:inspect_event_integrity",
-                "core.product_analytics.participation_lifecycle:observe_participation_purge",
-                "core.product_analytics.campaign_lifecycle:observe_campaign_purge",
-                "core.product_analytics.campaign_lifecycle:_campaign_observation",
-                "core._activity_event_lifecycle:inspect_event", "core._activity_event_lifecycle:inspect_events_page")
+OBSERVATIONS = tuple(f"core.product_analytics.{name}" for name in (
+    "finalization:observe_proof", "event_lifecycle:_observe", "event_lifecycle:observe_event_retention",
+    "event_lifecycle:_observe_attempt", "event_lifecycle:inspect_event_integrity",
+    "participation_lifecycle:_session_observation", "participation_lifecycle:observe_session_finalization",
+    "participation_lifecycle:_observe_session_attempt", "participation_lifecycle:_purge_observation",
+    "participation_lifecycle:observe_participation_purge", "participation_lifecycle:_observe_purge_attempt",
+    "campaign_lifecycle:_termination_observation", "campaign_lifecycle:observe_campaign_termination",
+    "campaign_lifecycle:_observe_termination_attempt", "campaign_lifecycle:_proof_observation",
+    "campaign_lifecycle:observe_campaign_proof_purge", "campaign_lifecycle:_observe_proof_attempt",
+    "campaign_lifecycle:_campaign_observation", "campaign_lifecycle:observe_campaign_purge",
+    "campaign_lifecycle:_observe_campaign_attempt", "proof_lifecycle:observe_purge")) + (
+    "core._activity_event_lifecycle:inspect_event", "core._activity_event_lifecycle:inspect_events_page",
+    "core._activity_event_lifecycle:_reread", "core._activity_participation_lifecycle:_session_reread",
+    "core._activity_campaign_lifecycle:_termination_established",
+    "core._activity_campaign_lifecycle:_proof_established", "core._activity_campaign_lifecycle:_campaign_established")
 _BOUNDARY_ALIASES = {"pb": "core._activity_proof_lifecycle", "eb": "core._activity_event_lifecycle",
                      "sb": "core._activity_participation_lifecycle", "cb": "core._activity_campaign_lifecycle"}
+
+
+# Registre positif EXACT des sites de mutation des tables protégées (au SHA de base), par fonction.
+# Notation : pa. = core.product_analytics., _a. = core._activity_ ; table '?' : modèle non résolu statiquement.
+EXPECTED_MUTATIONS = {
+    "pa.campaign_lifecycle:_delete_campaign": [('delete', 'C'), ('delete', 'H'), ('delete', 'L')],
+    "pa.campaign_lifecycle:_delete_proof": [('delete', 'R')],
+    "pa.campaign_lifecycle:terminate_due_campaign": [('update', 'C')],
+    "pa.campaigns:apply_activation": [('set_attribute', 'activated_at'), ('set_attribute', 'status')],
+    "pa.campaigns:cancel_campaign": [('set_attribute', 'closed_at'), ('set_attribute', 'status')],
+    "pa.campaigns:close_campaign": [('set_attribute', 'closed_at'), ('set_attribute', 'status')],
+    "pa.campaigns:create_campaign": [('construct', 'C'), ('session_add', '?')],
+    "pa.campaigns:revise_campaign_policies": [
+        ('set_attribute', 'measurement_policy_version'), ('set_attribute', 'retention_days'),
+        ('set_attribute', 'retention_policy_version'),
+    ],
+    "pa.cohort:_flush_or_conflict": [('session_add', '?')],
+    "pa.cohort:_mark_admission_failure": [('set_attribute', 'admission_failure_first_at')],
+    "pa.cohort:add_cohort_seat": [('construct', 'L')],
+    "pa.cohort:bind_seat_to_activated_invitation": [
+        ('set_attribute', 'binding_committed_at'), ('set_attribute', 'binding_operation_id'),
+        ('set_attribute', 'binding_operation_kind'), ('set_attribute', 'binding_operation_status'),
+        ('set_attribute', 'bound_at'), ('set_attribute', 'user_id'),
+    ],
+    "pa.cohort:define_cohort": [('construct', 'H')],
+    "pa.cohort:record_seat_authorization": [
+        ('set_attribute', 'authorization_recorded_at'), ('set_attribute', 'notice_version'),
+    ],
+    "pa.event_lifecycle:_prune": [('update', 'E')],
+    "pa.event_lifecycle:_purge": [('delete', 'A'), ('delete', 'E'), ('delete', 'R')],
+    "pa.events:_event_row": [('construct', 'E')],
+    "pa.events:_stage_certified_event": [('session_add', '?')],
+    "pa.events:record_event": [('session_add', '?')],
+    "pa.finalization:_attribution": [('construct', 'A')],
+    "pa.finalization:_mark_recorded": [
+        ('set_attribute', 'purge_after_at'), ('set_attribute', 'recorded_event_id'),
+        ('set_attribute', 'resolution_reason'), ('set_attribute', 'resolved_at'), ('set_attribute', 'status'),
+    ],
+    "pa.finalization:_record": [('session_add', '?')],
+    "pa.finalization:_resolve": [
+        ('set_attribute', 'purge_after_at'), ('set_attribute', 'recorded_event_id'),
+        ('set_attribute', 'resolution_reason'), ('set_attribute', 'resolved_at'), ('set_attribute', 'status'),
+    ],
+    "pa.participation:_insert": [('session_add', '?')],
+    "pa.participation:enroll_participant": [('construct', 'P')],
+    "pa.participation:first_eligible_login": [('construct', 'P')],
+    "pa.participation:withdraw_participant": [('set_attribute', 'participation_status')],
+    "pa.participation_lifecycle:_delete": [('delete', 'I'), ('delete', 'P'), ('delete', 'V')],
+    "pa.participation_lifecycle:_finalize": [('update', 'V')],
+    "pa.proof_lifecycle:purge_resolved_proof": [('delete', 'R')],
+    "pa.proofs:_certify_guarded": [('set_attribute', 'certified_at'), ('set_attribute', 'status')],
+    "pa.proofs:_register_guarded": [('construct', 'R'), ('session_add', '?')],
+    "pa.proofs:_resolve": [
+        ('set_attribute', 'purge_after_at'), ('set_attribute', 'recorded_event_id'),
+        ('set_attribute', 'resolution_reason'), ('set_attribute', 'resolved_at'), ('set_attribute', 'status'),
+    ],
+    "pa.proofs:certify_pending": [('set_attribute', 'certified_at'), ('set_attribute', 'status')],
+    "pa.proofs:register_pending": [('construct', 'R'), ('session_add', '?')],
+    "pa.sessions:_apply_touch": [
+        ('construct', 'V'), ('session_add', '?'), ('set_attribute', 'end_reason'), ('set_attribute', 'finalized_at'),
+        ('set_attribute', 'idle_expires_at'), ('set_attribute', 'last_activity_at'),
+    ],
+    "pa.sessions:_record": [('construct', 'I'), ('session_add', '?')],
+    "pa.sessions:close_activity_session": [('set_attribute', 'end_reason'), ('set_attribute', 'finalized_at')],
+    "pa.sessions:finalize_idle_sessions": [('set_attribute', 'end_reason'), ('set_attribute', 'finalized_at')],
+    "pa.sessions:touch_activity_session": [
+        ('construct', 'V'), ('session_add', '?'), ('set_attribute', 'end_reason'), ('set_attribute', 'finalized_at'),
+        ('set_attribute', 'idle_expires_at'), ('set_attribute', 'last_activity_at'),
+    ],
+}
+# Référents EXACTS de chaque fonction qui atteint une mutation (fermeture amont, arêtes positives).
+EXPECTED_MUTATING_REFERRERS = {
+    "_a.campaign_lifecycle:purge_campaign": ['_a.campaign_lifecycle:purge_campaigns_page'],
+    "_a.campaign_lifecycle:purge_campaign_proof": ['_a.campaign_lifecycle:purge_campaign_proofs_page'],
+    "_a.campaign_lifecycle:purge_campaign_proofs_page": [],
+    "_a.campaign_lifecycle:purge_campaigns_page": [],
+    "_a.campaign_lifecycle:terminate_campaign": ['_a.campaign_lifecycle:terminate_campaigns_page'],
+    "_a.campaign_lifecycle:terminate_campaigns_page": [],
+    "_a.event_finalization:expire_pending_in_transaction": [],
+    "_a.event_finalization:finalize_in_transaction": [],
+    "_a.event_lifecycle:_expire": ['_a.event_lifecycle:expire_event'],
+    "_a.event_lifecycle:expire_event": ['_a.event_lifecycle:expire_events_page'],
+    "_a.event_lifecycle:expire_events_page": [],
+    "_a.participation_lifecycle:_finalize": ['_a.participation_lifecycle:finalize_session'],
+    "_a.participation_lifecycle:_purge": ['_a.participation_lifecycle:purge_participation'],
+    "_a.participation_lifecycle:finalize_session": ['_a.participation_lifecycle:finalize_sessions_page'],
+    "_a.participation_lifecycle:finalize_sessions_page": [],
+    "_a.participation_lifecycle:purge_participation": ['_a.participation_lifecycle:purge_participations_page'],
+    "_a.participation_lifecycle:purge_participations_page": [],
+    "_a.proof_bridge:_certify": ['_a.proof_bridge:run_with_proof_certification'],
+    "_a.proof_bridge:_open_origin": ['_a.proof_bridge:run_with_proof_certification'],
+    "_a.proof_bridge:run_with_proof_certification": [],
+    "_a.proof_lifecycle:_purge": ['_a.proof_lifecycle:purge_proof'],
+    "_a.proof_lifecycle:expire_pending_page": [],
+    "_a.proof_lifecycle:expire_pending_proof": ['_a.proof_lifecycle:expire_pending_page'],
+    "_a.proof_lifecycle:purge_proof": ['_a.proof_lifecycle:purge_resolved_page'],
+    "_a.proof_lifecycle:purge_resolved_page": [],
+    "_a.proof_lifecycle:recover_certified_page": [],
+    "_a.proof_lifecycle:recover_certified_proof": ['_a.proof_lifecycle:recover_certified_page'],
+    "pa.campaign_lifecycle:_delete_campaign": ['pa.campaign_lifecycle:purge_campaign'],
+    "pa.campaign_lifecycle:_delete_proof": ['pa.campaign_lifecycle:purge_campaign_expired_proof'],
+    "pa.campaign_lifecycle:purge_campaign": ['_a.campaign_lifecycle:purge_campaign'],
+    "pa.campaign_lifecycle:purge_campaign_expired_proof": ['_a.campaign_lifecycle:purge_campaign_proof'],
+    "pa.campaign_lifecycle:terminate_due_campaign": ['_a.campaign_lifecycle:terminate_campaign'],
+    "pa.campaigns:activate_campaign": [],
+    "pa.campaigns:apply_activation": ['pa.campaigns:activate_campaign', 'pa.cohort:activate_cohort_campaign'],
+    "pa.campaigns:cancel_campaign": [],
+    "pa.campaigns:close_campaign": [],
+    "pa.campaigns:create_campaign": [],
+    "pa.campaigns:revise_campaign_policies": [],
+    "pa.cohort:_flush_or_conflict": [
+        'pa.cohort:add_cohort_seat', 'pa.cohort:bind_seat_to_activated_invitation', 'pa.cohort:define_cohort',
+        'pa.cohort:record_seat_authorization',
+    ],
+    "pa.cohort:_mark_admission_failure": ['pa.cohort:attempt_first_login_admission'],
+    "pa.cohort:activate_cohort_campaign": [],
+    "pa.cohort:add_cohort_seat": [],
+    "pa.cohort:admit_at_first_eligible_login": ['pa.cohort:attempt_first_login_admission'],
+    "pa.cohort:attempt_first_login_admission": [],
+    "pa.cohort:bind_seat_to_activated_invitation": [],
+    "pa.cohort:define_cohort": [],
+    "pa.cohort:record_seat_authorization": [],
+    "pa.event_lifecycle:_prune": ['pa.event_lifecycle:expire_event_scopes'],
+    "pa.event_lifecycle:_purge": ['pa.event_lifecycle:expire_event_scopes'],
+    "pa.event_lifecycle:expire_event_scopes": ['_a.event_lifecycle:_expire'],
+    "pa.events:_event_row": ['pa.events:_stage_certified_event', 'pa.events:record_event'],
+    "pa.events:_stage_certified_event": ['pa.finalization:_record'],
+    "pa.events:record_event": [],
+    "pa.finalization:_attribution": ['pa.finalization:_record'],
+    "pa.finalization:_mark_recorded": ['pa.finalization:_record'],
+    "pa.finalization:_record": ['pa.finalization:finalize_certified_proof'],
+    "pa.finalization:_resolve": [
+        'pa.campaign_lifecycle:_delete_proof', 'pa.finalization:_record', 'pa.finalization:finalize_certified_proof',
+        'pa.finalization:resolve_expired_pending_proof',
+    ],
+    "pa.finalization:finalize_certified_proof": [
+        '_a.event_finalization:finalize_in_transaction', '_a.proof_lifecycle:recover_certified_proof',
+    ],
+    "pa.finalization:resolve_expired_pending_proof": [
+        '_a.event_finalization:expire_pending_in_transaction', '_a.proof_lifecycle:expire_pending_proof',
+    ],
+    "pa.participation:_insert": ['pa.participation:enroll_participant', 'pa.participation:first_eligible_login'],
+    "pa.participation:enroll_at_first_eligible_login": [],
+    "pa.participation:enroll_participant": [],
+    "pa.participation:first_eligible_login": [
+        'pa.cohort:admit_at_first_eligible_login', 'pa.participation:enroll_at_first_eligible_login',
+    ],
+    "pa.participation:withdraw_participant": [],
+    "pa.participation_lifecycle:_delete": ['pa.participation_lifecycle:purge_participation'],
+    "pa.participation_lifecycle:_finalize": ['pa.participation_lifecycle:finalize_idle_session'],
+    "pa.participation_lifecycle:finalize_idle_session": ['_a.participation_lifecycle:_finalize'],
+    "pa.participation_lifecycle:purge_participation": ['_a.participation_lifecycle:_purge'],
+    "pa.proof_lifecycle:purge_resolved_proof": ['_a.proof_lifecycle:_purge'],
+    "pa.proofs:_certify_guarded": ['_a.proof_bridge:_certify'],
+    "pa.proofs:_emit_origin": ['_a.proof_bridge:_open_origin'],
+    "pa.proofs:_register_guarded": ['_a.proof_bridge:_certify'],
+    "pa.proofs:_resolve": ['pa.proofs:_certify_guarded', 'pa.proofs:certify_pending', 'pa.proofs:settle'],
+    "pa.proofs:certify_pending": [],
+    "pa.proofs:open_origin": [],
+    "pa.proofs:register_pending": [],
+    "pa.proofs:settle": ['_a.proof_bridge:_certify'],
+    "pa.sessions:_apply_touch": ['pa.proofs:_emit_origin'],
+    "pa.sessions:_record": [
+        'pa.sessions:_apply_touch', 'pa.sessions:close_activity_session', 'pa.sessions:touch_activity_session',
+    ],
+    "pa.sessions:attempt_session_close": [],
+    "pa.sessions:attempt_session_touch": [],
+    "pa.sessions:close_activity_session": ['pa.sessions:attempt_session_close'],
+    "pa.sessions:finalize_idle_sessions": [],
+    "pa.sessions:touch_activity_session": ['pa.proofs:open_origin', 'pa.sessions:attempt_session_touch'],
+}
+# Seules références nues à des modules sensibles : le registre ROUTES (module + nom de fonction).
+EXPECTED_MODULE_ESCAPES = {
+    ("_a.lifecycle_sweeps", "_a.campaign_lifecycle"): 3,
+    ("_a.lifecycle_sweeps", "_a.event_lifecycle"): 2,
+    ("_a.lifecycle_sweeps", "_a.participation_lifecycle"): 2,
+    ("_a.lifecycle_sweeps", "_a.proof_lifecycle"): 3,
+    ("_a.lifecycle_sweeps", "pa.campaign_lifecycle"): 3,
+    ("_a.lifecycle_sweeps", "pa.event_lifecycle"): 2,
+    ("_a.lifecycle_sweeps", "pa.participation_lifecycle"): 2,
+    ("_a.lifecycle_sweeps", "pa.proof_lifecycle"): 3,
+}
+# Mutations atteintes par chaque ROUTE (image de non-régression des dix chemins).
+EXPECTED_ROUTE_MUTATORS = {
+    "certified": [
+        'pa.events:_event_row', 'pa.events:_stage_certified_event', 'pa.finalization:_attribution',
+        'pa.finalization:_mark_recorded', 'pa.finalization:_record', 'pa.finalization:_resolve',
+    ],
+    "pending": ['pa.finalization:_resolve'],
+    "termination": ['pa.campaign_lifecycle:terminate_due_campaign'],
+    "sessions": ['pa.participation_lifecycle:_finalize'],
+    "proof_purge": ['pa.proof_lifecycle:purge_resolved_proof'],
+    "campaign_proof_purge": ['pa.campaign_lifecycle:_delete_proof', 'pa.finalization:_resolve'],
+    "events": ['pa.event_lifecycle:_prune', 'pa.event_lifecycle:_purge'],
+    "participations": ['pa.participation_lifecycle:_delete'],
+    "campaigns": ['pa.campaign_lifecycle:_delete_campaign'],
+    "integrity": [],
+}
+
+
+_SHORT = {"pa.": "core.product_analytics.", "_a.": "core._activity_"}
+
+
+def _long(name):
+    for short, full in _SHORT.items():
+        if name.startswith(short):
+            return full + name[len(short):]
+    return name
 
 
 def route_registry(sources) -> dict:
@@ -1480,31 +1993,57 @@ def route_registry(sources) -> dict:
 
 
 def closure_problems(sources) -> list:
-    """Écarts au registre positif fermé (liste vide : fermeture établie)."""
+    """Écarts aux registres positifs fermés (liste vide : fermeture établie
+    POUR LE GRAPHE STATIQUE, voir ses limites dans docs/v0_t08_a3.md § D.6)."""
     graph = build_graph(sources)
-    problems = [f"unresolved {where}: {what}" for where, what in graph.unresolved]
+    escapes = {}
+    problems = []
+    for where, what in graph.unresolved:
+        if what.startswith("module reference "):
+            key = (where, what[len("module reference "):])
+            escapes[key] = escapes.get(key, 0) + 1
+        else:
+            problems.append(f"unresolved {where}: {what}")
+    expected_escapes = {(_long(w), _long(m)): k for (w, m), k in EXPECTED_MODULE_ESCAPES.items()}
+    if escapes != expected_escapes:
+        problems.append(f"module references {sorted(set(escapes.items()) ^ set(expected_escapes.items()))}")
+    # 1. Inventaire exact des sites de mutation (toutes tables protégées, alias résolus).
+    inventory = mutation_inventory(sources)
+    expected = {_long(node): set(sites) for node, sites in EXPECTED_MUTATIONS.items()}
+    if inventory != expected:
+        delta = sorted(set(inventory) ^ set(expected)) + sorted(
+            node for node in set(inventory) & set(expected) if inventory[node] != expected[node])
+        problems.append(f"mutation inventory {delta}")
     sites = mutation_sites(sources)
     if sites != EXPECTED_MUTATION_SITES:
-        problems.append(f"mutation sites {sorted(sites ^ EXPECTED_MUTATION_SITES)}")
-    if graph.referrers(INSERT_E) != {W20, STAGE_C}:
-        problems.append(f"_event_row referrers {sorted(graph.referrers(INSERT_E))}")
-    if graph.referrers(STAGE_C) != {"core.product_analytics.finalization:_record"}:
-        problems.append(f"_stage_certified_event referrers {sorted(graph.referrers(STAGE_C))}")
-    for sink in (UPDATE_E, DELETE_E):
-        if graph.referrers(sink) != {"core.product_analytics.event_lifecycle:expire_event_scopes"}:
-            problems.append(f"{sink} referrers {sorted(graph.referrers(sink))}")
+        problems.append(f"E mutation sites {sorted(sites ^ EXPECTED_MUTATION_SITES)}")
+    # 2. Arêtes positives exactes : référents de toute fonction qui atteint une mutation (fermeture amont).
+    mutators = set(inventory) | set(expected)
+    ancestors = graph.ancestors(mutators)
+    pinned = {_long(node): {_long(r) for r in referrers} for node, referrers in EXPECTED_MUTATING_REFERRERS.items()}
+    if ancestors != set(pinned):
+        problems.append(f"mutating functions {sorted(ancestors ^ set(pinned))}")
+    for node in sorted(ancestors & set(pinned)):
+        if graph.referrers(node) != pinned[node]:
+            problems.append(f"referrers of {node} {sorted(graph.referrers(node) ^ pinned[node])}")
     for excluded in (W20,) + W27:
         if graph.referrers(excluded):
             problems.append(f"excluded {excluded} referenced by {sorted(graph.referrers(excluded))}")
+    # 3. Dix ROUTES : registre exact, écrivains de E et image des mutations atteintes.
     routes = route_registry(sources)
     if routes != EXPECTED_ROUTES:
         problems.append(f"routes {sorted(set(routes.items()) ^ set(EXPECTED_ROUTES.items()))}")
     for name, (module, function) in EXPECTED_ROUTES.items():
-        reached = {sink for sink in SINKS if sink in graph.reach(f"{module}:{function}")}
+        reach = graph.reach(f"{module}:{function}")
+        reached = {sink for sink in SINKS if sink in reach}
         if reached != EXPECTED_SINKS.get(name, set()):
             problems.append(f"route {name} reaches {sorted(reached)}")
+        image = {node for node in reach if node in mutators}
+        if image != {_long(node) for node in EXPECTED_ROUTE_MUTATORS[name]}:
+            problems.append(f"route {name} mutators {sorted(image)}")
+    # 4. Observations : aucune mutation atteinte, quelle que soit la table.
     for observation in OBSERVATIONS:
-        reached = [sink for sink in SINKS if sink in graph.reach(observation)]
+        reached = sorted(graph.reach(observation) & mutators)
         if observation not in graph.nodes or reached:
             problems.append(f"observation {observation} reaches {reached}")
     return problems
@@ -1516,7 +2055,16 @@ def test_l06_the_json_writers_and_the_ten_routes_are_exactly_the_closed_register
     graph = build_graph(sources)
     lines = [f"{name}: {module}.{function} -> {sorted(EXPECTED_SINKS.get(name, ())) or 'no E writer'}"
              for name, (module, function) in EXPECTED_ROUTES.items()]
-    _publish(capsys, "l06-routes", "\n".join(lines) + f"\nreference graph nodes {len(graph.nodes)}")
+    inventory = mutation_inventory(sources)
+    by_table = {}
+    for sites in inventory.values():
+        for _, table in sites:
+            by_table[table] = by_table.get(table, 0) + 1
+    _publish(capsys, "l06-routes", "\n".join(lines) + f"\nreference graph nodes {len(graph.nodes)}"
+             f"\nmutating functions {len(inventory)} sites by table {sorted(by_table.items())}"
+             f"\nupstream functions pinned {len(EXPECTED_MUTATING_REFERRERS)}"
+             f"\nedges pinned {sum(len(v) for v in EXPECTED_MUTATING_REFERRERS.values())}"
+             f"\nnegative graph fixtures {len(NEGATIVE_FIXTURES)} route fixtures {len(ROUTE_FIXTURES)}")
     # Épreuve positive : le graphe n'est pas vide de sens.
     assert INSERT_E in graph.reach("core._activity_proof_lifecycle:recover_certified_page")
     assert {UPDATE_E, DELETE_E} <= graph.reach("core._activity_event_lifecycle:expire_events_page")
@@ -1541,38 +2089,130 @@ def _with(sources, module, extra):
     return changed
 
 
-NEGATIVE_FIXTURES = {
-    "alias_call_w20": ("core.a3_fixture", "from core.product_analytics import events as anything\n\n"
-                                          "def handler(db):\n    return anything.record_event(db)"),
-    "symbol_import_w20": ("core.a3_fixture", "from core.product_analytics.events import record_event as rec\n\n"
-                                             "def handler(db):\n    return rec(db)"),
-    "intra_module_w20": ("core.product_analytics.events", "def _shortcut(db):\n    return record_event(db)"),
-    "orm_insert_elsewhere": ("core.a3_fixture", "from core.models import ProductActivityEvent\n\n"
-                                                "def forge():\n    return ProductActivityEvent(id=1)"),
-    "orm_update_elsewhere": ("core.a3_fixture", "from sqlalchemy import update\n"
-                                                "from core.models import ProductActivityEvent\n\n"
-                                                "def forge():\n    return update(ProductActivityEvent)"),
-    "sql_insert_elsewhere": ("core.a3_fixture", "def forge(conn):\n"
-                                                "    conn.execute('INSERT INTO product_activity_events VALUES (1)')"),
-    "sql_update_elsewhere": ("core.a3_fixture", "def forge(conn):\n    conn.execute(\"update public."
-                                                "product_activity_events set retention_scopes = '{}'\")"),
-    "w31_mutation": ("core.product_analytics.event_lifecycle",
-                     "def inspect_event_integrity(db, *, event_id):\n    return _prune(db, None, (), None)"),
-    "mutating_observation": ("core.product_analytics.finalization",
-                             "def observe_proof(db, *, proof_id):\n    return _record(db, None, None, None)"),
-    "w27_composed": ("core.a3_fixture", "from core import _activity_event_finalization as boundary\n\n"
-                                        "def handler(engine):\n    return boundary.finalize_in_transaction(engine)"),
-    "getattr_indirection": ("core.a3_fixture", "from core.product_analytics import events\n\n"
-                                               "def handler():\n    return getattr(events, 'record_event')"),
-    "relative_import": ("core.a3_fixture", "from .product_analytics import events\n\n"
-                                           "def handler():\n    return events"),
-    "dynamic_import": ("core.a3_fixture", "import importlib\n\n"
-                                          "def handler():\n    return importlib.import_module('core')"),
+_FIX = "core.a3_fixture"  # module HORS registre ajouté au graphe
+_INV, _REF, _OBS, _UNR, _ESC = "mutation inventory", "referrers of", "observation", "unresolved", "module references"
+NEGATIVE_FIXTURES = {  # nom: (module, code ajouté, contrôle qui doit le détecter)
+    # W20 / C / E1 : appel direct, alias, import de symbole, intramodule
+    "alias_call_w20": (_FIX, "from core.product_analytics import events as anything\n\n"
+                             "def handler(db):\n    return anything.record_event(db)", "excluded"),
+    "symbol_import_w20": (_FIX, "from core.product_analytics.events import record_event as rec\n\n"
+                                "def handler(db):\n    return rec(db)", "excluded"),
+    "intra_module_w20": ("core.product_analytics.events", "def _shortcut(db):\n    return record_event(db)",
+                         "excluded"),
+    "tuple_alias_event_row": (_FIX, "from core.product_analytics import events, finalization\n"
+                                    "ev, fz = events, finalization\n\n"
+                                    "def helper(db):\n    return ev._event_row(db)", _REF),
     "stage_from_elsewhere": ("core.product_analytics.campaign_lifecycle",
                              "from core.product_analytics import events\n\n"
-                             "def _shortcut(db):\n    return events._stage_certified_event(db)"),
+                             "def _shortcut(db):\n    return events._stage_certified_event(db)", _REF),
     "prune_from_k3": ("core.product_analytics.campaign_lifecycle",
-                      "def _shortcut(db):\n    return event_lifecycle._prune(db, None, (), None)"),
+                      "def _shortcut(db):\n    return event_lifecycle._prune(db, None, (), None)", _REF),
+    # Services sensibles appelés hors frontière propriétaire (A1 / 2C)
+    "direct_service_c": (_FIX, "from core.product_analytics import finalization\n\n"
+                               "def helper(db, proof_id):\n"
+                               "    return finalization.finalize_certified_proof(db, proof_id=proof_id)", _REF),
+    "direct_service_e1": (_FIX, "from core.product_analytics.event_lifecycle import expire_event_scopes as run\n\n"
+                                "def helper(db):\n    return run(db, event_id=None)", _REF),
+    "direct_service_s2": (_FIX, "from core.product_analytics import participation_lifecycle\n\n"
+                                "def helper(db):\n"
+                                "    return participation_lifecycle.purge_participation(db, campaign_id=None, "
+                                "user_id=None)", _REF),
+    "direct_service_k2": (_FIX, "import core.product_analytics.campaign_lifecycle as lifecycle\n\n"
+                                "def helper(db):\n"
+                                "    return lifecycle.purge_campaign_expired_proof(db, proof_id=None)", _REF),
+    "module_alias_service_k3": (_FIX, "from core.product_analytics import campaign_lifecycle\n"
+                                      "cl = campaign_lifecycle\n\n"
+                                      "def helper(db):\n    return cl.purge_campaign(db, campaign_id=None)", _REF),
+    "callback_substitution": ("core._activity_proof_lifecycle",
+                              "def _shortcut(engine, proof_id):\n"
+                              "    return _through_block_c(engine, finalization._record, proof_id)", _REF),
+    "intra_module_caller_c": ("core.product_analytics.finalization",
+                              "def _shortcut(db, ctx):\n    return _record(db, ctx, None, None)", _REF),
+    "intra_module_caller_k3": ("core.product_analytics.campaign_lifecycle",
+                               "def _shortcut(db):\n    return _delete_campaign(db, None, None)", _REF),
+    "w27_composed": (_FIX, "from core import _activity_event_finalization as boundary\n\n"
+                           "def handler(engine):\n    return boundary.finalize_in_transaction(engine)", "excluded"),
+    # Mutations W01–W15 raccordées hors frontière cible
+    "w05_wired_in_facade": ("core._activity_campaign_lifecycle", "from core.product_analytics import campaigns\n\n"
+                            "def _close(db, campaign_id):\n"
+                            "    return campaigns.close_campaign(db, campaign_id=campaign_id)", _REF),
+    "w09_wired_in_facade": ("core._activity_participation_lifecycle",
+                            "from core.product_analytics import cohort\n\n"
+                            "def _bind(db):\n    return cohort.bind_seat_to_activated_invitation(db)", _REF),
+    "w15_wired_elsewhere": (_FIX, "from core.product_analytics.participation import withdraw_participant\n\n"
+                                  "def helper(db):\n    return withdraw_participant(db)", _REF),
+    # Constructions et opérations ORM / Core, alias compris
+    "orm_insert_elsewhere": (_FIX, "from core.models import ProductActivityEvent\n\n"
+                                   "def forge():\n    return ProductActivityEvent(id=1)", _INV),
+    "orm_model_alias": (_FIX, "from core.models import ProductActivityEvent as Event\n\n"
+                              "def forge(db):\n    db.add(Event(id=1))", _INV),
+    "orm_module_alias": (_FIX, "from core import models as m\n\n"
+                               "def forge():\n    return m.ProductActivityEvent(id=1)", _INV),
+    "orm_local_alias": (_FIX, "from sqlalchemy import delete\nfrom core.models import ProductActivityEvent\n\n"
+                              "def forge(db):\n    model = ProductActivityEvent\n    db.execute(delete(model))", _INV),
+    "orm_update_elsewhere": (_FIX, "from sqlalchemy import update\nfrom core.models import ProductActivityEvent\n\n"
+                                   "def forge():\n    return update(ProductActivityEvent)", _INV),
+    "sqlalchemy_module_alias": (_FIX, "import sqlalchemy as sa\nfrom core.models import ProductCampaign\n\n"
+                                      "def forge(db):\n"
+                                      "    db.execute(sa.update(ProductCampaign).values(status='closed'))", _INV),
+    "sqlalchemy_renamed_op": (_FIX, "from sqlalchemy import insert as put\n"
+                                    "from core.models import ProductActivityEventAttribution as A\n\n"
+                                    "def forge(db):\n    db.execute(put(A))", _INV),
+    "postgresql_upsert": (_FIX, "from sqlalchemy.dialects.postgresql import insert\n"
+                                "from core.models import ProductCampaignParticipant\n\n"
+                                "def forge(db):\n"
+                                "    db.execute(insert(ProductCampaignParticipant).on_conflict_do_nothing())", _INV),
+    "core_table_op": (_FIX, "from core.models import ProductActivityEvent\n\n"
+                            "def forge(db):\n    db.execute(ProductActivityEvent.__table__.delete())", _INV),
+    "query_update_r": (_FIX, "from core.models import ProductActivityProof\n\n"
+                             "def forge(db):\n    db.query(ProductActivityProof).filter_by(status='pending')"
+                             ".update({'status': 'certified'})", _INV),
+    "query_delete_l": (_FIX, "from core.models import ProductCohortSeat\n\n"
+                             "def forge(db):\n    db.query(ProductCohortSeat).delete()", _INV),
+    "bulk_mappings": (_FIX, "from core.models import ProductActivityEvent\n\n"
+                            "def forge(db):\n    db.bulk_insert_mappings(ProductActivityEvent, [])", _INV),
+    # Mutation d'attributs de conservation d'une instance existante
+    "retention_attribute": ("core.product_analytics.campaign_lifecycle",
+                            "def _shorten(event):\n    event.retention_scopes = {}", _INV),
+    "retention_augmented": ("core.product_analytics.retention",
+                            "def _extend(event, delta):\n    event.purge_after_at += delta", _INV),
+    "retention_setattr": (_FIX, "def forge(event):\n    setattr(event, 'purge_after_at', None)", _INV),
+    # SQL textuel (constante, f-string, TRUNCATE), E et parents
+    "sql_insert_elsewhere": (_FIX, "def forge(conn):\n"
+                                   "    conn.execute('INSERT INTO product_activity_events VALUES (1)')", _INV),
+    "sql_update_elsewhere": (_FIX, "def forge(conn):\n    conn.execute(\"update public."
+                                   "product_activity_events set retention_scopes = '{}'\")", _INV),
+    "sql_delete_parent": (_FIX, "from sqlalchemy import text\n\n"
+                                "def forge(db):\n    db.execute(text('DELETE FROM product_campaigns WHERE id = :i'))",
+                          _INV),
+    "sql_fstring_parent": (_FIX, "def forge(db, where):\n    db.execute(f\"UPDATE product_campaign_participants "
+                                 "SET participation_status = 'x' WHERE {where}\")", _INV),
+    "sql_truncate": (_FIX, "def forge(db):\n    db.execute('TRUNCATE product_activity_events')", _INV),
+    # Observations mutantes (E, R, parents)
+    "w31_mutation": ("core.product_analytics.event_lifecycle",
+                     "def inspect_event_integrity(db, *, event_id):\n    return _prune(db, None, (), None)", _OBS),
+    "mutating_observation": ("core.product_analytics.finalization",
+                             "def observe_proof(db, *, proof_id):\n    return _record(db, None, None, None)", _OBS),
+    "observation_marks_r": ("core.product_analytics.finalization",
+                            "def observe_proof(db, *, proof_id):\n    return _mark_recorded(db, None, None)", _OBS),
+    "observation_deletes_p": ("core.product_analytics.participation_lifecycle",
+                              "def observe_participation_purge(db, *, campaign_id, user_id):\n"
+                              "    return _delete(db, None)", _OBS),
+    "observation_changes_c": ("core.product_analytics.campaign_lifecycle",
+                              "def observe_campaign_purge(db, *, campaign_id):\n"
+                              "    campaign = _campaign(db, campaign_id)\n    campaign.status = 'closed'\n"
+                              "    return campaign", _OBS),
+    # Indirections non suivies
+    "getattr_indirection": (_FIX, "from core.product_analytics import events\n\n"
+                                  "def handler():\n    return getattr(events, 'record_event')", _UNR),
+    "model_name_indirection": (_FIX, "from core import models\n\n"
+                                     "def forge():\n    return getattr(models, 'ProductActivityEvent')()", _UNR),
+    "module_value_escape": (_FIX, "from core.product_analytics import events\n\n"
+                                  "def handler():\n    return [events]", _ESC),
+    "relative_import": (_FIX, "from .product_analytics import events\n\n"
+                              "def handler():\n    return events", _UNR),
+    "dynamic_import": (_FIX, "import importlib\n\n"
+                             "def handler():\n    return importlib.import_module('core')", _UNR),
 }
 ROUTE_FIXTURES = {
     "eleventh_route": ("    Route(CERTIFIED, pb, \"recover_certified_page\"",
@@ -1585,12 +2225,15 @@ ROUTE_FIXTURES = {
 
 
 @pytest.mark.parametrize("fixture", sorted(NEGATIVE_FIXTURES))
-def test_l06_each_negative_graph_fixture_is_detected(fixture):
-    module, extra = NEGATIVE_FIXTURES[fixture]
+def test_l06_each_negative_graph_fixture_is_detected_by_its_own_control(fixture):
+    """VARIANTE DÉGRADÉE par composition ordinaire : le contrôle NOMMÉ la
+    détecte (discriminant), le registre réel restant conforme."""
+    module, extra, control = NEGATIVE_FIXTURES[fixture]
     sources = production_sources()
-    if module == "core.product_analytics.campaign_lifecycle":
-        assert "from core.product_analytics import" in sources[module]
-    assert closure_problems(_with(sources, module, extra)) != [], fixture
+    assert module == _FIX or module in sources, fixture
+    ast.parse(extra)  # code Python valide
+    problems = closure_problems(_with(sources, module, extra))
+    assert any(problem.startswith(control) for problem in problems), (fixture, problems)
 
 
 @pytest.mark.parametrize("fixture", sorted(ROUTE_FIXTURES))
@@ -1795,6 +2438,316 @@ def test_l06_the_share_lock_of_the_protocol_requires_an_update_right_on_the_pare
                         "residual_update": "allowed"}
 
 
+# --------------------------------------------------------------------------
+# A3-L06 / L11 — Principaux de CONNEXION synthétiques non privilégiés
+# (B03) : identité initiale et effective prouvées, SET ROLE, propriétaire,
+# révocation, refus réels, écrivain protocolaire positif et droits résiduels.
+# --------------------------------------------------------------------------
+
+LOCK_MODES = ("FOR KEY SHARE", "FOR SHARE", "FOR NO KEY UPDATE", "FOR UPDATE")
+P_COLUMN, C_COLUMN = "notice_version", "name"  # colonnes du droit UPDATE minimal accordé au groupe d'écriture
+
+
+@pytest.fixture
+def login_principals(engine):
+    """Rôles LOGIN synthétiques (base jetable), mot de passe aléatoire jamais
+    publié, NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS. `writers` :
+    groupe NOLOGIN muni des droits du SCÉNARIO P/C S + INSERT E (INSERT sur
+    E, UPDATE d'une colonne de P et de C, SELECT) ; `member` (INHERIT) et
+    `noinherit` (NOINHERIT) en sont membres, `revoked` l'est jusqu'à
+    révocation, `outsider` n'en est pas membre. Tous : USAGE du schéma et
+    SELECT sur E/P/C seulement, en propre."""
+    names = SimpleNamespace(writers=_role_name("lwriters"), member=_role_name("member"),
+                            noinherit=_role_name("noinherit"), outsider=_role_name("outsider"),
+                            revoked=_role_name("revoked"))
+    password = uuid.uuid4().hex
+    with engine.begin() as conn:
+        assert_disposable_connection(conn)
+        owner = conn.execute(sa.text("SELECT current_user")).scalar_one()
+        conn.execute(sa.text(f"CREATE ROLE {names.writers} NOLOGIN"))
+        attributes = f"LOGIN PASSWORD '{password}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS"
+        conn.execute(sa.text(f"CREATE ROLE {names.member} {attributes} INHERIT IN ROLE {names.writers}"))
+        conn.execute(sa.text(f"CREATE ROLE {names.noinherit} {attributes} NOINHERIT IN ROLE {names.writers}"))
+        conn.execute(sa.text(f"CREATE ROLE {names.revoked} {attributes} INHERIT IN ROLE {names.writers}"))
+        conn.execute(sa.text(f"CREATE ROLE {names.outsider} {attributes} INHERIT"))
+        for role in vars(names).values():
+            conn.execute(sa.text(f"GRANT USAGE ON SCHEMA public TO {role}"))
+            conn.execute(sa.text(f"GRANT SELECT ON {EVENTS}, {P}, {C} TO {role}"))
+        conn.execute(sa.text(f"GRANT INSERT ON {EVENTS} TO {names.writers}"))
+        conn.execute(sa.text(f"GRANT UPDATE ({P_COLUMN}) ON {P} TO {names.writers}"))
+        conn.execute(sa.text(f"GRANT UPDATE ({C_COLUMN}) ON {C} TO {names.writers}"))
+    logins = {}
+
+    def login(role):
+        if role not in logins:
+            url = engine.url.set(username=role, password=password)
+            logins[role] = sa.create_engine(url, poolclass=sa.pool.NullPool,
+                                            connect_args={"application_name": "v0-a3-login"})
+        return logins[role]
+    try:
+        yield SimpleNamespace(**vars(names), owner=owner, login=login)
+    finally:
+        for created in logins.values():
+            created.dispose()
+        with engine.begin() as conn:
+            for role in (names.member, names.noinherit, names.revoked, names.outsider, names.writers):
+                conn.execute(sa.text(f"DROP OWNED BY {role}"))
+                conn.execute(sa.text(f"DROP ROLE {role}"))
+
+
+def _attempt(login, statement, *, set_role=None, **params) -> str:
+    """Instruction depuis une VRAIE connexion du principal, transaction
+    TOUJOURS annulée : 'allowed' ou le SQLSTATE du refus PostgreSQL."""
+    with login.connect() as conn:
+        transaction = conn.begin()
+        try:
+            if set_role is not None:
+                conn.execute(sa.text(f"SET LOCAL ROLE {set_role}"))
+            conn.execute(sa.text(statement), params)
+            return "allowed"
+        except sa.exc.DBAPIError as exc:
+            return exc.orig.pgcode
+        finally:
+            transaction.rollback()
+
+
+def _identity(login, set_role=None) -> dict:
+    with login.connect() as conn:
+        with conn.begin():
+            if set_role is not None:
+                conn.execute(sa.text(f"SET LOCAL ROLE {set_role}"))
+            return dict(conn.execute(sa.text(
+                "SELECT session_user::text AS initial, current_user::text AS effective, r.rolsuper, "
+                "r.rolbypassrls, r.rolcreaterole, r.rolcreatedb FROM pg_roles r WHERE r.rolname = session_user"
+            )).mappings().one())
+
+
+def test_l06_login_principals_prove_their_initial_and_effective_identity(db, login_principals, capsys):
+    roles = login_principals
+    lines = []
+    for role in (roles.member, roles.noinherit, roles.outsider):
+        seen = _identity(roles.login(role))
+        assert seen == {"initial": role, "effective": role, "rolsuper": False, "rolbypassrls": False,
+                        "rolcreaterole": False, "rolcreatedb": False}, seen
+        membership = rows(db, "SELECT pg_has_role(:r, :g, 'MEMBER') AS member, pg_has_role(:r, :g, 'USAGE') AS usage, "
+                              "pg_has_role(:r, :o, 'MEMBER') AS owner", r=role, g=roles.writers, o=roles.owner)[0]
+        lines.append(f"{role.rsplit('_', 1)[0]} initial=effective, not superuser; {dict(membership)}")
+        assert membership["owner"] is False  # jamais membre du propriétaire de montage
+    assert rows(db, "SELECT pg_has_role(:r, :g, 'MEMBER') AS m, pg_has_role(:r, :g, 'USAGE') AS u",
+                r=roles.member, g=roles.writers)[0] == {"m": True, "u": True}
+    assert rows(db, "SELECT pg_has_role(:r, :g, 'MEMBER') AS m, pg_has_role(:r, :g, 'USAGE') AS u",
+                r=roles.noinherit, g=roles.writers)[0] == {"m": True, "u": False}
+    assert rows(db, "SELECT pg_has_role(:r, :g, 'MEMBER') AS m", r=roles.outsider, g=roles.writers)[0] == {"m": False}
+    switched = _identity(roles.login(roles.noinherit), set_role=roles.writers)
+    assert (switched["initial"], switched["effective"]) == (roles.noinherit, roles.writers)  # principal initial conservé
+    owner = rows(db, "SELECT rolsuper FROM pg_roles WHERE rolname = :o", o=roles.owner)[0]["rolsuper"]
+    lines.append(f"mounting owner superuser={owner} (identité de montage du banc, jamais endossable ci-dessous)")
+    _publish(capsys, "l06-login-identity", f"pg {server_version(db)}\n" + "\n".join(lines))
+
+
+def test_l06_set_role_is_granted_to_members_only_and_never_to_the_mounting_owner(db, login_principals, capsys):
+    roles = login_principals
+    observed = {}
+    for role in (roles.member, roles.noinherit, roles.outsider):
+        login = roles.login(role)
+        label = role.rsplit("_", 1)[0].replace("oryx_a3_", "")
+        observed[f"{label}->writers"] = _attempt(login, f"SET LOCAL ROLE {roles.writers}")
+        observed[f"{label}->owner"] = _attempt(login, f"SET LOCAL ROLE {roles.owner}")
+        observed[f"{label}->session_authorization_owner"] = _attempt(
+            login, f"SET LOCAL SESSION AUTHORIZATION {roles.owner}")
+        observed[f"{label}->other_login"] = _attempt(
+            login, f"SET LOCAL ROLE {roles.outsider if role != roles.outsider else roles.member}")
+    _publish(capsys, "l06-login-set-role", f"pg {server_version(db)}\n"
+             + "\n".join(f"{k} {v}" for k, v in observed.items()))
+    assert observed == {
+        "member->writers": "allowed", "member->owner": "42501", "member->session_authorization_owner": "42501",
+        "member->other_login": "42501",
+        "noinherit->writers": "allowed", "noinherit->owner": "42501",
+        "noinherit->session_authorization_owner": "42501", "noinherit->other_login": "42501",
+        "outsider->writers": "42501", "outsider->owner": "42501", "outsider->session_authorization_owner": "42501",
+        "outsider->other_login": "42501"}
+
+
+def _login_statements(db, template_id):
+    return {
+        "insert_e": _copy_insert(db, source="id = :i"),
+        "update_e": f"UPDATE {EVENTS} SET retention_scopes = retention_scopes WHERE id = :i",
+        "delete_e": f"DELETE FROM {EVENTS} WHERE id = :i",
+        "truncate_e": f"TRUNCATE {EVENTS}",
+        "update_p_status": f"UPDATE {P} SET participation_status = participation_status",
+        "update_c_status": f"UPDATE {C} SET status = status",
+        "delete_p": f"DELETE FROM {P}",
+        "delete_c": f"DELETE FROM {C} WHERE id IS NULL",
+        "share_p": f"SELECT 1 FROM {P} FOR SHARE",
+        "share_c": f"SELECT 1 FROM {C} FOR SHARE",
+        "update_lock_c": f"SELECT 1 FROM {C} FOR UPDATE",
+        "ddl_e": f"ALTER TABLE {EVENTS} ADD COLUMN a3_probe integer",
+        "create_in_schema": "CREATE TABLE public.a3_probe (i integer)",
+    }
+
+
+DENIED_ALL = dict.fromkeys(("insert_e", "update_e", "delete_e", "truncate_e", "update_p_status", "update_c_status",
+                            "delete_p", "delete_c", "share_p", "share_c", "update_lock_c", "ddl_e",
+                            "create_in_schema"), "42501")
+SCENARIO_RIGHTS = {**DENIED_ALL, "insert_e": "allowed", "share_p": "allowed", "share_c": "allowed",
+                   "update_lock_c": "allowed"}
+
+
+def test_l06_login_principals_are_really_refused_every_write_outside_their_rights(db, clock, login_principals,
+                                                                                  capsys):
+    _, _, template = s2_json_only(db, clock)
+    roles = login_principals
+    statements = _login_statements(db, template.id)
+    before = image(db)
+    matrix = {
+        "outsider": {name: _attempt(roles.login(roles.outsider), sql, i=template.id)
+                     for name, sql in statements.items()},
+        "noinherit": {name: _attempt(roles.login(roles.noinherit), sql, i=template.id)
+                      for name, sql in statements.items()},
+        "noinherit+set_role": {name: _attempt(roles.login(roles.noinherit), sql, set_role=roles.writers,
+                                              i=template.id) for name, sql in statements.items()},
+        "member": {name: _attempt(roles.login(roles.member), sql, i=template.id) for name, sql in statements.items()},
+    }
+    _publish(capsys, "l06-login-writes", f"pg {server_version(db)}\n" + "\n".join(
+        f"{who} {name} {verdict}" for who, verdicts in matrix.items() for name, verdict in verdicts.items()))
+    assert matrix["outsider"] == DENIED_ALL
+    assert matrix["noinherit"] == DENIED_ALL  # NOINHERIT : aucun droit du groupe sans SET ROLE
+    assert matrix["noinherit+set_role"] == SCENARIO_RIGHTS
+    assert matrix["member"] == SCENARIO_RIGHTS
+    assert image(db) == before  # toutes les tentatives annulées, refus réels sans effet
+
+
+def test_l06_revocation_leaves_no_direct_or_indirect_privilege(db, clock, login_principals, capsys):
+    _, _, template = s2_json_only(db, clock)
+    roles = login_principals
+    login, insert = roles.login(roles.revoked), _copy_insert(db, source="id = :i")
+    assert _attempt(login, insert, i=template.id) == "allowed"
+    privileged(db, f"REVOKE {roles.writers} FROM {roles.revoked}")
+    after = {"insert_e": _attempt(login, insert, i=template.id),
+             "share_p": _attempt(login, f"SELECT 1 FROM {P} FOR SHARE"),
+             "set_role_writers": _attempt(login, f"SET LOCAL ROLE {roles.writers}")}
+    effective = rows(db, f"""
+        SELECT bool_or(has_table_privilege(:r, c.oid, 'INSERT') OR has_table_privilege(:r, c.oid, 'UPDATE')
+                       OR has_table_privilege(:r, c.oid, 'DELETE') OR has_table_privilege(:r, c.oid, 'TRUNCATE')
+                       OR has_any_column_privilege(:r, c.oid, 'UPDATE')) AS any_write
+          FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relname IN ({', '.join(
+              repr(t) for t in PROTECTED_TABLES)})""", r=roles.revoked)[0]["any_write"]
+    public_grants = rows(db, f"""
+        SELECT count(*) AS n FROM pg_class c, aclexplode(c.relacl) a
+         WHERE c.relnamespace = 'public'::regnamespace AND a.grantee = 0
+           AND c.relname IN ({', '.join(repr(t) for t in PROTECTED_TABLES)})""")[0]["n"]
+    default_acl = rows(db, "SELECT count(*) AS n FROM pg_default_acl")[0]["n"]
+    definers = rows(db, "SELECT count(*) AS n FROM pg_proc WHERE prosecdef "
+                        "AND pronamespace = 'public'::regnamespace")[0]["n"]
+    _publish(capsys, "l06-login-revocation", f"pg {server_version(db)}\nafter revoke {after}\n"
+             f"any write privilege {effective}\nPUBLIC grants on protected tables {public_grants}\n"
+             f"default ACL entries {default_acl}\nSECURITY DEFINER functions in public {definers}")
+    assert after == {"insert_e": "42501", "share_p": "42501", "set_role_writers": "42501"}
+    assert effective is False and public_grants == 0 and default_acl == 0 and definers == 0
+
+
+def test_l06_a_login_protocol_writer_holds_p_share_until_commit_and_keeps_residual_rights(db, clock, actors,
+                                                                                         monkeypatch, login_principals,
+                                                                                         capsys):
+    """Contrôle POSITIF : un écrivain protocolaire synthétique connecté sous
+    un principal NON privilégié muni des seuls droits du scénario (P/C S +
+    INSERT E) protège son parent jusqu'au COMMIT ; la purge S2 attend puis
+    conserve P. CE N'EST PAS une solution de fermeture L11 : le même
+    principal conserve des droits résiduels, constatés ci-dessous."""
+    a, _, template = s2_json_only(db, clock)
+    roles = login_principals
+    login = roles.login(roles.member)
+    writer = ProtocolWriter(login, campaign_id=a, user_id=USER_A, template_id=template.id,
+                            document=canonical_document(db, [a], _occurred(db, template.id)))
+    pid = PidAt(pl._participation, lambda *a_, **k: k.get("mode") == "update")
+    monkeypatch.setattr(pl, "_participation", pid)
+    holder = _hold_writer(writer)
+    assert writer.verdict == "written"
+    assert rows(actors.observer, "SELECT usename FROM pg_stat_activity WHERE pid = :p", p=writer.pid)[0][
+        "usename"] == roles.member  # l'effet est porté par le principal non privilégié
+    purge = Background(lambda: s2_purge(db, a))
+    purge.start()
+    state = await_blocked(actors.observer, pid.wait(), writer.pid, P)
+    holder.commit()
+    assert purge.outcome() == S2_BLOCKED and rows(db, f"SELECT 1 FROM {P} WHERE campaign_id = :c", c=a)
+    assert participation_orphans(db) == []
+    residual = {
+        "insert_e_without_parent_locks": _attempt(login, _copy_insert(db, source="id = :i"), i=template.id),
+        f"update_p_{P_COLUMN}": _attempt(login, f"UPDATE {P} SET {P_COLUMN} = {P_COLUMN}"),
+        f"update_c_{C_COLUMN}": _attempt(login, f"UPDATE {C} SET {C_COLUMN} = {C_COLUMN}"),
+        "lock_p_for_update": _attempt(login, f"SELECT 1 FROM {P} FOR UPDATE"),
+    }
+    _publish(capsys, "l06-login-writer", f"pg {server_version(db)}\nwriter principal non privilégié\n"
+             f"purge waits on {state['tuple_relations']} ({state['wait_event_type']})\n"
+             f"result blocked/event_scope_remaining\nresidual {residual}")
+    assert residual == dict.fromkeys(residual, "allowed")  # droits résiduels : constat L11, jamais une fermeture
+
+
+def test_l06_row_lock_privilege_scope_on_p_and_c(db, clock, login_principals, actors, capsys):
+    """Portée exacte du constat L11-C02 : pour un principal de connexion,
+    chacun des quatre modes de verrou de ligne sur P et sur C exige un
+    droit UPDATE (au moins une colonne) ; SELECT, DELETE, TRUNCATE ou INSERT
+    ne suffisent pas. Portée : verrouillage DIRECT par le principal. Un
+    verrou pris SOUS UNE AUTRE IDENTITÉ (fonction SECURITY DEFINER du
+    propriétaire) n'exige pas ce droit de l'appelant : constat de portée
+    seulement, qui reporte l'autorité sur cette identité (classe L11-C01) ;
+    aucun mécanisme n'est choisi ni retenu ici."""
+    s2_json_only(db, clock)
+    roles = login_principals
+    login = roles.login(roles.outsider)
+    observed = {}
+    for table, column in ((P, P_COLUMN), (C, C_COLUMN)):
+        short = "P" if table == P else "C"
+        for grant in ("SELECT", "DELETE", "TRUNCATE", "INSERT", f"UPDATE ({column})"):
+            if grant != "SELECT":
+                privileged(db, f"GRANT {grant} ON {table} TO {roles.outsider}")
+            for mode in LOCK_MODES:
+                observed[f"{short} {grant.split()[0]} {mode}"] = _attempt(login, f"SELECT 1 FROM {table} {mode}")
+            if grant != "SELECT":
+                privileged(db, f"REVOKE {grant.split()[0]} ON {table} FROM {roles.outsider}" if "(" not in grant
+                           else f"REVOKE UPDATE ({column}) ON {table} FROM {roles.outsider}")
+    function = f"oryx_a3_lock_{uuid.uuid4().hex[:8]}"
+    privileged(db, f"CREATE FUNCTION {function}() RETURNS integer LANGUAGE sql SECURITY DEFINER "
+                   f"SET search_path = public AS $$ SELECT count(*)::integer FROM (SELECT 1 FROM {P} FOR SHARE) s $$")
+    try:
+        with login.connect() as conn:
+            transaction = conn.begin()
+            try:
+                locked = conn.execute(sa.text(f"SELECT {function}()")).scalar_one()
+                probe = _nowait(actors.observer, f"SELECT 1 FROM {P} FOR UPDATE NOWAIT")
+            finally:
+                transaction.rollback()
+        observed["definer FOR SHARE (caller without UPDATE)"] = "allowed" if locked else "no rows"
+        observed["third party FOR UPDATE while held"] = probe
+        privileged(db, f"REVOKE EXECUTE ON FUNCTION {function}() FROM PUBLIC")
+        observed["definer after REVOKE EXECUTE"] = _attempt(login, f"SELECT {function}()")
+    finally:
+        privileged(db, f"DROP FUNCTION {function}()")
+    _publish(capsys, "l06-row-lock-scope", f"pg {server_version(db)}\n"
+             + "\n".join(f"{k} {v}" for k, v in observed.items()))
+    for short in ("P", "C"):
+        for grant in ("SELECT", "DELETE", "TRUNCATE", "INSERT"):
+            for mode in LOCK_MODES:
+                assert observed[f"{short} {grant} {mode}"] == "42501", (short, grant, mode)
+        for mode in LOCK_MODES:
+            assert observed[f"{short} UPDATE {mode}"] == "allowed", (short, mode)
+    assert observed["definer FOR SHARE (caller without UPDATE)"] == "allowed"
+    assert observed["third party FOR UPDATE while held"] == "55P03"  # verrou réellement tenu pour l'appelant
+    assert observed["definer after REVOKE EXECUTE"] == "42501"
+
+
+def _nowait(engine, statement) -> str:
+    with engine.connect() as conn:
+        transaction = conn.begin()
+        try:
+            conn.execute(sa.text(statement))
+            return "granted"
+        except sa.exc.DBAPIError as exc:
+            return exc.orig.pgcode
+        finally:
+            transaction.rollback()
+
+
 def test_l11_the_bench_identity_inventory_does_not_exclude_a_direct_writer(db, capsys):
     """Constat L11-C01 (local) : l'identité de connexion du banc, qui a aussi
     exécuté les migrations (même URL, comme core/db.py et alembic/env.py),
@@ -1828,47 +2781,160 @@ def test_l11_the_bench_identity_inventory_does_not_exclude_a_direct_writer(db, c
 # A3-L07 — Issues incertaines de C : relecture exacte, jamais de recréation
 # --------------------------------------------------------------------------
 
-@pytest.mark.parametrize("really_commit", [True, False])
-def test_l07_a_lost_ack_is_established_by_the_exact_reread_and_never_recreated(db, clock, really_commit):
+_DML = ("INSERT", "UPDATE", "DELETE", "TRUNCATE", "MERGE", "COPY")
+
+
+def _statements_of(engine):
+    """Instructions SQL émises par `engine` (texte), pour constater l'absence de DML."""
+    seen = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        seen.append(statement)
+    sa.event.listen(engine, "before_cursor_execute", capture)
+    return seen, lambda: sa.event.remove(engine, "before_cursor_execute", capture)
+
+
+def _dml_in(statements) -> list:
+    return [s.split(" WHERE")[0] for s in statements if s.lstrip().upper().startswith(_DML)]
+
+
+def _counts(db):
+    return len(rows(db, f"SELECT 1 FROM {EVENTS}")), len(rows(db, f"SELECT 1 FROM {ATTRIBUTIONS}"))
+
+
+def test_l07_a_real_commit_with_a_lost_ack_is_established_by_the_exact_reread(db, clock):
+    """COMMIT RÉEL, ACK perdu : l'issue est établie par la relecture exacte
+    (observation possédée), un seul E/A ; aucune seconde écriture."""
     proof = _certified(db)
     clock.advance(seconds=1)
-    seen, remove = _lose_commit(db, f"INSERT INTO {EVENTS}", really_commit=really_commit)
+    seen, remove = _lose_commit(db, f"INSERT INTO {EVENTS}", really_commit=True)
     try:
         outcome = pb.recover_certified_proof(db, proof_id=proof.proof_id)
     finally:
         remove()
     assert seen == ["lost"]
-    counts = (len(rows(db, f"SELECT 1 FROM {EVENTS}")), len(rows(db, f"SELECT 1 FROM {ATTRIBUTIONS}")))
-    if really_commit:
-        assert outcome.outcome == pb.FINALIZED and counts == (1, 1)  # établi par la relecture du bloc C
-    else:
-        assert outcome.outcome == pb.UNKNOWN and counts == (0, 0)  # aucun succès présumé
-        assert pb.recover_certified_proof(db, proof_id=proof.proof_id).outcome == pb.FINALIZED  # réexécution explicite
+    assert outcome == pb.LifecycleOutcome(pb.FINALIZED, fz.RECORDED, None)
+    assert _counts(db) == (1, 1)
+
+
+def test_l07_without_a_commit_nothing_is_presumed_and_nothing_is_durable(db, clock):
+    """Absence de COMMIT : issue inconnue, aucun succès présumé, image
+    durable identique (xmin compris)."""
+    proof = _certified(db)
+    clock.advance(seconds=1)
     before = image(db)
-    replay = pb.recover_certified_proof(db, proof_id=proof.proof_id)
-    assert replay.outcome != pb.FINALIZED or image(db) == before  # aucun deuxième E/A, aucune écriture
-    assert (len(rows(db, f"SELECT 1 FROM {EVENTS}")), len(rows(db, f"SELECT 1 FROM {ATTRIBUTIONS}"))) == (1, 1)
+    seen, remove = _lose_commit(db, f"INSERT INTO {EVENTS}", really_commit=False)
+    try:
+        outcome = pb.recover_certified_proof(db, proof_id=proof.proof_id)
+    finally:
+        remove()
+    assert seen == ["lost"]
+    assert outcome == pb.LifecycleOutcome(pb.UNKNOWN, "certified", pb.TECHNICAL_UNCERTAINTY)
+    assert image(db) == before
+
+
+@pytest.mark.parametrize("state", ["certified", "recorded"])
+def test_l07_an_observation_alone_emits_no_dml_and_changes_nothing(db, clock, state):
+    """Observation seule (`finalization.observe_proof`, unité possédée) :
+    état exact, aucune instruction DML (`_DML`), image identique."""
+    proof = _certified(db)
+    clock.advance(seconds=1)
+    if state == "recorded":
+        assert finalize(db, proof.proof_id).state == fz.RECORDED
+    before = image(db)
+    statements, remove = _statements_of(db)
+    try:
+        observed = committed(db, lambda s: fz.observe_proof(s, proof_id=proof.proof_id))
+    finally:
+        remove()
+    assert (observed.state, observed.reason, observed.written) == (state, None, False)
+    assert (observed.event_id is None) == (state == "certified")
+    assert _dml_in(statements) == [] and image(db) == before
+
+
+def test_l07_an_explicit_maintenance_retry_on_a_still_admissible_proof_finalizes_exactly_once(db, clock):
+    """Reprise EXPLICITE historiquement autorisée de C (récupération M,
+    preuve toujours certified et admissible) après une absence de COMMIT :
+    une seule finalisation, un seul E/A. Distincte d'une réémission
+    automatique d'une opération déjà committée (cas suivant)."""
+    proof = _certified(db)
+    clock.advance(seconds=1)
+    seen, remove = _lose_commit(db, f"INSERT INTO {EVENTS}", really_commit=False)
+    try:
+        assert pb.recover_certified_proof(db, proof_id=proof.proof_id).outcome == pb.UNKNOWN
+    finally:
+        remove()
+    assert _counts(db) == (0, 0)
+    assert pb.recover_certified_proof(db, proof_id=proof.proof_id) == pb.LifecycleOutcome(
+        pb.FINALIZED, fz.RECORDED, None)
+    assert _counts(db) == (1, 1)
+
+
+@pytest.mark.parametrize("first", ["lost_ack", "confirmed"])
+def test_l07_a_replay_after_finalization_is_not_admissible_and_emits_no_dml(db, clock, first):
+    """Rejeu après finalisation (ACK perdu ou confirmé) : issue historique
+    non mutante EXACTE, aucune instruction DML, image durable identique
+    (xmin compris), aucun second E/A."""
+    proof = _certified(db)
+    clock.advance(seconds=1)
+    if first == "lost_ack":
+        seen, remove = _lose_commit(db, f"INSERT INTO {EVENTS}", really_commit=True)
+        try:
+            pb.recover_certified_proof(db, proof_id=proof.proof_id)
+        finally:
+            remove()
+        assert seen == ["lost"]
+    else:
+        assert pb.recover_certified_proof(db, proof_id=proof.proof_id).outcome == pb.FINALIZED
+    before = image(db)
+    statements, remove = _statements_of(db)
+    try:
+        replay = pb.recover_certified_proof(db, proof_id=proof.proof_id)
+    finally:
+        remove()
+    assert replay == pb.LifecycleOutcome(pb.NOT_ADMISSIBLE, fz.RECORDED, None)
+    assert _dml_in(statements) == []
+    assert image(db) == before
+    assert _counts(db) == (1, 1)
 
 
 def test_l07_a_purge_between_the_effect_and_the_observation_is_never_claimed_nor_recreated(db, clock):
     """Effet committé, ACK perdu, puis E/A/R supprimées (FIXTURE PRIVILÉGIÉE,
-    simulation d'une purge) AVANT l'observation : issue non démontrable,
-    jamais FINALIZED, aucune recréation de E/A/R ni ajout de finalité."""
+    simulation d'une purge) AVANT l'observation : issue exacte inconnue,
+    jamais FINALIZED ; l'observation n'émet aucun DML ; aucune recréation de
+    E/A/R ; un appel ultérieur constate l'absence sans rien écrire."""
     proof = _certified(db)
     clock.advance(seconds=1)
+    statements, phase = [], []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        if phase:
+            statements.append(statement)
 
     def purged_meanwhile():
         privileged(db, f"DELETE FROM {REGISTRY} WHERE id = :i", i=proof.proof_id)
         privileged(db, f"DELETE FROM {ATTRIBUTIONS}")
         privileged(db, f"DELETE FROM {EVENTS}")
+        phase.append("observation")  # instructions suivantes : relecture du traitement seulement
+    sa.event.listen(db, "before_cursor_execute", capture)
     seen, remove = _lose_commit(db, f"INSERT INTO {EVENTS}", really_commit=True, between=purged_meanwhile)
     try:
         outcome = pb.recover_certified_proof(db, proof_id=proof.proof_id)
     finally:
         remove()
-    assert seen == ["lost"] and outcome.outcome != pb.FINALIZED
-    assert outcome.outcome in (pb.UNKNOWN, pb.ABSENT)
+        sa.event.remove(db, "before_cursor_execute", capture)
+    assert seen == ["lost"] and phase == ["observation"]
+    assert outcome == pb.LifecycleOutcome(pb.UNKNOWN, "unknown", pb.TECHNICAL_UNCERTAINTY)
+    assert _dml_in(statements) == []
     assert image(db)[EVENTS] == image(db)[ATTRIBUTIONS] == image(db)[REGISTRY] == []
+    before = image(db)
+    statements, remove = _statements_of(db)
+    try:
+        later = pb.recover_certified_proof(db, proof_id=proof.proof_id)
+    finally:
+        remove()
+    assert later == pb.LifecycleOutcome(pb.ABSENT, "absent", None)
+    assert _dml_in(statements) == [] and image(db) == before
 
 
 # --------------------------------------------------------------------------
