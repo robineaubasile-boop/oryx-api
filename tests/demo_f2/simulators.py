@@ -1,0 +1,232 @@
+"""Simulateurs des cinq fournisseurs externes de F2 (démonstration J2-A).
+
+Ils remplacent UNIQUEMENT les appels sortants (Supabase, Resend, EODHD, FMP,
+Claude) ; tous les mécanismes Oryx (opérations, OTP hachés, quotas
+anti-abus, sessions, CSRF, provenance, autorisation, réservations B1,
+finalisation C1-B, livraison C2) restent ceux du véritable backend.
+
+- Supabase / Resend : doubles EXISTANTS de tests/f2_support.py (FakeSupabase,
+  FakeMailer), étendus de deux comportements propres à la démonstration :
+  sujet Supabase DÉTERMINISTE (uuid5 de l'adresse, stable d'un processus à
+  l'autre) et boîte d'envoi locale (outbox.jsonl, 0600, dans le répertoire
+  d'état) où l'opérateur lit le code OTP « reçu par e-mail ». Le code n'est
+  écrit nulle part ailleurs (ni journal, ni sortie standard).
+- EODHD / FMP / Claude : mêmes interfaces de transport que les doubles de
+  tests/authz_f2_pr9b2_support.py (search / fundamentals / realtime,
+  profile / ratios, create_message) ; ce module ne l'importe pas, car il
+  charge api.py (application historique) que la démonstration n'importe
+  jamais. Données : trois entreprises FICTIVES (ISIN du préfixe non
+  attribué ZZ), cours synthétiques horodatés à l'appel. Codes OTP
+  aléatoires (le double de test FakeSupabase utilise un compteur).
+- Claude simulé : réponse déterministe, étiquetée « réponse simulée », qui
+  suit la séquence construction_these (business -> moat -> chiffres ->
+  valorisation -> risques -> swot_final) d'après l'étape ouverte annoncée
+  par le VRAI prompt système d'Oryx ; aucun texte n'est inventé pour
+  l'utilisateur.
+
+Chaque appel est compté (nom de méthode seulement) pour les contrôles.
+"""
+import copy
+import json
+import re
+import secrets
+import threading
+import time
+import uuid
+
+from tests.demo_f2 import config
+from tests.f2_support import FakeMailer, FakeSupabase
+
+DEMO_NAMESPACE = uuid.UUID("6f0b1b5e-2d7a-4f43-9a5e-6a2f0d3c9b11")
+
+
+class _Calls:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.counts = {}
+
+    def hit(self, name):
+        with self._lock:
+            self.counts[name] = self.counts.get(name, 0) + 1
+
+
+CALLS = _Calls()
+
+
+# --------------------------------------------------------------------------
+# Supabase et Resend (doubles existants, sujet stable, boîte d'envoi locale)
+# --------------------------------------------------------------------------
+
+class DemoSupabase(FakeSupabase):
+    def __init__(self, probe=None):
+        super().__init__(probe)
+        # Codes OTP aléatoires (le double de test utilise un compteur prévisible).
+        self._counter = iter(lambda: secrets.randbelow(10 ** 8), None)
+
+    def subject_for(self, email):
+        return self.subjects.setdefault(email, str(uuid.uuid5(DEMO_NAMESPACE, email)))
+
+    def generate_email_otp(self, email):
+        CALLS.hit("supabase.generate_email_otp")
+        return super().generate_email_otp(email)
+
+    def verify_email_otp(self, email, code):
+        CALLS.hit("supabase.verify_email_otp")
+        return super().verify_email_otp(email, code)
+
+
+class DemoMailer(FakeMailer):
+    """Résultat du FakeMailer, plus une ligne {to, code, sent_at} dans la
+    boîte d'envoi locale (lecture par l'opérateur ou le contrôle)."""
+
+    _lock = threading.Lock()
+
+    def send_otp(self, *, to, code, idempotency_key):
+        CALLS.hit("resend.send_otp")
+        result = super().send_otp(to=to, code=code, idempotency_key=idempotency_key)
+        path = config.state_dir() / "outbox.jsonl"
+        line = json.dumps({"to": to, "code": code, "sent_at": time.time()}) + "\n"
+        with self._lock:
+            existing = config.read_private(path) + "\n" if path.exists() else ""
+            config.write_private(path, existing + line)
+        return result
+
+
+def read_outbox_code(email: str) -> str:
+    """Dernier code OTP envoyé à email (boîte d'envoi locale de la démo)."""
+    path = config.state_dir() / "outbox.jsonl"
+    codes = [json.loads(line)["code"] for line in config.read_private(path).splitlines()
+             if line.strip() and json.loads(line)["to"] == email]
+    if not codes:
+        raise LookupError("aucun code envoyé à cette adresse")
+    return codes[-1]
+
+
+# --------------------------------------------------------------------------
+# Données financières synthétiques (entreprises fictives)
+# --------------------------------------------------------------------------
+
+def _company(code, exchange, name, sector, isin, price, revenue, margin, fcf, cash, debt, equity, shares):
+    return {"code": code, "exchange": exchange, "symbol": f"{code}.{exchange}", "name": name, "sector": sector,
+            "isin": isin, "price": price, "revenue": revenue, "margin": margin, "fcf": fcf, "cash": cash,
+            "debt": debt, "equity": equity, "shares": shares}
+
+
+COMPANIES = (
+    _company("ORXA", "PA", "Orexia Systemes SA", "Technology", "ZZDEMO000001", 84.2,
+             (4_200_000_000, 3_800_000_000, 3_350_000_000), 0.21, 610_000_000, 1_900_000_000, 700_000_000,
+             5_100_000_000, 120_000_000),
+    _company("VELU", "PA", "Velunor Energies SA", "Utilities", "ZZDEMO000002", 23.75,
+             (11_500_000_000, 11_900_000_000, 10_800_000_000), 0.09, 480_000_000, 600_000_000, 7_400_000_000,
+             9_800_000_000, 410_000_000),
+    _company("KAMB", "AS", "Kambrel Foods NV", "Consumer Defensive", "ZZDEMO000003", 41.1,
+             (6_700_000_000, 6_450_000_000, 6_200_000_000), 0.14, 520_000_000, 350_000_000, 1_600_000_000,
+             3_900_000_000, 180_000_000),
+)
+BY_SYMBOL = {c["symbol"]: c for c in COMPANIES}
+TICKERS = tuple(BY_SYMBOL)
+
+
+def _search_rows(query: str) -> list:
+    q = (query or "").strip().upper()
+    rows = []
+    for c in COMPANIES:
+        if q in (c["symbol"], c["code"]) or c["name"].upper().startswith(q):
+            rows.append({"Code": c["code"], "Exchange": c["exchange"], "Name": c["name"], "Type": "Common Stock",
+                         "Country": "France" if c["exchange"] == "PA" else "Netherlands", "Isin": c["isin"]})
+    return rows
+
+
+def _fundamentals(c: dict) -> dict:
+    r0, r1, r2 = c["revenue"]
+    operating = round(r0 * c["margin"])
+    return {
+        "General": {"Code": c["code"], "Exchange": c["exchange"], "Name": c["name"], "Sector": c["sector"],
+                    "CurrencyCode": "EUR", "ISIN": c["isin"], "UpdatedAt": "2026-12-01"},
+        "Highlights": {"ReturnOnEquityTTM": round(operating * 0.75 / c["equity"], 4),
+                       "EarningsShare": round(operating * 0.75 / c["shares"], 2)},
+        "SharesStats": {"SharesOutstanding": c["shares"]},
+        "Financials": {
+            "Income_Statement": {"yearly": {
+                "2025-12-31": {"totalRevenue": str(r0), "operatingIncome": str(operating),
+                               "grossProfit": str(round(r0 * (c["margin"] + 0.3))),
+                               "incomeTaxExpense": str(round(operating * 0.25)),
+                               "incomeBeforeTax": str(operating), "currency_symbol": "EUR"},
+                "2024-12-31": {"totalRevenue": r1, "currency_symbol": "EUR"},
+                "2023-12-31": {"totalRevenue": r2, "currency_symbol": "EUR"}}},
+            "Balance_Sheet": {"yearly": {"2025-12-31": {
+                "cashAndShortTermInvestments": c["cash"], "shortLongTermDebtTotal": c["debt"],
+                "totalStockholderEquity": c["equity"]}}},
+            "Cash_Flow": {"yearly": {"2025-12-31": {"freeCashFlow": c["fcf"]}}},
+        },
+    }
+
+
+class DemoEodhd:
+    """Interface de core.decryptage_providers.EodhdTransport."""
+
+    def search(self, query, *, timeout_s):
+        CALLS.hit("eodhd.search")
+        return _search_rows(query)
+
+    def fundamentals(self, symbol, *, timeout_s):
+        CALLS.hit("eodhd.fundamentals")
+        c = BY_SYMBOL.get(symbol)
+        return copy.deepcopy(_fundamentals(c)) if c else None
+
+    def realtime(self, symbol, *, timeout_s):
+        CALLS.hit("eodhd.realtime")
+        c = BY_SYMBOL.get(symbol)
+        return {"code": symbol, "timestamp": int(time.time()), "close": c["price"]} if c else None
+
+
+class DemoFmp:
+    """Interface de core.decryptage_providers.FmpTransport."""
+
+    def profile(self, symbol, *, timeout_s):
+        CALLS.hit("fmp.profile")
+        c = BY_SYMBOL.get(symbol)
+        return [{"symbol": symbol, "companyName": c["name"], "sector": c["sector"], "currency": "EUR",
+                 "price": c["price"], "isin": c["isin"]}] if c else []
+
+    def ratios(self, symbol, *, timeout_s):
+        CALLS.hit("fmp.ratios")
+        c = BY_SYMBOL.get(symbol)
+        if not c:
+            return []
+        return [{"symbol": symbol, "date": "2025-12-31", "period": "FY", "reportedCurrency": "EUR",
+                 "operatingProfitMargin": c["margin"], "grossProfitMargin": c["margin"] + 0.3,
+                 "returnOnEquity": 0.12, "debtEquityRatio": round(c["debt"] / c["equity"], 3),
+                 "freeCashFlowPerShare": round(c["fcf"] / c["shares"], 2)}]
+
+
+# --------------------------------------------------------------------------
+# Claude simulé
+# --------------------------------------------------------------------------
+
+OPEN_STEP_RE = re.compile(r"Étape ACTUELLEMENT OUVERTE : Composante ([1-5])")
+NEXT_STEP = {None: "business", "1": "moat", "2": "chiffres", "3": "valorisation", "4": "risques",
+             "5": "swot_final"}
+SIMULATED_PREFIX = "[Réponse IA simulée — démonstration Oryx, aucune analyse réelle] "
+QUESTIONS = {
+    "business": "Commençons par le **business**. Avec tes mots : que vend cette entreprise, et à qui ?",
+    "moat": "Passons à l'**avantage concurrentiel**. Qu'est-ce qui empêcherait un concurrent de la copier ?",
+    "chiffres": "Regardons les **chiffres clés**. Que t'inspirent la croissance du chiffre d'affaires et la marge ?",
+    "valorisation": "Parlons **valorisation**. Le prix actuel te paraît-il exigeant au regard de ces chiffres ?",
+    "risques": "Dernière étape avant la synthèse : quels **risques** pourraient invalider ta thèse ?",
+    "swot_final": "Voici la **synthèse** de ton raisonnement. Ta thèse est enregistrée : tu pourras la relire.",
+}
+
+
+def simulated_reply(system: str) -> str:
+    match = OPEN_STEP_RE.search(system or "")
+    step = NEXT_STEP[match.group(1) if match else None]
+    return f"{SIMULATED_PREFIX}{QUESTIONS[step]}\n<!--ORYX_STEP:{step}-->"
+
+
+class DemoClaude:
+    """Interface de core.decryptage_providers.ClaudeTransport."""
+
+    def create_message(self, *, model, system, user, max_tokens, timeout_s):
+        CALLS.hit("claude.create_message")
+        return {"stop_reason": "end_turn", "content": [{"type": "text", "text": simulated_reply(system)}]}
