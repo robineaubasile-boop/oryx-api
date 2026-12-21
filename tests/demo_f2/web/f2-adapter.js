@@ -43,6 +43,14 @@
 	const V2 = '/api/v2';
 	const GENERATION_KEY = 'oryx_demo_f2_generation_id';
 	const RESERVATIONS_KEY = 'oryx_demo_f2_reservations';
+	// sessionStorage, le temps d'un rechargement : code NON secret du message
+	// à afficher au retour sur le panneau de connexion (liste fermée).
+	const NOTICE_KEY = 'oryx_demo_f2_notice';
+	const NOTICES = {
+		logged_out: 'Déconnexion confirmée par F2.',
+		session_lost: 'Session expirée ou révoquée : reconnecte-toi.',
+		unreachable: 'F2 injoignable : session locale fermée, reconnecte-toi.',
+	};
 	const TURN_ACCEPTED_RETRIES = 40;
 	const TURN_ACCEPTED_DELAY_MS = 250;
 	// Entreprises FICTIVES de la démonstration (mêmes que
@@ -68,6 +76,34 @@
 	let releaseReady;
 	const ready = new Promise(resolve => { releaseReady = resolve; });
 	const positionRevisions = new Map();  // position_id -> position_revision (chaîne)
+	// Positions telles que F2 les a confirmées (liste relue ou réponse de
+	// mutation confirmée) : SEULE source de l'affichage du portefeuille.
+	let confirmedPositions = [];
+	let restarting = false;
+
+	// Tout l'état navigateur de l'interface (clés oryx_*, dont les clés
+	// historiques de web-v2 : conversations, outbox d'ACK, niveau...).
+	function purgeUserState() {
+		for (const storage of [localStorage, sessionStorage]) {
+			for (const key of Object.keys(storage)) if (key.startsWith('oryx_')) storage.removeItem(key);
+		}
+	}
+
+	// Fin de session côté navigateur : purge, puis rechargement complet (aucun
+	// état en mémoire de web-v2 ne survit : DOM, conversations, portefeuille).
+	function restart(noticeCode) {
+		if (restarting) return;
+		restarting = true;
+		purgeUserState();
+		if (NOTICES[noticeCode]) sessionStorage.setItem(NOTICE_KEY, noticeCode);
+		location.reload();
+	}
+
+	const startNotice = NOTICES[sessionStorage.getItem(NOTICE_KEY)] || '';
+	sessionStorage.removeItem(NOTICE_KEY);
+	// Sans session : aucun reste d'un utilisateur précédent n'est laissé au
+	// script web-v2, qui s'exécute juste après.
+	if (!generationId) purgeUserState();
 
 	// Aucune migration historique (localStorage -> /api/user/...) et aucun
 	// cache de portefeuille d'une session précédente : la source de vérité est
@@ -167,6 +203,11 @@
 	async function loadProfile() {
 		const r = await f2('GET', V2 + '/me');
 		if (r.status === 200) {
+			// Une autre identité derrière la même page : perte de session.
+			if (profile && r.data && r.data.user_id !== profile.user_id) {
+				sessionLost();
+				return 'login';
+			}
 			profile = r.data;
 			return 'ok';
 		}
@@ -192,10 +233,7 @@
 	}
 
 	function sessionLost() {
-		if (!isReady) return;
-		setGeneration(null);
-		sessionBar(false);
-		showPanel('login', 'Session expirée ou révoquée : reconnecte-toi.');
+		restart('session_lost');
 	}
 
 	const AUTH_MESSAGES = {
@@ -254,14 +292,25 @@
 		return enter();
 	}
 
+	// Déconnexion : réussie SEULEMENT sur 200 {"status": "logged_out"}.
+	// 401 : F2 ne reconnaît aucune session valide (jamais présenté comme une
+	// déconnexion réussie). Tout autre résultat : la session reste active,
+	// rien n'est effacé, l'utilisateur est prévenu et peut réessayer.
 	async function logout() {
-		if (generationId) await f2('POST', AUTH + '/logout', { body: { generation_id: generationId } }).catch(() => null);
-		setGeneration(null);
-		// Aucun état d'un utilisateur ne survit à sa déconnexion dans ce navigateur.
-		for (const storage of [localStorage, sessionStorage]) {
-			for (const key of Object.keys(storage)) if (key.startsWith('oryx_')) storage.removeItem(key);
+		let r = null;
+		try {
+			r = await f2('POST', AUTH + '/logout', { body: { generation_id: generationId } });
+		} catch (e) {}
+		if (r && r.status === 200 && r.data && r.data.status === 'logged_out') {
+			restart('logged_out');
+			return true;
 		}
-		location.reload();
+		if (r && r.status === 401) {
+			restart('session_lost');
+			return true;
+		}
+		notify('Déconnexion non confirmée par F2 : ta session reste active. Réessaie.');
+		return false;
 	}
 
 	// -----------------------------------------------------------------------
@@ -273,6 +322,14 @@
 	panel.setAttribute('aria-label', 'Connexion Oryx (démonstration F2)');
 	const bar = document.createElement('div');
 	bar.id = 'oryx-demo-f2-bar';
+	// Avertissement hors panneau (déconnexion ou portefeuille non confirmés).
+	const notice = document.createElement('div');
+	notice.id = 'oryx-demo-f2-notice';
+	notice.setAttribute('role', 'alert');
+
+	function notify(text) {
+		notice.textContent = text || '';
+	}
 
 	function el(tag, attrs = {}, text = null) {
 		const node = document.createElement(tag);
@@ -354,7 +411,11 @@
 		if (!visible) return;
 		bar.appendChild(el('span', {}, 'Démonstration F2 — connecté·e'));
 		const out = el('button', { type: 'button', id: 'oryx-demo-f2-logout' }, 'Déconnexion');
-		out.addEventListener('click', () => { out.disabled = true; logout(); });
+		out.addEventListener('click', async () => {
+			out.disabled = true;
+			notify('');
+			if (!(await logout())) out.disabled = false;
+		});
 		bar.appendChild(out);
 	}
 
@@ -389,32 +450,52 @@
 	async function listPositions() {
 		const r = await f2('GET', V2 + '/me/portfolio');
 		if (r.status !== 200 || !r.data || !Array.isArray(r.data.positions)) return null;
-		return r.data.positions.map(legacyPosition);
+		confirmedPositions = r.data.positions.map(legacyPosition);
+		return confirmedPositions;
 	}
 
-	// Après toute mutation (réussie ou non) : l'affichage est réaligné sur F2,
-	// jamais sur une position créée localement par le repli historique.
-	async function resyncPortfolio() {
-		const positions = await listPositions();
-		if (positions === null) return;
-		portfolioPositions = positions;  // eslint-disable-line no-undef -- état global de web-v2
+	// web-v2 modifie son tableau global portfolioPositions de lui-même (ajout
+	// local, modification en place, retrait) AVANT de l'afficher, quel que
+	// soit le résultat serveur. L'adaptateur le remplace par une copie de
+	// l'état confirmé par F2 (appelé par savePortfolio, remplacé ci-dessous).
+	function showConfirmedPortfolio() {
+		portfolioPositions = confirmedPositions.map(p => Object.assign({}, p));  // eslint-disable-line no-undef -- état global de web-v2
 		localStorage.removeItem('oryx_v2_portfolio');
+	}
+
+	// Après toute mutation : relecture F2 ; en cas d'échec, l'état confirmé
+	// précédent reste affiché (jamais une valeur locale).
+	async function resyncPortfolio() {
+		try {
+			await listPositions();
+		} catch (e) {}
+		showConfirmedPortfolio();
 		renderPortfolio();  // eslint-disable-line no-undef
 	}
 
+	const PORTFOLIO_NOT_CONFIRMED = 'Position non enregistrée : F2 n\'a pas confirmé l\'opération. Le portefeuille affiché est celui enregistré dans F2.';
+
 	// Mutation idempotente : même X-Oryx-Operation-Id pour un renvoi réseau.
+	// Jamais d'exception vers web-v2 (son repli créerait une position locale).
 	async function portfolioMutation(method, path, body, revision) {
 		const headers = { 'X-Oryx-Operation-Id': newUuid() };
 		if (revision !== undefined) headers['X-Oryx-Expected-Revision'] = revision;
-		let lastError = null;
 		for (let attempt = 0; attempt < 2; attempt++) {
 			try {
 				return await f2(method, path, { body, headers });
-			} catch (err) {
-				lastError = err;
-			}
+			} catch (err) {}
 		}
-		throw lastError;
+		return { status: 503, data: { error: 'network_error' } };
+	}
+
+	function confirmed(r, status, outcome) {
+		return r.status === status && r.data && r.data.outcome === outcome;
+	}
+
+	function afterMutation(ok, r) {
+		notify(ok ? '' : PORTFOLIO_NOT_CONFIRMED);
+		setTimeout(resyncPortfolio, 0);
+		return ok ? null : json(r.status >= 400 ? r.status : 503, { detail: r.data });
 	}
 
 	async function userState() {
@@ -422,6 +503,7 @@
 		const outcome = await loadProfile();
 		if (outcome !== 'ok') return json(401, { detail: 'session_invalid' });
 		const portfolio = await listPositions();
+		if (portfolio === null) notify('Portefeuille indisponible : F2 n\'a pas répondu.');
 		return json(200, { level: profile.level, portfolio: portfolio || [] });
 	}
 
@@ -444,23 +526,31 @@
 	async function createPosition(body) {
 		await ready;
 		const r = await portfolioMutation('POST', V2 + '/me/portfolio', positionBody(body));
-		setTimeout(resyncPortfolio, 0);
-		if (r.status === 201 && r.data && r.data.position) return json(201, legacyPosition(r.data.position));
-		return json(r.status, { detail: r.data });
+		const ok = confirmed(r, 201, 'created') && !!r.data.position;
+		if (ok) {
+			const created = legacyPosition(r.data.position);
+			confirmedPositions = confirmedPositions.filter(p => String(p.id) !== String(created.id)).concat([created]);
+		}
+		return afterMutation(ok, r) || json(201, legacyPosition(r.data.position));
 	}
 
 	async function replacePosition(id, body) {
 		await ready;
 		const r = await portfolioMutation('PUT', `${V2}/me/portfolio/${id}`, positionBody(body), positionRevisions.get(id) || '0');
-		setTimeout(resyncPortfolio, 0);
-		return json(r.status, r.status === 200 ? legacyPosition(r.data.position) : { detail: r.data });
+		const ok = confirmed(r, 200, 'replaced') && !!r.data.position;
+		if (ok) {
+			const replaced = legacyPosition(r.data.position);
+			confirmedPositions = confirmedPositions.map(p => (String(p.id) === String(replaced.id) ? replaced : p));
+		}
+		return afterMutation(ok, r) || json(200, legacyPosition(r.data.position));
 	}
 
 	async function deletePosition(id) {
 		await ready;
 		const r = await portfolioMutation('DELETE', `${V2}/me/portfolio/${id}`, undefined, positionRevisions.get(id) || '0');
-		setTimeout(resyncPortfolio, 0);
-		return json(r.status, { detail: r.data });
+		const ok = confirmed(r, 200, 'deleted');
+		if (ok) confirmedPositions = confirmedPositions.filter(p => String(p.id) !== String(id));
+		return afterMutation(ok, r) || json(200, { outcome: 'deleted' });
 	}
 
 	const DECRYPTAGE_MESSAGES = {
@@ -576,6 +666,7 @@
 	function adaptInterface() {
 		document.body.appendChild(panel);
 		document.body.appendChild(bar);
+		document.body.appendChild(notice);
 		document.body.classList.add('oryx-demo-f2');
 		// Sélection d'une entreprise fictive : puces Décrypter.
 		const chips = document.getElementById('chips-decrypter');
@@ -618,7 +709,7 @@
 	// globale du script web-v2, exécuté après cet adaptateur ; elle est
 	// remplacée une fois ce script chargé.
 	document.addEventListener('DOMContentLoaded', () => {
-		window.savePortfolio = function () { localStorage.removeItem('oryx_v2_portfolio'); };
+		window.savePortfolio = showConfirmedPortfolio;
 		localStorage.removeItem('oryx_v2_portfolio');
 	});
 	window.__oryxDemoF2 = Object.freeze({
@@ -626,10 +717,26 @@
 		isReady: () => isReady,
 	});
 
+	// Autre onglet : connexion, déconnexion ou perte de session (la
+	// génération partagée change) -> rechargement de celui-ci, qui n'affiche
+	// plus l'état de l'ancienne session. Pas de purge ici : l'autre onglet
+	// est l'auteur du changement.
+	window.addEventListener('storage', (e) => {
+		if ((e.key === GENERATION_KEY || e.key === null) && e.newValue !== generationId && !restarting) {
+			restarting = true;
+			location.reload();
+		}
+	});
+
 	(async () => {
-		try {
-			if (generationId && (await resolveSession())) return enter();
-		} catch (e) {}
-		showPanel('login');
+		if (generationId) {
+			try {
+				if (await resolveSession()) return enter();
+				return restart('session_lost');
+			} catch (e) {
+				return restart('unreachable');
+			}
+		}
+		showPanel('login', startNotice);
 	})();
 })();

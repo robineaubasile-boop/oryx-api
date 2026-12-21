@@ -73,6 +73,15 @@ async function shot(page, name) {
 	if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + '.png'), fullPage: false });
 }
 
+// Attente bornée qui ne lève pas : le contrôle qui suit conclut.
+// Prédicats toujours en fonction (une chaîne serait évaluée par eval,
+// que la CSP de la page refuse).
+async function settleOn(page, fn, arg = null, timeout = 5_000) {
+	await page.waitForFunction(fn, arg, { timeout }).catch(() => null);
+}
+const noticeMatches = (source) => new RegExp(source).test((document.getElementById('oryx-demo-f2-notice') || {}).textContent || '');
+const NOTICE = () => (document.getElementById('oryx-demo-f2-notice') || {}).textContent || '';
+
 async function openTool(page, tool) {
 	await page.click('#menu-btn');
 	await page.click(`.tool-item[data-tool="${tool}"]`);
@@ -114,6 +123,7 @@ async function main() {
 	const page = await context.newPage();
 	const requests = [];
 	const consoleErrors = [];
+	let aborted = 0;  // requêtes coupées volontairement (scénarios sans confirmation F2)
 	page.on('request', (r) => requests.push({ url: r.url(), method: r.method() }));
 	page.on('response', (r) => { const u = new URL(r.url()); requests.push({ status: r.status(), path: u.pathname, method: r.request().method() }); });
 	page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
@@ -175,6 +185,29 @@ async function main() {
 	check('portefeuille_position_ajoutee', (await page.locator('.position-card').count()) === 1);
 	await shot(page, '4-portefeuille');
 
+	// Portefeuille sans confirmation F2 (requêtes coupées, renvoi compris) :
+	// aucune position locale, aucune suppression apparente, message explicite.
+	const cut = (method) => async (route) => {
+		if (route.request().method() !== method) return route.continue();
+		aborted++;
+		return route.abort();
+	};
+	await page.route('**/api/v2/me/portfolio', cut('POST'));
+	await page.fill('#pf-ticker', 'VELU.PA');
+	await page.fill('#pf-quantite', '5');
+	await page.click('#pf-add-btn');
+	await settleOn(page, noticeMatches, 'non enregistrée');
+	await page.waitForTimeout(500);
+	check('portefeuille_ajout_non_confirme_sans_position_locale', (await page.locator('.position-card').count()) === 1
+		&& !(await page.locator('.position-card-ticker:has-text("VELU.PA")').count()));
+	await page.unroute('**/api/v2/me/portfolio');
+	await page.route('**/api/v2/me/portfolio/*', cut('DELETE'));
+	await page.click('.position-card-delete');
+	await page.waitForTimeout(800);
+	check('portefeuille_suppression_non_confirmee_position_conservee', (await page.locator('.position-card').count()) === 1
+		&& /non enregistrée/.test(await page.evaluate(NOTICE)));
+	await page.unroute('**/api/v2/me/portfolio/*');
+
 	// Niveau (mutation versionnée) --------------------------------------------
 	await openTool(page, 'profil');
 	await page.click('#level-btn-avance');
@@ -205,8 +238,23 @@ async function main() {
 		&& !('oryx_v2_portfolio' in storage.local) && !stored.includes('80.5'), { local_keys: Object.keys(storage.local).sort(), session_keys: Object.keys(storage.session).sort() });
 
 	// 7. Déconnexion ------------------------------------------------------------
+	// Non confirmée par F2 (requête coupée) : jamais présentée comme réussie.
+	await page.route('**/api/auth/f2/logout', cut('POST'));
 	await page.click('#oryx-demo-f2-logout');
+	await settleOn(page, noticeMatches, 'Déconnexion non confirmée');
+	await page.waitForTimeout(500);
+	await page.unroute('**/api/auth/f2/logout');
+	check('deconnexion_non_confirmee_session_conservee', /Déconnexion non confirmée/.test(await page.evaluate(NOTICE))
+		&& await page.isVisible('#oryx-demo-f2-bar.visible')
+		&& !(await page.isVisible('#oryx-demo-f2-auth.visible'))
+		&& await page.evaluate(() => !!localStorage.getItem('oryx_demo_f2_generation_id')));
+	await page.reload();
+	await settleOn(page, () => document.querySelector('#oryx-demo-f2-bar.visible, #oryx-demo-f2-auth.visible'), null, 30_000);
+	await page.waitForTimeout(500);
+	check('deconnexion_non_confirmee_session_toujours_active_cote_f2', !(await page.isVisible('#oryx-demo-f2-auth.visible')));
+	if (await page.isVisible('#oryx-demo-f2-logout')) await page.click('#oryx-demo-f2-logout');
 	await page.waitForSelector('#oryx-demo-f2-auth.visible[data-mode="login"]', { timeout: 30_000 });
+	check('deconnexion_confirmee_par_f2_annoncee', /Déconnexion confirmée par F2/.test(await page.innerText('.oryx-demo-f2-message')));
 	const afterLogout = await page.evaluate(() => ({ ...localStorage, ...sessionStorage }));
 	const residual = Object.keys(afterLogout).filter(k => !bootKeys.includes(k));
 	const residualText = JSON.stringify(afterLogout);
@@ -234,6 +282,42 @@ async function main() {
 	await page.waitForSelector('.position-card .position-card-ticker:has-text("ORXA.PA")');
 	check('connexion_otp_meme_utilisateur', (await page.locator('.position-card').count()) === 1
 		&& await page.evaluate(() => localStorage.getItem('oryx_level') === 'avance'));
+
+	// Perte de session (cookie de session retiré) puis autre identité (bruno)
+	// dans le même navigateur : aucune donnée d'alice accessible.
+	await context.clearCookies({ name: /^__Host-oryx-active-/ });
+	await openTool(page, 'theses');
+	await page.waitForSelector('#oryx-demo-f2-auth.visible[data-mode="login"]', { timeout: 30_000 });
+	await page.waitForTimeout(1_000);  // laisse une éventuelle purge et un rechargement se produire
+	await page.waitForSelector('#oryx-demo-f2-auth.visible[data-mode="login"]', { timeout: 30_000 });
+	const lostState = await page.evaluate(() => ({ ...localStorage, ...sessionStorage }));
+	check('perte_session_annoncee_et_etat_purge', /Session expirée ou révoquée/.test(await page.innerText('.oryx-demo-f2-message'))
+		&& !('oryx_demo_f2_generation_id' in lostState) && lostState.oryx_level !== 'avance'
+		&& !Object.keys(lostState).some(k => k === 'oryx_pending_delivery_acks_v1' || k === 'oryx_demo_f2_reservations'),
+		{ residual_keys: Object.keys(lostState).filter(k => !bootKeys.includes(k)) });
+	const bruno = invitations.bruno;
+	secrets.push(bruno.token);
+	await page.fill('#oryx-demo-f2-invitation input[name=token]', bruno.token);
+	await page.click('#oryx-demo-f2-invitation button');
+	await page.waitForSelector('#oryx-demo-f2-auth[data-mode="link"]');
+	await page.fill('#oryx-demo-f2-link input[name=email]', bruno.email);
+	await page.click('#oryx-demo-f2-link button');
+	await page.waitForSelector('#oryx-demo-f2-auth[data-mode="link-code"]');
+	const brunoCode = await waitForCode(bruno.email, null);
+	secrets.push(brunoCode);
+	await page.fill('#oryx-demo-f2-link-code input[name=code]', brunoCode);
+	await page.click('#oryx-demo-f2-link-code button');
+	await page.waitForSelector('#oryx-demo-f2-bar.visible');
+	await openTool(page, 'portefeuille');
+	await page.waitForSelector('.portfolio-empty');
+	const brunoPortfolio = await page.locator('.position-card').count();
+	await openTool(page, 'theses');
+	await page.waitForSelector('.theses-empty');
+	const brunoView = await page.evaluate(() => ({ messages: document.querySelectorAll('#msgs-decrypter .msg.user, #msgs-decrypter .msg.assistant').length,
+		text: document.body.innerText, storage: JSON.stringify({ ...localStorage, ...sessionStorage }), level: localStorage.getItem('oryx_level') }));
+	check('autre_identite_sans_donnee_precedente', brunoPortfolio === 0 && brunoView.messages === 0
+		&& !brunoView.text.includes('ORXA.PA') && !brunoView.storage.includes(thesisText.trim().slice(0, 40))
+		&& brunoView.level !== 'avance');
 	await page.click('#oryx-demo-f2-logout');
 	await page.waitForSelector('#oryx-demo-f2-auth.visible[data-mode="login"]');
 
@@ -245,14 +329,16 @@ async function main() {
 	check('aucune_requete_externe', external.length === 0, { external });
 	check('aucune_route_historique_appelee', legacy.length === 0, { legacy });
 	check('requetes_limitees_a_demo_et_f2', outside.length === 0, { outside: [...new Set(outside)] });
-	// Seuls refus attendus : identity_link_required juste après l'activation
-	// (contrat F2 : liaison e-mail exigée) et le code volontairement faux.
+	// Seuls refus attendus : identity_link_required juste après chaque
+	// activation (contrat F2 : liaison e-mail exigée), le code volontairement
+	// faux et la requête portée par la session retirée.
 	const failures = requests.filter(r => r.status >= 400).map(r => `${r.method} ${r.path} ${r.status}`);
-	const expected = ['GET /api/v2/me 403', 'POST /api/auth/f2/sign-in/verify 401'];
+	const expected = ['GET /api/v2/me 403', 'POST /api/auth/f2/sign-in/verify 401', 'GET /api/v2/me/analysis-overview 401',
+		'GET /api/v2/me 403'];
 	check('refus_f2_limites_aux_cas_attendus', JSON.stringify(failures) === JSON.stringify(expected), { failures });
-	const unexpectedConsole = consoleErrors.filter(m => !/^Failed to load resource: the server responded with a status of (403|401) /.test(m));
+	const unexpectedConsole = consoleErrors.filter(m => !/^Failed to load resource: (the server responded with a status of (403|401) |net::ERR_FAILED)/.test(m));
 	check('aucune_erreur_js_ni_violation_csp', unexpectedConsole.length === 0
-		&& consoleErrors.length - unexpectedConsole.length === expected.length, { console_errors: unexpectedConsole.slice(0, 5) });
+		&& consoleErrors.length - unexpectedConsole.length === expected.length + aborted, { console_errors: unexpectedConsole.slice(0, 5) });
 	const summary = { checks: results.length, failed: results.filter(r => !r.ok).map(r => r.check),
 		f2_requests: seen.filter(u => /^\/api\//.test(u.pathname)).length, refused_locally: [...new Set(await refusedLocally())] };
 	const text = JSON.stringify({ results, summary });

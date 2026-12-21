@@ -43,7 +43,7 @@ function jsonResponse(status, body) {
 function fakeF2(script = {}) {
 	const calls = [];
 	const state = {
-		level: 'debutant', levelRevision: '0',
+		level: 'debutant', levelRevision: '0', userId: 'srv-user',
 		positions: [{ position_id: '7', position_revision: '3', ticker: 'ORXA.PA', quantity: '10', purchase_price: '80.5',
 			target_percent: null, envelope: 'PEA', data_status: 'valid', numeric_encoding: 'binary64-decimal-v1', validation_issues: [] }],
 		turnAttempts: 0, nextPositionId: 8,
@@ -58,10 +58,13 @@ function fakeF2(script = {}) {
 			if (out !== undefined) return out;
 		}
 		const p = call.path;
+		if (state.revoked && p.startsWith('/api/v2/')) return jsonResponse(401, { error: 'session_invalid' });
+		if (state.failPortfolio && p.startsWith('/api/v2/me/portfolio')) return jsonResponse(503, { error: 'temporarily_unavailable' });
+		if (state.failList && p === '/api/v2/me/portfolio' && call.method === 'GET') return jsonResponse(503, { error: 'temporarily_unavailable' });
 		if (p === '/api/auth/f2/csrf/bootstrap') return jsonResponse(200, { csrf_token: CSRF });
 		if (p === '/api/auth/f2/session/resolve') return jsonResponse(200, { status: 'active', generation_id: call.body.generation_id });
 		if (p === '/api/auth/f2/logout') return jsonResponse(200, { status: 'logged_out' });
-		if (p === '/api/v2/me') return jsonResponse(200, { level: state.level, level_revision: state.levelRevision, user_id: 'srv-user' });
+		if (p === '/api/v2/me') return jsonResponse(200, { level: state.level, level_revision: state.levelRevision, user_id: state.userId });
 		if (p === '/api/v2/me/level') {
 			if (call.body.expected_revision !== state.levelRevision) return jsonResponse(409, { error: 'revision_conflict' });
 			state.level = call.body.level;
@@ -107,9 +110,16 @@ function fakeF2(script = {}) {
 	return { calls, state, handle };
 }
 
-function mount({ generation = GENERATION, script = {}, hash = '' } = {}) {
+// local / session : contenu initial des stockages (simulation d'un
+// rechargement : on remonte la page avec les stockages de la précédente).
+// reloads() : rechargements demandés par la page (jsdom ne navigue pas et
+// signale « Not implemented: navigation »).
+function mount({ generation = GENERATION, script = {}, hash = '', local = null, session = null, setup = null } = {}) {
 	const backend = fakeF2(script);
-	const virtualConsole = new VirtualConsole();  // navigation (reload) non implémentée par jsdom
+	if (setup) setup(backend.state);
+	const virtualConsole = new VirtualConsole();
+	let reloads = 0;
+	virtualConsole.on('jsdomError', (e) => { if (/navigation/.test(e.message)) reloads++; });
 	const dom = new JSDOM(PAGE, {
 		url: 'http://localhost/demo-f2/' + hash,
 		runScripts: 'dangerously',
@@ -118,13 +128,21 @@ function mount({ generation = GENERATION, script = {}, hash = '' } = {}) {
 		beforeParse(window) {
 			window.Response = Response;
 			window.fetch = (input, init) => backend.handle(String(input), init);
+			if (local || session) {
+				for (const [k, v] of Object.entries(local || {})) window.localStorage.setItem(k, v);
+				for (const [k, v] of Object.entries(session || {})) window.sessionStorage.setItem(k, v);
+				return;
+			}
 			window.localStorage.setItem('oryx_user_id', LEGACY_USER);
 			window.localStorage.setItem('oryx_v2_portfolio', JSON.stringify([{ id: 99, ticker: 'OLD', quantite: 1, prixAchat: 600 }]));
 			if (generation) window.localStorage.setItem('oryx_demo_f2_generation_id', generation);
 		},
 	});
 	const { window } = dom;
-	return { dom, window, document: window.document, backend, calls: backend.calls, demo: () => window.__oryxDemoF2 };
+	return { dom, window, document: window.document, backend, calls: backend.calls, demo: () => window.__oryxDemoF2,
+		reloads: () => reloads,
+		storage: () => ({ local: { ...window.localStorage }, session: { ...window.sessionStorage } }),
+		cards: () => [...window.document.querySelectorAll('.position-card .position-card-ticker')].map(n => n.textContent.split(' ')[0]) };
 }
 
 function assertOnlyF2(calls) {
@@ -317,13 +335,20 @@ test('recherche : catalogue fictif local (aucune requête, aucun cours), sélect
 	assert.strictEqual(t.calls.length, before);
 });
 
-test('session révoquée (401) : panneau de connexion, génération oubliée', async () => {
+test('session révoquée (401) : génération oubliée, état purgé, page rechargée', async () => {
 	const t = mount({ script: { 'GET /api/v2/me/analysis-overview': () => jsonResponse(401, { error: 'session_invalid' }) } });
 	await waitFor(() => t.demo() && t.demo().isReady());
 	await t.window.fetch(`/api/user/${LEGACY_USER}/theses`);
-	const panel = t.document.getElementById('oryx-demo-f2-auth');
-	assert.strictEqual(panel.dataset.mode, 'login');
+	await waitFor(() => t.reloads() > 0);
+	assert.strictEqual(t.reloads(), 1);
 	assert.strictEqual(t.window.localStorage.getItem('oryx_demo_f2_generation_id'), null);
+});
+
+test('session stockée que F2 ne reconnaît plus au démarrage : purge et rechargement', async () => {
+	const t = mount({ script: { 'POST /api/auth/f2/session/resolve': () => jsonResponse(401, { error: 'session_invalid' }) } });
+	await waitFor(() => t.reloads() > 0);
+	assert.deepStrictEqual(t.storage().session, { oryx_demo_f2_notice: 'session_lost' });
+	assert.deepStrictEqual(Object.keys(t.storage().local).filter(k => k.startsWith('oryx_')), []);
 });
 
 test('déconnexion : POST /logout avec la génération, aucun état oryx_ conservé', async () => {
@@ -336,6 +361,209 @@ test('déconnexion : POST /logout avec la génération, aucun état oryx_ conser
 	const logout = t.calls.find(c => c.path === '/api/auth/f2/logout');
 	assert.deepStrictEqual(logout.body, { generation_id: GENERATION });
 	assert.strictEqual(logout.headers['X-Oryx-CSRF'], CSRF);
+	await waitFor(() => t.reloads() > 0);
 	const keys = [...Object.keys(t.window.localStorage), ...Object.keys(t.window.sessionStorage)];
-	assert.deepStrictEqual(keys.filter(k => k.startsWith('oryx_')), []);
+	assert.deepStrictEqual(keys.filter(k => k.startsWith('oryx_')), ['oryx_demo_f2_notice']);  // code non secret du message
+});
+
+
+// ---------------------------------------------------------------------------
+// Audit J2-B : déconnexion confirmée par F2, aucune donnée d'un utilisateur
+// précédent après perte de session, portefeuille = état confirmé par F2.
+// ---------------------------------------------------------------------------
+const notice = (t) => t.document.querySelector('#oryx-demo-f2-notice');
+const authMessage = (t) => (t.document.querySelector('#oryx-demo-f2-auth .oryx-demo-f2-message') || {}).textContent || '';
+
+async function readyWithPortfolio(options = {}) {
+	const t = mount(options);
+	await waitFor(() => t.demo() && t.demo().isReady());
+	await waitFor(() => t.cards().length > 0);
+	await settle();
+	return t;
+}
+
+for (const [label, failure] of [
+	['503', () => jsonResponse(503, { error: 'temporarily_unavailable' })],
+	['403 origine', () => jsonResponse(403, { error: 'origin_refused' })],
+	['échec réseau', () => Promise.reject(new TypeError('network'))],
+]) {
+	test(`déconnexion non confirmée par F2 (${label}) : session conservée, aucun succès affiché`, async () => {
+		const t = await readyWithPortfolio({ script: { 'POST /api/auth/f2/logout': failure } });
+		const before = t.storage();
+		t.document.getElementById('oryx-demo-f2-logout').click();
+		await waitFor(() => t.calls.some(c => c.path === '/api/auth/f2/logout'));
+		await settle(120);
+		assert.strictEqual(t.reloads(), 0);
+		assert.deepStrictEqual(t.storage(), before);  // rien n'est effacé : la session F2 reste active
+		assert.ok(t.document.getElementById('oryx-demo-f2-bar').classList.contains('visible'));
+		assert.ok(!t.document.getElementById('oryx-demo-f2-auth').classList.contains('visible'));
+		assert.match(notice(t).textContent, /Déconnexion non confirmée/);
+		assert.ok(!t.document.getElementById('oryx-demo-f2-logout').disabled);  // nouvel essai possible
+	});
+}
+
+test('déconnexion confirmée (200 logged_out) : purge, rechargement, puis message de confirmation', async () => {
+	const t = await readyWithPortfolio();
+	t.document.getElementById('oryx-demo-f2-logout').click();
+	await waitFor(() => t.reloads() > 0);
+	const after = t.storage();
+	assert.deepStrictEqual(Object.keys(after.local).filter(k => k.startsWith('oryx_')), []);
+	assert.deepStrictEqual(after.session, { oryx_demo_f2_notice: 'logged_out' });
+	const next = mount({ local: after.local, session: after.session });
+	await settle(120);
+	assert.strictEqual(next.document.getElementById('oryx-demo-f2-auth').dataset.mode, 'login');
+	assert.match(authMessage(next), /Déconnexion confirmée par F2/);
+	assert.strictEqual(next.window.sessionStorage.getItem('oryx_demo_f2_notice'), null);
+	assert.strictEqual(next.calls.length, 0);
+});
+
+test('déconnexion refusée par F2 car session déjà invalide (401) : jamais présentée comme réussie', async () => {
+	const t = await readyWithPortfolio({ script: { 'POST /api/auth/f2/logout': () => jsonResponse(401, { error: 'session_invalid' }) } });
+	t.document.getElementById('oryx-demo-f2-logout').click();
+	await waitFor(() => t.reloads() > 0);
+	const after = t.storage();
+	assert.deepStrictEqual(after.session, { oryx_demo_f2_notice: 'session_lost' });
+	const next = mount({ local: after.local, session: after.session });
+	await settle(120);
+	assert.match(authMessage(next), /Session expirée ou révoquée/);
+	assert.doesNotMatch(authMessage(next), /Déconnexion confirmée/);
+});
+
+test("perte de session (401) puis connexion d'une autre identité : aucune donnée du précédent utilisateur", async () => {
+	// Utilisateur A : portefeuille, conversation Décrypter, réservation d'ACK en attente.
+	const a = await readyWithPortfolio({ script: { 'POST /api/v2/me/decryptage/ack': () => jsonResponse(503, { error: 'temporarily_unavailable' }) } });
+	a.document.getElementById('ticker-decrypter').value = 'ORXA.PA';
+	a.document.getElementById('input-decrypter').value = 'Question privée de A';
+	a.document.getElementById('send-decrypter').click();
+	await waitFor(() => a.calls.some(c => c.path === '/api/v2/me/decryptage/ack'), 800);
+	await settle();
+	assert.ok(a.window.localStorage.getItem('oryx_demo_f2_reservations'));
+	// La session de A est révoquée côté serveur.
+	a.backend.state.revoked = true;
+	await a.window.fetch(`/api/user/${LEGACY_USER}/theses`).catch(() => null);
+	await waitFor(() => a.reloads() > 0);
+	const after = a.storage();
+	assert.deepStrictEqual(Object.keys(after.local).filter(k => k.startsWith('oryx_')), []);
+	assert.deepStrictEqual(after.session, { oryx_demo_f2_notice: 'session_lost' });
+
+	// Page rechargée : connexion de B dans le même navigateur.
+	const b = mount({ local: after.local, session: after.session, setup: (st) => {
+		st.userId = 'srv-user-b';
+		st.positions = [{ position_id: '21', position_revision: '0', ticker: 'KAMB.AS', quantity: '3', purchase_price: '40', target_percent: null,
+			envelope: 'CTO', data_status: 'valid', numeric_encoding: 'binary64-decimal-v1', validation_issues: [] }];
+	}, script: {
+		'POST /api/auth/f2/sign-in/start': () => jsonResponse(202, { status: 'code_sent', operation_id: 'op-b', candidate_id: 'cand-b' }),
+		'POST /api/auth/f2/sign-in/verify': () => jsonResponse(200, { status: 'authenticated', generation_id: 'gen-b' }),
+	} });
+	await settle(120);
+	assert.match(authMessage(b), /Session expirée ou révoquée/);
+	b.document.querySelector('#oryx-demo-f2-sign-in input[name=email]').value = 'b@demo.invalid';
+	b.document.querySelector('#oryx-demo-f2-sign-in button').click();
+	await waitFor(() => b.document.getElementById('oryx-demo-f2-auth').dataset.mode === 'sign-in-code');
+	b.document.querySelector('#oryx-demo-f2-sign-in-code input[name=code]').value = '12345678';
+	b.document.querySelector('#oryx-demo-f2-sign-in-code button').click();
+	await waitFor(() => b.demo().isReady());
+	await waitFor(() => b.cards().length > 0);
+	await settle();
+	assert.deepStrictEqual(b.cards(), ['KAMB.AS']);
+	assert.strictEqual(b.document.querySelectorAll('#msgs-decrypter .msg.user, #msgs-decrypter .msg.assistant').length, 0);
+	const stored = JSON.stringify(b.storage());
+	assert.ok(!stored.includes('resv-0001') && !stored.includes('Question privée de A') && !stored.includes(GENERATION));
+	assert.ok(b.calls.filter(c => c.path.startsWith('/api/v2/')).every(c => c.headers['X-Oryx-Generation-Id'] === 'gen-b'));
+	assert.ok(!b.calls.some(c => c.path === '/api/v2/me/decryptage/ack'));  // aucune réservation de A rejouée
+});
+
+test("changement d'identité détecté sur /me (user_id différent) : traité comme une perte de session", async () => {
+	const t = await readyWithPortfolio();
+	t.backend.state.userId = 'srv-user-other';
+	await t.window.fetch(`/api/user/${LEGACY_USER}`);
+	await waitFor(() => t.reloads() > 0);
+	assert.deepStrictEqual(t.storage().session, { oryx_demo_f2_notice: 'session_lost' });
+	assert.deepStrictEqual(Object.keys(t.storage().local).filter(k => k.startsWith('oryx_')), []);
+});
+
+test("autre onglet : changement de génération -> rechargement immédiat de celui-ci", async () => {
+	const t = await readyWithPortfolio();
+	const event = new t.window.StorageEvent('storage', { key: 'oryx_demo_f2_generation_id', oldValue: GENERATION, newValue: null });
+	t.window.dispatchEvent(event);
+	await waitFor(() => t.reloads() > 0);
+	assert.strictEqual(t.reloads(), 1);
+});
+
+test('démarrage sans session : tout reste d\u2019un utilisateur précédent est purgé avant le script web-v2', async () => {
+	const t = mount({ local: { oryx_v2_session_coach: 'old', oryx_pending_delivery_acks_v1: '[{"x":1}]', oryx_demo_f2_reservations: '{"a":"b"}',
+		oryx_level: 'avance', oryx_user_id: 'old-user', other_app_key: 'kept' }, session: { oryx_v2_session_decrypter: 'old-conv' } });
+	await settle(120);
+	const { local, session } = t.storage();
+	assert.strictEqual(local.other_app_key, 'kept');
+	for (const k of ['oryx_pending_delivery_acks_v1', 'oryx_demo_f2_reservations']) assert.ok(!(k in local), k);
+	assert.notStrictEqual(local.oryx_level, 'avance');
+	assert.notStrictEqual(local.oryx_user_id, 'old-user');
+	assert.notStrictEqual(session.oryx_v2_session_decrypter, 'old-conv');
+	assert.notStrictEqual(local.oryx_v2_session_coach, 'old');
+});
+
+// Portefeuille : seules les positions confirmées par F2 sont affichées.
+const F2_DOWN = () => jsonResponse(503, { error: 'temporarily_unavailable' });
+
+test('ajout refusé par F2 : aucune position créée localement, message explicite', async () => {
+	const t = await readyWithPortfolio();
+	t.backend.state.failPortfolio = true;  // POST et relecture indisponibles
+	t.document.getElementById('pf-ticker').value = 'VELU.PA';
+	t.document.getElementById('pf-quantite').value = '5';
+	t.document.getElementById('pf-add-btn').click();
+	await waitFor(() => t.calls.filter(c => c.method === 'POST' && c.path === '/api/v2/me/portfolio').length > 0);
+	await settle(120);
+	assert.deepStrictEqual(t.cards(), ['ORXA.PA']);
+	assert.match(notice(t).textContent, /non enregistrée/);
+	assert.strictEqual(t.window.localStorage.getItem('oryx_v2_portfolio'), null);
+});
+
+test('ajout en échec réseau (renvoi compris) : aucune position fictive affichée', async () => {
+	const t = await readyWithPortfolio({ script: { 'POST /api/v2/me/portfolio': () => Promise.reject(new TypeError('network')) } });
+	t.backend.state.failList = true;
+	t.document.getElementById('pf-ticker').value = 'VELU.PA';
+	t.document.getElementById('pf-quantite').value = '5';
+	t.document.getElementById('pf-add-btn').click();
+	await waitFor(() => t.calls.filter(c => c.method === 'POST' && c.path === '/api/v2/me/portfolio').length === 2);
+	await settle(120);
+	assert.deepStrictEqual(t.cards(), ['ORXA.PA']);
+	assert.match(notice(t).textContent, /non enregistrée/);
+});
+
+test('modification refusée par F2 : valeurs confirmées conservées à l\u2019écran', async () => {
+	const t = await readyWithPortfolio();
+	t.backend.state.failPortfolio = true;
+	t.document.querySelector('.position-card-edit[data-id="7"]').click();
+	await waitFor(() => t.document.getElementById('pf-edit-quantite-7'));
+	t.document.getElementById('pf-edit-quantite-7').value = '999';
+	t.document.querySelector('.position-edit-save[data-id="7"]').click();
+	await waitFor(() => t.calls.some(c => c.method === 'PUT' && c.path === '/api/v2/me/portfolio/7'));
+	await settle(120);
+	t.document.querySelector('.position-card-edit[data-id="7"]').click();
+	await waitFor(() => t.document.getElementById('pf-edit-quantite-7'));
+	assert.strictEqual(t.document.getElementById('pf-edit-quantite-7').value, '10');
+	assert.match(notice(t).textContent, /non enregistrée/);
+});
+
+test('suppression refusée par F2 : la position reste affichée', async () => {
+	const t = await readyWithPortfolio();
+	t.backend.state.failPortfolio = true;
+	t.document.querySelector('.position-card-delete[data-id="7"]').click();
+	await waitFor(() => t.calls.some(c => c.method === 'DELETE' && c.path === '/api/v2/me/portfolio/7'));
+	await settle(120);
+	assert.deepStrictEqual(t.cards(), ['ORXA.PA']);
+	assert.match(notice(t).textContent, /non enregistrée/);
+});
+
+test('ajout confirmé par F2 : position affichée une seule fois, telle que F2 l\u2019a enregistrée', async () => {
+	const t = await readyWithPortfolio();
+	t.backend.state.failList = true;  // la position vient de la réponse 201 elle-même
+	t.document.getElementById('pf-ticker').value = 'velu.pa';
+	t.document.getElementById('pf-quantite').value = '5';
+	t.document.getElementById('pf-add-btn').click();
+	await waitFor(() => t.cards().length === 2);
+	await settle(120);
+	assert.deepStrictEqual(t.cards(), ['ORXA.PA', 'VELU.PA']);
+	assert.ok(!notice(t) || notice(t).textContent === '');
 });

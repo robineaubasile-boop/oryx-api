@@ -17,5 +17,8 @@
 #oryx-demo-f2-bar.visible { display: flex; }
 #oryx-demo-f2-bar button { font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid #78350f;
 	background: transparent; color: #78350f; cursor: pointer; }
+#oryx-demo-f2-notice { position: fixed; top: 30px; left: 12px; right: 12px; z-index: 950; background: #fee4e2;
+	color: #7a271a; border: 1px solid #fda29b; border-radius: 10px; padding: 8px 12px; font-size: 13px; }
+#oryx-demo-f2-notice:empty { display: none; }
 /* Fonctions sans route F2 dans la démonstration : masquées. */
 body.oryx-demo-f2 .thesis-delete, body.oryx-demo-f2 #pf-analyze-btn { display: none; }

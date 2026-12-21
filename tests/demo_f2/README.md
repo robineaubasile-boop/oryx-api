@@ -23,7 +23,7 @@ J2-B : l'interface **web-v2 existante** (`web-v2/index.html`, non modifiée) est
 export PYTHON=.venv-demo/bin/python      # interpréteur du verrou
 tests/demo_f2/demo.sh up                 # cluster jetable, migrations, invitations, serveur https://localhost:8443
 tests/demo_f2/demo.sh check              # 61 contrôles fonctionnels et de sécurité (≈ 70 s : intervalle OTP de 60 s)
-tests/demo_f2/demo.sh browser            # parcours web-v2 complet dans Chromium : 27 contrôles (≈ 90 s)
+tests/demo_f2/demo.sh browser            # parcours web-v2 complet dans Chromium : 34 contrôles (≈ 100 s)
 tests/demo_f2/demo.sh invitation alice   # lien d'activation à ouvrir dans le navigateur (opérateur)
 tests/demo_f2/demo.sh down               # arrêt normal + contrôle du compte rendu
 tests/demo_f2/demo.sh destroy            # suppression du cluster et de l'état
@@ -69,7 +69,9 @@ tests/demo_f2/demo.sh invitation alice   # affiche https://localhost:8443/demo-f
 
 `demo.sh browser` joue ce parcours dans Chromium (Playwright local, outil hors CI, épinglage SPKI du seul
 certificat de la démonstration) : activation, liaison, recherche, Décrypter jusqu'à la thèse, portefeuille,
-niveau, rechargement, déconnexion, connexion OTP (code faux refusé puis bon code) ; puis cookies
+niveau, rechargement, déconnexion, connexion OTP (code faux refusé puis bon code), perte de session puis
+activation de bruno dans le même navigateur ; requêtes coupées volontairement (ajout et suppression de
+position, déconnexion) pour vérifier qu'aucun succès n'est affiché sans confirmation F2 ; puis cookies
 `__Host-` HttpOnly / Secure / SameSite=Lax, `document.cookie` vide, aucun secret ni donnée financière en
 stockage navigateur, aucun état après déconnexion, aucune requête externe ni historique, aucune erreur
 JavaScript ni violation CSP. Sortie sans jeton ni code ; captures si `ORYX_DEMO_SHOTS=<répertoire>`.
@@ -83,6 +85,18 @@ JavaScript ni violation CSP. Sortie sans jeton ni code ; captures si `ORYX_DEMO_
 | `web/f2-adapter.css` | Panneau et bandeau de session ; masque la suppression de thèse et l'analyse de portefeuille (sans route F2). |
 | `web/browser_check.js` | Contrôle navigateur réel (local, hors CI). |
 | `tests/web/demo_f2_adapter.test.js` | Contrats de l'adaptateur sous jsdom (CI, job `web`). |
+
+Règles de l'adaptateur (audit J2-B) :
+
+- **Déconnexion** : réussie seulement sur `200 {"status": "logged_out"}` (purge, rechargement, « Déconnexion
+  confirmée par F2 »). `401` : présentée comme une session expirée, jamais comme une déconnexion. Tout autre
+  résultat (refus, 503, réseau) : rien n'est effacé, la session reste active, un avertissement est affiché.
+- **Perte de session** (401 sur `/api/v2/*`, session stockée refusée au démarrage, `user_id` différent sur
+  `/me`, changement de génération dans un autre onglet) : purge de toutes les clés `oryx_*` puis
+  rechargement complet ; au démarrage sans session, tout reste `oryx_*` est purgé avant le script web-v2.
+- **Portefeuille** : l'affichage est toujours une copie des positions confirmées par F2 (liste relue, ou
+  réponse `201 created` / `200 replaced` / `200 deleted`) ; une mutation non confirmée ne crée, ne modifie
+  ni ne retire rien à l'écran et affiche « Position non enregistrée ».
 
 Le registre F2 n'est pas modifié : `/web-v2` reste 404, les routes historiques 410 ; l'adaptateur n'appelle
 que des routes `F2_AUTH` / `F2_PERSONAL` (vérifié par `tests/test_demo_f2.py`).
