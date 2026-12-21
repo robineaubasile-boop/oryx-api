@@ -488,3 +488,146 @@ def test_seed_refuses_while_the_demo_database_lock_is_held(pg_url, tmp_path):  #
         with engine.begin() as conn:
             conn.execute(sa.text("DROP TABLE IF EXISTS demo_lock_canary"))
         engine.dispose()
+
+
+# --------------------------------------------------------------------------
+# J2-B — frontend de la démonstration (web-v2 raccordé à F2), sans base
+# --------------------------------------------------------------------------
+
+def _web_v2_source():
+    from tests.demo_f2 import frontend
+    return frontend.WEB_V2.read_text(encoding="utf-8")
+
+
+def test_demo_page_is_web_v2_unchanged_except_the_adapter_insertion_and_the_external_fonts():
+    import base64
+    import hashlib
+    import re
+
+    from tests.demo_f2 import frontend
+
+    source = _web_v2_source()
+    html, digest = frontend.build_page(source)
+    assert html.count(frontend.INJECTION) == 1
+    expected = source
+    for line in frontend.EXTERNAL_FONT_LINES:
+        expected = expected.replace(line, "")
+    expected = frontend.EXTERNAL_FONT_STYLESHEET.sub("", expected)
+    assert html.replace(frontend.INJECTION, "") == expected
+    assert len(source) - len(expected) < 400  # trois liens de polices, rien d'autre
+    # Aucune ressource externe chargée par la page servie.
+    assert not re.findall(r'(?:src|href)\s*=\s*"(?:https?:)?//', html)
+    assert "https://" not in html.split("<body", 1)[0]
+    # Empreinte CSP = script en ligne de web-v2, octet pour octet.
+    inline = source.split("<script>", 1)[1].split("</script>", 1)[0]
+    assert digest == base64.b64encode(hashlib.sha256(inline.encode("utf-8")).digest()).decode("ascii")
+    # L'adaptateur précède le script web-v2.
+    assert html.index(frontend.ADAPTER_JS) < html.index("<script>")
+
+
+@pytest.mark.parametrize("mutation", [
+    lambda s: s.replace("</body>", "<script>alert(1)</script></body>"),
+    lambda s: s.replace("<body", '<body onload="x()"', 1),
+    lambda s: s.replace('<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n', ""),
+    lambda s: s.replace("</head>", '<link rel="stylesheet" href="https://cdn.example.com/x.css">\n</head>'),
+])
+def test_demo_page_build_refuses_a_web_v2_that_no_longer_matches_its_assumptions(mutation):
+    from tests.demo_f2 import frontend
+
+    with pytest.raises(frontend.PageBuildError):
+        frontend.build_page(mutation(_web_v2_source()))
+
+
+def _asgi_request(app, method, path, *, query=b"", raw_path=None):
+    import asyncio
+
+    sent = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {"type": "http", "method": method, "path": path, "query_string": query,
+             "raw_path": path.encode() if raw_path is None else raw_path, "headers": []}
+    asyncio.run(app(scope, receive, send))
+    start = sent[0]
+    return start["status"], dict(start["headers"]), b"".join(m.get("body", b"") for m in sent[1:])
+
+
+def test_demo_frontend_serves_only_its_closed_list_and_delegates_everything_else_to_f2():
+    from tests.demo_f2 import frontend
+
+    delegated = []
+
+    async def f2_app(scope, receive, send):
+        delegated.append((scope["method"], scope["path"]))
+        await send({"type": "http.response.start", "status": 404, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    app = frontend.DemoFrontend(f2_app)
+    status, headers, body = _asgi_request(app, "GET", "/demo-f2/")
+    assert status == 200 and headers[b"content-type"].startswith(b"text/html")
+    csp = headers[b"content-security-policy"].decode()
+    for directive in ("default-src 'none'", "connect-src 'self'", "frame-ancestors 'none'", "base-uri 'none'",
+                      "form-action 'none'"):
+        assert directive in csp
+    assert "unsafe-eval" not in csp and "'unsafe-inline'" not in csp.split("script-src", 1)[1].split(";", 1)[0]
+    for name, value in frontend.COMMON_HEADERS:
+        assert headers[name] == value
+    assert frontend.ADAPTER_JS.encode() in body
+    status, headers, body = _asgi_request(app, "HEAD", "/demo-f2/")
+    assert status == 200 and body == b"" and int(headers[b"content-length"]) > 100_000
+    assert _asgi_request(app, "GET", "/demo-f2/f2-adapter.js")[0] == 200
+    assert _asgi_request(app, "GET", "/demo-f2/f2-adapter.css")[0] == 200
+    status, headers, _ = _asgi_request(app, "GET", "/demo-f2")
+    assert status == 308 and headers[b"location"] == b"/demo-f2/"
+    assert _asgi_request(app, "POST", "/demo-f2/")[0] == 405
+    assert _asgi_request(app, "GET", "/demo-f2/", query=b"x=1")[0] == 400
+    for unknown in ("/demo-f2/index.html", "/demo-f2/../web-v2", "/demo-f2/f2-adapter.js.map", "/demo-f2/web/"):
+        assert _asgi_request(app, "GET", unknown)[0] == 404
+    assert _asgi_request(app, "GET", "/demo-f2/f2-adapter.js", raw_path=b"/demo-f2/f2%2dadapter.js")[0] == 404
+    assert app.served == {"/demo-f2/": 2, "/demo-f2/f2-adapter.js": 1, "/demo-f2/f2-adapter.css": 1}
+    assert delegated == []
+    for method, path in (("GET", "/web-v2"), ("GET", "/demo-f2x"), ("GET", "/api/v2/me"), ("POST", "/decryptage"),
+                         ("GET", "/api/user/x")):
+        assert _asgi_request(app, method, path)[0] == 404
+    assert delegated == [("GET", "/web-v2"), ("GET", "/demo-f2x"), ("GET", "/api/v2/me"), ("POST", "/decryptage"),
+                         ("GET", "/api/user/x")]
+
+
+def _adapter_source():
+    from tests.demo_f2 import frontend
+    return (frontend.ASSETS / "f2-adapter.js").read_text(encoding="utf-8")
+
+
+def test_adapter_catalogue_is_exactly_the_fictional_companies_of_the_simulators():
+    import re
+
+    found = re.findall(r"\{ ticker: '([A-Z.]+)', name: '([^']+)' \}", _adapter_source())
+    assert found == [(c["symbol"], c["name"]) for c in simulators.COMPANIES]
+
+
+def test_adapter_calls_only_registered_f2_routes_and_never_a_legacy_one():
+    import re
+
+    from core.route_policy import registry
+
+    source = _adapter_source()
+    calls = re.findall(r"(?:f2|portfolioMutation)\('(GET|POST|PUT|DELETE)', (?:(AUTH|V2) \+ '([^']+)'|`\$\{V2\}([^`]+)`)",
+                       source)
+    assert len(calls) == 18
+    allowed = registry.pairs_of(registry.F2_AUTH, registry.F2_PERSONAL)
+    for method, base, suffix, template in calls:
+        if base:
+            path = (registry.AUTH_NAMESPACE if base == "AUTH" else registry.PERSONAL_NAMESPACE) + suffix
+        else:
+            path = registry.PERSONAL_NAMESPACE + re.sub(r"\$\{[a-zA-Z_.]+\}", lambda m: (
+                "{thesis_id}" if "thesis" in m.group(0) else "{position_id}"), template)
+        assert (method, path) in allowed, (method, path)
+    # Seul point d'émission réseau : realFetch, appelé par bootstrapCsrf et f2.
+    assert source.count("realFetch(") == 2
+    assert "realFetch(AUTH + '/csrf/bootstrap'" in source and ("GET", "/api/auth/f2/csrf/bootstrap") in allowed
+    assert "XMLHttpRequest" not in source and "sendBeacon" not in source and "WebSocket" not in source
+    assert "http://" not in source and "https://" not in source

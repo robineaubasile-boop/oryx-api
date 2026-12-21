@@ -88,6 +88,13 @@ class Browser:
             data = None
         return response.status_code, data
 
+    def raw(self, method, path):
+        """Requête nue (aucun cookie, aucune provenance) : réponse httpx complète."""
+        self._http.cookies.clear()
+        response = self._http.request(method, path, follow_redirects=False)
+        self._http.cookies.clear()
+        return response
+
     def bootstrap_csrf(self):
         status, data = self.request("GET", AUTH + "/csrf/bootstrap")
         if status != 200:

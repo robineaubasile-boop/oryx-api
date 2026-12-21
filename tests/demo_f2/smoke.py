@@ -337,6 +337,17 @@ def main() -> int:
     status, _ = alice.request("GET", "/web-v2", origin=False, csrf=False, cookies=False)
     check("web_v2_reste_404", status == 404, status=status)
 
+    # 7 bis. Frontend de démonstration (J2-B) : périmètre /demo-f2/ seulement
+    page = alice.raw("GET", "/demo-f2/")
+    csp = page.headers.get("content-security-policy", "")
+    check("frontend_demo_servi", page.status_code == 200 and "/demo-f2/f2-adapter.js" in page.text
+          and "default-src 'none'" in csp and "connect-src 'self'" in csp and "https://" not in page.text.split("<body")[0]
+          and page.headers.get("cache-control") == "no-store", status=page.status_code)
+    probes = {"/demo-f2/inconnu": 404, "/demo-f2/?x=1": 400, "/demo-f2": 308}
+    seen = {p: alice.raw("GET", p).status_code for p in probes}
+    seen["POST /demo-f2/"] = alice.raw("POST", "/demo-f2/").status_code
+    check("frontend_demo_liste_fermee", seen == {**probes, "POST /demo-f2/": 405}, seen=seen)
+
     # 8. Product Analytics -----------------------------------------------------
     with engine.connect() as conn:
         tables = [r[0] for r in conn.execute(sa.text(

@@ -1,10 +1,14 @@
-# Démonstration isolée F2 (J2-A)
+# Démonstration isolée F2 (J2-A, J2-B)
 
 Véritable backend F2 (`core.f2_runtime.entrypoint.F2Envelope`, inchangé), base PostgreSQL jetable, deux
 utilisateurs fictifs, données financières synthétiques et simulateurs des cinq fournisseurs externes
 (Supabase, Resend, Claude, EODHD, FMP). Aucune ressource de production, aucun fournisseur réel, aucun
 Railway. Ce n'est **pas** une qualification de F04-D (IP derrière proxy) ni de F04-E (drainage sous signaux
 de plateforme).
+
+J2-B : l'interface **web-v2 existante** (`web-v2/index.html`, non modifiée) est servie sur
+`https://localhost:8443/demo-f2/` et raccordée à ce backend F2 par un adaptateur navigateur (voir
+« Interface web »).
 
 ## Prérequis
 
@@ -18,12 +22,14 @@ de plateforme).
 ```bash
 export PYTHON=.venv-demo/bin/python      # interpréteur du verrou
 tests/demo_f2/demo.sh up                 # cluster jetable, migrations, invitations, serveur https://localhost:8443
-tests/demo_f2/demo.sh check              # 59 contrôles fonctionnels et de sécurité (≈ 70 s : intervalle OTP de 60 s)
+tests/demo_f2/demo.sh check              # 61 contrôles fonctionnels et de sécurité (≈ 70 s : intervalle OTP de 60 s)
+tests/demo_f2/demo.sh browser            # parcours web-v2 complet dans Chromium : 27 contrôles (≈ 90 s)
+tests/demo_f2/demo.sh invitation alice   # lien d'activation à ouvrir dans le navigateur (opérateur)
 tests/demo_f2/demo.sh down               # arrêt normal + contrôle du compte rendu
 tests/demo_f2/demo.sh destroy            # suppression du cluster et de l'état
 ```
 
-`check` consomme les invitations : relancer `up` après `down` réinitialise la base (destination vérifiée
+`check` et `browser` consomment les invitations : relancer `up` après `down` réinitialise la base (destination vérifiée
 avant tout `DROP`). Tests du dispositif : `pytest tests/test_demo_f2.py` (le cycle complet tourne avec
 `ORYX_TEST_DATABASE_URL`, comme les autres tests PostgreSQL).
 
@@ -38,6 +44,69 @@ avant tout `DROP`). Tests du dispositif : `pytest tests/test_demo_f2.py` (le cyc
 | Code OTP « reçu » | `tests/demo_f2/demo.sh otp <email>` (boîte d'envoi locale `outbox.jsonl`) |
 
 État : `$ORYX_DEMO_STATE` (défaut `~/.oryx-demo-f2`), mode 0700, fichiers sensibles 0600, hors du dépôt.
+
+## Interface web (J2-B)
+
+### Lancer la démonstration dans un navigateur
+
+```bash
+export PYTHON=.venv-demo/bin/python
+tests/demo_f2/demo.sh up
+tests/demo_f2/demo.sh invitation alice   # affiche https://localhost:8443/demo-f2/#invitation=…
+```
+
+1. Ouvrir le lien affiché (certificat local auto-signé : l'accepter pour `localhost` seulement, ou importer
+   `tls-cert.pem`). Le jeton est dans le fragment `#…` : il n'est jamais envoyé au serveur ni journalisé, et
+   l'interface le retire de la barre d'adresse dès sa lecture.
+2. **Activer**, puis lier l'adresse `alice.demo@oryx-demo.invalid` : le code « reçu » s'obtient par
+   `tests/demo_f2/demo.sh otp alice.demo@oryx-demo.invalid`.
+3. Menu → **Recherche** : `orexia`, `velunor` ou `kambrel` → **Décrypter cette entreprise**.
+4. **Décrypter** : six échanges mènent à la synthèse ; menu → **Thèses** affiche la thèse.
+5. Menu → **Portefeuille** : ajouter une position. Recharger la page : la session reprend.
+6. **Déconnexion** (bandeau du haut). Reconnexion : « Se connecter » avec l'adresse, puis le code (au moins
+   60 s après le précédent code envoyé à la même adresse).
+7. `tests/demo_f2/demo.sh down` (puis `destroy` pour tout supprimer).
+
+`demo.sh browser` joue ce parcours dans Chromium (Playwright local, outil hors CI, épinglage SPKI du seul
+certificat de la démonstration) : activation, liaison, recherche, Décrypter jusqu'à la thèse, portefeuille,
+niveau, rechargement, déconnexion, connexion OTP (code faux refusé puis bon code) ; puis cookies
+`__Host-` HttpOnly / Secure / SameSite=Lax, `document.cookie` vide, aucun secret ni donnée financière en
+stockage navigateur, aucun état après déconnexion, aucune requête externe ni historique, aucune erreur
+JavaScript ni violation CSP. Sortie sans jeton ni code ; captures si `ORYX_DEMO_SHOTS=<répertoire>`.
+
+### Dispositif
+
+| Élément | Rôle |
+|---|---|
+| `frontend.py` | `DemoFrontend` (ASGI, en amont de `F2Envelope`) : sert la liste fermée `/demo-f2/`, `/demo-f2/f2-adapter.js`, `/demo-f2/f2-adapter.css` (GET / HEAD, sans query) et transmet tout le reste, inchangé, à F2. Page = `web-v2/index.html` lu tel quel + insertion de l'adaptateur avant son script, sans les trois liens Google Fonts. CSP `default-src 'none'`, script en ligne autorisé par son empreinte sha256, `connect-src 'self'`, `frame-ancestors 'none'`. |
+| `web/f2-adapter.js` | Traduit dans le navigateur les appels historiques de web-v2 vers les routes F2 ; panneau d'authentification ; tout appel sans équivalent F2 est **refusé localement**, sans requête réseau (`__oryxDemoF2.refused`), sans aucun repli. |
+| `web/f2-adapter.css` | Panneau et bandeau de session ; masque la suppression de thèse et l'analyse de portefeuille (sans route F2). |
+| `web/browser_check.js` | Contrôle navigateur réel (local, hors CI). |
+| `tests/web/demo_f2_adapter.test.js` | Contrats de l'adaptateur sous jsdom (CI, job `web`). |
+
+Le registre F2 n'est pas modifié : `/web-v2` reste 404, les routes historiques 410 ; l'adaptateur n'appelle
+que des routes `F2_AUTH` / `F2_PERSONAL` (vérifié par `tests/test_demo_f2.py`).
+
+| Appel historique de web-v2 | Traduction |
+|---|---|
+| `GET /api/user/{id}` | `GET /api/v2/me` + `GET /api/v2/me/portfolio` (l'identifiant local est ignoré) |
+| `PUT …/level` | `PUT /api/v2/me/level` avec `expected_revision` (valeur locale ignorée avant connexion) |
+| `POST` / `PUT` / `DELETE …/portfolio` | `/api/v2/me/portfolio[/{id}]`, `X-Oryx-Operation-Id` (réutilisé si renvoi), `X-Oryx-Expected-Revision`, puis relecture F2 |
+| `GET …/theses` | `GET /api/v2/me/analysis-overview` + `GET /api/v2/me/theses/{id}` |
+| `POST /decryptage` | `POST /api/v2/me/decryptage/turns` (202 : même intention renvoyée) |
+| `POST /api/runtime/assistant-deliveries/{id}/ack` | `POST /api/v2/me/decryptage/ack` (`reservation_id` conservé du tour) |
+| `GET /web-v2/search` | catalogue fictif local (aucune requête, aucun cours) |
+| fx-rate, portfolio-analyze, web-chat (Éducation, Coach), checklist, suppression de thèse | refus local |
+
+### Limites
+
+- Aucune route F2 de recherche ni de cotation : la recherche porte sur le catalogue fictif local ; F2
+  identifie l'entreprise au premier tour Décrypter (ticker ou nom exact) ; aucun cours affiché.
+- Non raccordés (aucune route F2) : Éducation, Coach, Checklist, analyse de portefeuille, taux de change,
+  suppression de thèse. Le moteur pédagogique complet n'est pas intégré.
+- Après rechargement, l'historique des messages Décrypter n'est pas réaffiché (la thèse et l'étape le sont).
+- Polices Google retirées (aucune ressource externe) : polices de repli du système.
+- `browser_check.js` est local (Playwright non ajouté aux dépendances ni à la CI).
 
 ## Garde-fous d'exploitation
 
@@ -73,5 +142,6 @@ avant tout `DROP`). Tests du dispositif : `pytest tests/test_demo_f2.py` (le cyc
 `postgres.sh` cluster jetable · `config.py` état et clés de test · `simulators.py` fournisseurs simulés ·
 `network_guard.py` refus de toute connexion hors boucle locale · `seed.py` destination vérifiée, migrations,
 invitations · `tls.py` certificat local · `server.py` enveloppe F2 réelle · `client.py` navigateur de contrôle ·
-`smoke.py` contrôles · `stop.py` arrêt normal · `demo.sh` orchestration · `guard.sh` ressources dédiées ·
+`smoke.py` contrôles · `frontend.py` interface web-v2 de la démonstration · `web/` adaptateur F2 et contrôle
+navigateur · `stop.py` arrêt normal · `demo.sh` orchestration · `guard.sh` ressources dédiées ·
 `process.py` identité du serveur · `dblock.py` verrou serveur / réinitialisation · `serving.py` configuration Uvicorn.

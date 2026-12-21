@@ -44,10 +44,44 @@ function decryptageSuccess(turn, extra = {}) {
 	};
 }
 
+// Outbox d'ACK : contrôle STRUCTUREL (jamais une recherche de sous-chaîne
+// dans le JSON brut, qui échoue au hasard dès qu'un UUID aléatoire contient
+// « 600 » ou toute autre séquence hexadécimale) :
+// - JSON brut identique, octet pour octet, à la sérialisation des entrées
+//   attendues : aucune clé, aucune valeur ni aucun caractère de plus ;
+// - exactement les quatre clés de l'entrée, dans l'ordre d'enregistrement ;
+// - assistant_turn_id et conversation_key : UUID canoniques (hexadécimal
+//   seulement : aucun texte, aucun nombre décimal, aucune devise ne peut y
+//   tenir) et égaux aux identifiants attendus ;
+// - user_id et surface : égaux aux constantes attendues ;
+// - aucune valeur n'est égale à une donnée de la réponse ou de la question
+//   (texte, ticker, nom, prix, devise, avertissement).
+const OUTBOX_ENTRY_KEYS = ['assistant_turn_id', 'user_id', 'conversation_key', 'surface'];
+const RESPONSE_VALUES = [ANALYSIS, 'MC.PA', 'LVMH', 600, '600', 'EUR', 'Analyse éducative uniquement.', 'construction_these'];
+function assertOutboxStructure(raw, expected, questions = []) {
+	assert.strictEqual(typeof raw, 'string');
+	assert.strictEqual(raw, JSON.stringify(expected), 'outbox : sérialisation exacte des seules entrées attendues');
+	const parsed = JSON.parse(raw);
+	assert.ok(Array.isArray(parsed) && parsed.length === expected.length);
+	parsed.forEach((entry, i) => {
+		assert.deepStrictEqual(Object.keys(entry), OUTBOX_ENTRY_KEYS);
+		assert.match(entry.assistant_turn_id, UUID_RE);
+		assert.match(entry.conversation_key, UUID_RE);
+		assert.strictEqual(entry.assistant_turn_id, expected[i].assistant_turn_id);
+		assert.strictEqual(entry.conversation_key, expected[i].conversation_key);
+		assert.strictEqual(entry.user_id, 'test-user');
+		assert.strictEqual(entry.surface, 'decryptage');
+		for (const value of Object.values(entry)) {
+			for (const forbidden of [...RESPONSE_VALUES, ...questions]) assert.notStrictEqual(value, forbidden);
+		}
+	});
+}
+
 // Monte web-v2 avec un fetch simulé. handlers.decryptage / ack / user /
 // checklist / theses reçoivent (url, options, document) ; tous les appels
-// sont enregistrés dans `calls`.
-function mount({ handlers = {}, storage = {}, migrated = true } = {}) {
+// sont enregistrés dans `calls`. uuid : si fourni, TOUT appel à
+// crypto.randomUUID renvoie ce UUID (conversation_key, client_turn_id...).
+function mount({ handlers = {}, storage = {}, migrated = true, uuid = null } = {}) {
 	const calls = [];
 	const outboxWrites = [];
 	let dom;
@@ -68,6 +102,7 @@ function mount({ handlers = {}, storage = {}, migrated = true } = {}) {
 		pretendToBeVisual: true,
 		beforeParse(window) {
 			window.fetch = mockFetch;
+			if (uuid) window.crypto.randomUUID = () => uuid;
 			// Instantané du DOM à chaque écriture de l'outbox d'ACK.
 			const setItem = window.Storage.prototype.setItem;
 			window.Storage.prototype.setItem = function (k, v) {
@@ -181,20 +216,35 @@ test('réponse déjà delivered (retry serveur) : rendue une fois, aucun ACK', a
 	app.dom.window.close();
 });
 
-test('ACK en échec : l\'entrée reste en outbox, sans aucun texte', async () => {
-	const turn = '55555555-5555-4555-8555-555555555555';
-	const app = mount({ handlers: { decryptage: () => response(decryptageSuccess(turn)), ack: () => response({ detail: 'x' }, { ok: false, status: 500 }) } });
-	await app.send();
-	await waitFor(() => app.ackCalls().length >= 1);
-	await settle();
-	assert.deepStrictEqual(app.outbox(), [{
-		assistant_turn_id: turn, user_id: 'test-user', conversation_key: app.sessionStorage.getItem(SESSION_KEY), surface: 'decryptage',
-	}]);
-	const raw = app.localStorage.getItem(OUTBOX_KEY);
-	for (const forbidden of ['Analyse', 'LVMH', 'Que fait', '600', 'disclaimer']) {
-		assert.ok(!raw.includes(forbidden), forbidden);
+// UUID contenant « 600 » (comme le prix simulé) en plusieurs positions : le
+// contrôle structurel ne doit ni échouer à tort ni rien laisser passer.
+const UUID_WITH_600 = '60060060-6006-4600-8600-600600600600';
+
+for (const [label, uuid] of [['UUID aléatoire', null], ['UUID contenant « 600 »', UUID_WITH_600]]) {
+	test(`ACK en échec : l'entrée reste en outbox, sans aucun texte (${label})`, async () => {
+		const turn = '55555555-5555-4555-8555-555555555555';
+		const app = mount({ uuid, handlers: { decryptage: () => response(decryptageSuccess(turn)), ack: () => response({ detail: 'x' }, { ok: false, status: 500 }) } });
+		await app.send();
+		await waitFor(() => app.ackCalls().length >= 1);
+		await settle();
+		const conversationKey = app.sessionStorage.getItem(SESSION_KEY);
+		if (uuid) assert.strictEqual(conversationKey, uuid);
+		assertOutboxStructure(app.localStorage.getItem(OUTBOX_KEY), [{
+			assistant_turn_id: turn, user_id: 'test-user', conversation_key: conversationKey, surface: 'decryptage',
+		}], ['Que fait LVMH ?']);
+		app.dom.window.close();
+	});
+}
+
+test('outbox : une donnée de la réponse ajoutée à l\'entrée est détectée par le contrôle structurel', () => {
+	const entry = { assistant_turn_id: '55555555-5555-4555-8555-555555555555', user_id: 'test-user', conversation_key: UUID_WITH_600, surface: 'decryptage' };
+	assertOutboxStructure(JSON.stringify([entry]), [entry]);  // témoin : « 600 » dans l'UUID n'est pas une fuite
+	for (const leaked of [{ ...entry, price: 600 }, { ...entry, analysis: ANALYSIS }, { ...entry, surface: 'LVMH' },
+		{ ...entry, conversation_key: 'MC.PA' }, { ...entry, user_id: '600' }, { ...entry, conversation_key: 'prix 600 EUR' }]) {
+		assert.throws(() => assertOutboxStructure(JSON.stringify([leaked]), [entry]), assert.AssertionError);
 	}
-	app.dom.window.close();
+	assert.throws(() => assertOutboxStructure(JSON.stringify([entry]) + ' ', [entry]), assert.AssertionError);
+	assert.throws(() => assertOutboxStructure(JSON.stringify([entry, { ...entry, assistant_turn_id: UUID_WITH_600 }]), [entry]), assert.AssertionError);
 });
 
 test('rechargement : l\'ACK en attente est rejoué et retiré après succès', async () => {
@@ -461,8 +511,8 @@ const THESES = [{ ticker: 'MC.PA', current_step: 'moat', updated_at: '2026-10-04
 
 // Un tour Décrypter rendu dont l'ACK obtient `ackResponse` ; retourne l'app
 // avec l'entrée d'outbox correspondante.
-async function renderedTurnWithAck(ackResponse, { turn = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', handlers = {} } = {}) {
-	const app = mount({ handlers: { decryptage: () => response(decryptageSuccess(turn)), ack: ackResponse, ...handlers } });
+async function renderedTurnWithAck(ackResponse, { turn = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', handlers = {}, uuid = null } = {}) {
+	const app = mount({ uuid, handlers: { decryptage: () => response(decryptageSuccess(turn)), ack: ackResponse, ...handlers } });
 	await app.send('Tour rendu');
 	await waitFor(() => app.ackCalls().length >= 1);
 	await settle();
@@ -545,13 +595,16 @@ test('ACK 2xx valide : entrée retirée, envoi puis nouvelle conversation autori
 	app.dom.window.close();
 });
 
-test('outbox : jamais de texte de réponse, de question ni de donnée financière, quel que soit l\'échec', async () => {
-	const app = await renderedTurnWithAck(() => response({}, { ok: false, status: 403 }));
-	await assertSendBlocked(app);
-	const raw = app.localStorage.getItem(OUTBOX_KEY);
-	for (const forbidden of ['Analyse', 'pédagogique', 'LVMH', 'Tour rendu', 'Nouvelle question', '600', 'EUR', 'disclaimer', 'analysis']) {
-		assert.ok(!raw.includes(forbidden), forbidden);
-	}
-	assert.deepStrictEqual(Object.keys(JSON.parse(raw)[0]).sort(), ['assistant_turn_id', 'conversation_key', 'surface', 'user_id']);
-	app.dom.window.close();
-});
+for (const [label, uuid] of [['UUID aléatoire', null], ['UUID contenant « 600 »', UUID_WITH_600]]) {
+	test(`outbox : jamais de texte de réponse, de question ni de donnée financière, quel que soit l'échec (${label})`, async () => {
+		const turn = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+		const app = await renderedTurnWithAck(() => response({}, { ok: false, status: 403 }), { turn, uuid });
+		await assertSendBlocked(app);
+		const conversationKey = app.sessionStorage.getItem(SESSION_KEY);
+		if (uuid) assert.strictEqual(conversationKey, uuid);
+		assertOutboxStructure(app.localStorage.getItem(OUTBOX_KEY), [{
+			assistant_turn_id: turn, user_id: 'test-user', conversation_key: conversationKey, surface: 'decryptage',
+		}], ['Tour rendu', 'Nouvelle question']);
+		app.dom.window.close();
+	});
+}

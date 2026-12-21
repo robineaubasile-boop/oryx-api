@@ -24,6 +24,11 @@ Confiance proxy désactivée explicitement (serving.uvicorn_config :
 proxy_headers=False, forwarded_allow_ips=[]) : un X-Forwarded-For ne change
 jamais l'adresse vue par l'application ; l'état effectif est rapporté.
 
+Frontend (J2-B) : l'interface web-v2 raccordée à F2 est servie sous
+/demo-f2/ par frontend.DemoFrontend, EN AMONT de l'enveloppe et dans le seul
+périmètre de la démonstration (même origine) ; toute autre requête est
+transmise inchangée à l'enveloppe F2 (registre intact : /web-v2 reste 404).
+
 Exclusivité : identité vérifiable du processus dans server.pid
 (process.record_self, utilisée par stop et seed) ; verrou consultatif de
 démonstration tenu sur la base pendant toute la vie des ressources
@@ -48,7 +53,7 @@ import uvicorn  # noqa: E402
 from core.f2_runtime import entrypoint as ep  # noqa: E402
 from core.f2_runtime.database import create_f2_engine  # noqa: E402
 from core.f2_runtime.resources import F2Resources, ResourceOwner  # noqa: E402
-from tests.demo_f2 import config, dblock, process, serving, simulators, tls  # noqa: E402
+from tests.demo_f2 import config, dblock, frontend, process, serving, simulators, tls  # noqa: E402
 from tests.demo_f2.seed import verify_destination  # noqa: E402
 
 log = logging.getLogger("oryx.demo_f2")
@@ -103,7 +108,8 @@ def main() -> int:
     cert, key = tls.ensure_certificate()
     envelope = ep.F2Envelope(environ=config.environ(url, config.load_keys()), resources_factory=resources_factory,
                              observer=observe)
-    uvicorn_config = serving.uvicorn_config(envelope, port=config.PORT, certfile=cert, keyfile=key)
+    app = frontend.DemoFrontend(envelope)
+    uvicorn_config = serving.uvicorn_config(app, port=config.PORT, certfile=cert, keyfile=key)
     server = uvicorn.Server(uvicorn_config)
     started = time.time()
     config.write_private(state / process.PID_FILE, json.dumps(identity))
@@ -126,6 +132,7 @@ def main() -> int:
             "proxy_headers": {"configured": uvicorn_config.proxy_headers,
                               "forwarded_allow_ips": list(uvicorn_config.forwarded_allow_ips),
                               "middleware_loaded": serving.trusts_proxy_headers(uvicorn_config)},
+            "frontend_served": dict(app.served),
             "uptime_s": round(time.time() - started, 1),
         }
         config.write_private(state / "server_report.json", json.dumps(report, indent=2))

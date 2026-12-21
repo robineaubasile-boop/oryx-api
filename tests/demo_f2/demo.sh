@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Démonstration isolée F2 (J2-A) — orchestration locale.
+# Démonstration isolée F2 (J2-A, J2-B) — orchestration locale.
 #
 #   tests/demo_f2/demo.sh up        # PostgreSQL jetable + base migrée + invitations + serveur HTTPS
 #   tests/demo_f2/demo.sh check     # contrôles fonctionnels et de sécurité (serveur en marche, base fraîche)
+#   tests/demo_f2/demo.sh browser   # parcours web-v2 complet dans Chromium (Playwright local, base fraîche)
+#   tests/demo_f2/demo.sh invitation alice|bruno
+#                                   # lien d'activation de l'interface (jeton dans le fragment, opérateur)
 #   tests/demo_f2/demo.sh otp EMAIL # dernier code OTP « envoyé » à EMAIL (boîte d'envoi simulée, opérateur)
 #   tests/demo_f2/demo.sh down      # arrêt normal du serveur + contrôle du compte rendu
 #   tests/demo_f2/demo.sh destroy   # arrêt + suppression du cluster et de l'état
@@ -55,6 +58,20 @@ case "${1:-}" in
   check)
     "${run[@]}" "$python" -m tests.demo_f2.smoke
     ;;
+  browser)
+    # Outil local hors CI : Node et le module playwright de la machine.
+    env -i "PATH=$PATH" "HOME=$HOME" "NODE_PATH=${NODE_PATH:-}" "ORYX_DEMO_STATE=$state" \
+      "PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH:-}" "ORYX_DEMO_PORT=${ORYX_DEMO_PORT:-8443}" \
+      "ORYX_DEMO_SHOTS=${ORYX_DEMO_SHOTS:-}" \
+      node tests/demo_f2/web/browser_check.js
+    ;;
+  invitation)
+    # Le jeton est placé dans le FRAGMENT (#invitation=...) : jamais transmis au
+    # serveur, jamais journalisé ; l'interface le retire de l'URL aussitôt lu.
+    "${run[@]}" "$python" -c "import json, os, sys
+inv = json.load(open(os.path.join(os.environ['ORYX_DEMO_STATE'], 'invitations.json')))[sys.argv[1]]
+print('https://localhost:%s/demo-f2/#invitation=%s' % (os.environ['ORYX_DEMO_PORT'], inv['token']))" "${2:?alice|bruno}"
+    ;;
   otp)
     "${run[@]}" "$python" -c "import sys; from tests.demo_f2.simulators import read_outbox_code as r; print(r(sys.argv[1]))" "${2:?email}"
     ;;
@@ -77,7 +94,7 @@ case "${1:-}" in
     rmdir -- "$state" 2>/dev/null || echo "répertoire d'état non vide (fichiers étrangers à la démonstration) : laissé en place" >&2
     ;;
   *)
-    echo "usage: tests/demo_f2/demo.sh up|check|otp EMAIL|down|destroy" >&2
+    echo "usage: tests/demo_f2/demo.sh up|check|browser|invitation NAME|otp EMAIL|down|destroy" >&2
     exit 2
     ;;
 esac
