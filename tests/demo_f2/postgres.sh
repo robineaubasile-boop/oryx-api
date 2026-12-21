@@ -17,23 +17,35 @@
 #   jamais visée par la démonstration.
 # - L'URL (avec le mot de passe) est écrite dans $STATE/database_url, mode 0600.
 # Aucune variable PG* ni DATABASE_* n'est exportée.
+#
+# Ressources DÉDIÉES uniquement (tests/demo_f2/guard.sh, refus en code 3) :
+# - état : chemin absolu, jamais /, $HOME, le dépôt ni un répertoire système,
+#   marqué .oryx-demo-f2-state ; un répertoire non vide sans marqueur est refusé ;
+# - données : nom oryx-demo-f2-*, jamais sous /var/lib/postgresql, marquées
+#   .oryx-demo-f2-cluster dès initdb ; arrêt et suppression exigent ce marqueur
+#   et PG_VERSION ; un répertoire existant non marqué n'est jamais touché ;
+# - port : jamais 5432 ;
+# - suppression : le répertoire de données marqué, le répertoire de socket s'il
+#   est vide, et le seul fichier database_url de l'état ; rien d'autre.
 set -euo pipefail
 
+source "$(dirname "$0")/guard.sh"
+
 action="${1:?usage: tests/demo_f2/postgres.sh start|stop|destroy}"
-state="${ORYX_DEMO_STATE:-$HOME/.oryx-demo-f2}"
-port="${ORYX_DEMO_PG_PORT:-55433}"
+state="$(demo_state_dir "${ORYX_DEMO_STATE:-$HOME/.oryx-demo-f2}")"
+port="$(demo_port "${ORYX_DEMO_PG_PORT:-55433}")"
 bin="/usr/lib/postgresql/16/bin"
-data="${ORYX_DEMO_PG_DATA:-/var/tmp/oryx-demo-f2-pg16}"
-socket="$data-socket"
+data="$(demo_cluster_dir "${ORYX_DEMO_PG_DATA:-/var/tmp/oryx-demo-f2-pg16}")"
+socket="$(demo_cluster_dir "$data-socket")"
 database="oryx_demo_j2a_test"
 role="oryx_demo"
 
-if [[ ! -x "$bin/postgres" ]]; then
-  echo "PostgreSQL 16 introuvable ($bin)" >&2
-  exit 2
-fi
-mkdir -p "$state"
-chmod 0700 "$state"
+require_pg() {
+  if [[ ! -x "$bin/postgres" ]]; then
+    echo "PostgreSQL 16 introuvable ($bin)" >&2
+    exit 2
+  fi
+}
 
 # initdb et postgres refusent root : exécution sous l'utilisateur système postgres.
 as_pg() {
@@ -46,12 +58,16 @@ as_pg() {
 
 case "$action" in
   start)
-    if [[ ! -f "$data/PG_VERSION" ]]; then
-      mkdir -p "$data" "$socket"
+    require_pg
+    if ! demo_cluster_owned "$data"; then
+      [[ ! -e "$socket" || -z "$(ls -A -- "$socket")" ]] || demo_refuse "répertoire de socket existant non vide"
+      mkdir -p -m 0700 "$data" "$socket"
       [[ "$(id -u)" == "0" ]] && chown postgres:postgres "$data" "$socket"
       password="$(openssl rand -hex 24)"
       as_pg "$bin/initdb" -D "$data" -U postgres --auth-local=peer --auth-host=scram-sha-256 \
         --encoding=UTF8 --locale=C.UTF-8 >/dev/null
+      printf '%s\n' "$DEMO_MARKER_TEXT" > "$data/$DEMO_CLUSTER_MARKER"
+      [[ "$(id -u)" == "0" ]] && chown postgres:postgres "$data/$DEMO_CLUSTER_MARKER"
       cat >> "$data/postgresql.conf" <<EOF
 listen_addresses = '127.0.0.1'
 port = $port
@@ -75,12 +91,29 @@ SQL
     fi
     ;;
   stop)
-    [[ -f "$data/PG_VERSION" ]] && as_pg "$bin/pg_ctl" -D "$data" -m fast -w stop >/dev/null 2>&1 || true
-    echo "cluster jetable arrêté"
+    if demo_cluster_owned "$data"; then
+      require_pg
+      as_pg "$bin/pg_ctl" -D "$data" -m fast -w stop >/dev/null 2>&1 || true
+      echo "cluster jetable arrêté"
+    else
+      echo "aucun cluster de démonstration"
+    fi
     ;;
   destroy)
-    [[ -f "$data/PG_VERSION" ]] && as_pg "$bin/pg_ctl" -D "$data" -m fast -w stop >/dev/null 2>&1 || true
-    rm -rf "$data" "$socket" "$state/database_url"
+    if demo_cluster_owned "$data"; then
+      require_pg
+      as_pg "$bin/pg_ctl" -D "$data" -m fast -w stop >/dev/null 2>&1 || true
+      if as_pg "$bin/pg_ctl" -D "$data" status >/dev/null 2>&1; then
+        demo_refuse "le cluster de démonstration ne s'est pas arrêté"
+      fi
+      rm -rf -- "$data"
+    elif [[ -d "$data" ]]; then
+      rmdir -- "$data"  # répertoire vide (initdb interrompu)
+    fi
+    if [[ -d "$socket" ]]; then
+      rmdir -- "$socket" || demo_refuse "répertoire de socket non vide : laissé en place"
+    fi
+    rm -f -- "$state/database_url"
     echo "cluster jetable supprimé"
     ;;
   *)

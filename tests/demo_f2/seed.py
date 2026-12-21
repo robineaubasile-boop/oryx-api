@@ -6,6 +6,13 @@ clés de test, état anti-abus et invitations des deux utilisateurs fictifs.
 Ordre (chaque étape destructive est précédée de la vérification formelle de
 la destination) :
 
+  0. refus si un serveur de démonstration est actif : identité vérifiée du
+     processus de server.pid (process.active_server ; un server.pid
+     illisible est aussi un refus), puis, sur la base elle-même, verrou
+     consultatif de démonstration pris sans attente (dblock.DemoLock) et
+     gardé jusqu'à la fin : il est tenu par tout serveur de démonstration
+     actif, quel que soit son répertoire d'état ;
+
   1. vérification de la base visée (verify_destination) : URL de test
      (tests/pg_guard.validate_test_database_url : PostgreSQL, boucle locale,
      nom ^oryx_[a-z0-9_]*_test$, aucune variable Railway / DATABASE_* / PG*
@@ -33,7 +40,7 @@ import sqlalchemy as sa
 from core.auth_f2 import abuse
 from core.auth_f2.service import F2AuthService
 from core.f2_runtime.config import load_f2_config
-from tests.demo_f2 import config
+from tests.demo_f2 import config, dblock, process
 from tests.demo_f2.simulators import DemoMailer, DemoSupabase
 from tests.f2_support import prepare_schema
 from tests.pg_guard import assert_disposable_connection, validate_test_database_url
@@ -65,11 +72,34 @@ def verify_destination(url: str) -> dict:
             "postgres_major": version, "sentinel": comment}
 
 
+REFUSED = 3
+
+
+def _refuse(reason: str) -> int:
+    print(json.dumps({"seed": "refusé", "reason": reason}, ensure_ascii=False), file=sys.stderr)
+    return REFUSED
+
+
 def main() -> int:
+    state = config.state_dir()
+    try:
+        if process.active_server(state) is not None:
+            return _refuse("un serveur de démonstration est actif : arrêtez-le (demo.sh down) avant toute "
+                           "réinitialisation de la base")
+    except process.IdentityError as exc:
+        return _refuse(f"état du serveur indéterminé : {exc}")
     url = config.database_url()
     attestation = verify_destination(url)
     print(json.dumps({"destination": attestation}, ensure_ascii=False))
+    try:
+        lock = dblock.DemoLock(url, "réinitialisation de la base")
+    except dblock.DemoDatabaseBusy as exc:
+        return _refuse(str(exc))
+    with lock:
+        return _seed(url)
 
+
+def _seed(url: str) -> int:
     engine = sa.create_engine(url, poolclass=sa.pool.NullPool)
     try:
         prepare_schema(url, engine)  # revérifie la destination dans la connexion du DROP

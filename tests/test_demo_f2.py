@@ -128,6 +128,20 @@ def test_the_isolated_demo_runs_end_to_end_on_the_real_f2_backend(pg_url, tmp_pa
         while "Application startup complete" not in (tmp_path / "server.log").read_text():
             assert server.poll() is None and time.monotonic() < deadline, (tmp_path / "server.log").read_text()
             time.sleep(0.2)
+        # Serveur actif : la base est tenue ; aucune réinitialisation, ni depuis ce
+        # répertoire d'état (identité du processus), ni depuis un autre (verrou en base).
+        from tests.demo_f2 import dblock
+
+        assert dblock.held_elsewhere(pg_url)
+        reseed = _run("tests.demo_f2.seed", env)
+        assert reseed.returncode == 3 and "serveur de démonstration est actif" in reseed.stderr, reseed.stderr
+        other = tmp_path / "other-state"
+        other.mkdir(mode=0o700)
+        fd = os.open(other / "database_url", os.O_WRONLY | os.O_CREAT, 0o600)
+        with os.fdopen(fd, "w") as handle:
+            handle.write(pg_url)
+        reseed_other = _run("tests.demo_f2.seed", dict(env, ORYX_DEMO_STATE=str(other)))
+        assert reseed_other.returncode == 3 and "tenue" in reseed_other.stderr, reseed_other.stderr
         smoke = _run("tests.demo_f2.smoke", env)
         assert smoke.returncode == 0, smoke.stdout[-6000:] + smoke.stderr[-3000:]
         stop = _run("tests.demo_f2.stop", env, timeout=120)
@@ -137,10 +151,17 @@ def test_the_isolated_demo_runs_end_to_end_on_the_real_f2_backend(pg_url, tmp_pa
         if server.poll() is None:
             server.kill()
         log.close()
+    assert not dblock.held_elsewhere(pg_url)
+    server_report = json.loads((state / "server_report.json").read_text())
+    assert server_report["proxy_headers"] == {"configured": False, "forwarded_allow_ips": [],
+                                              "middleware_loaded": False}
+    assert server_report["close_report"]["closed"][-1] == "demo_lock" and not server_report["close_report"]["failed"]
+    assert not (state / "server.pid").exists()
     report = json.loads((state / "smoke_report.json").read_text())
     assert report["results"] and all(r["ok"] for r in report["results"])
     # Aucun secret dans ce que la démonstration rend ou journalise.
-    texts = [seed.stdout, seed.stderr, smoke.stdout, smoke.stderr, stop.stdout,
+    texts = [seed.stdout, seed.stderr, reseed.stderr, reseed_other.stdout, reseed_other.stderr, smoke.stdout,
+             smoke.stderr, stop.stdout,
              (tmp_path / "server.log").read_text(), (state / "smoke_report.json").read_text(),
              (state / "server_report.json").read_text()]
     keys = config.secret_strings(json.loads((state / "keys.json").read_text()))
@@ -149,3 +170,321 @@ def test_the_isolated_demo_runs_end_to_end_on_the_real_f2_backend(pg_url, tmp_pa
     password = pg_url.split("@")[0].rsplit(":", 1)[-1]
     for secret in keys + invitations + codes + [password]:
         assert not any(secret in text for text in texts)
+
+
+# ---------------------------------------------------------------------------
+# Corrections d'audit J2-A : ressources dédiées, identité du processus,
+# confiance proxy désactivée, aucune réinitialisation pendant un serveur actif.
+# ---------------------------------------------------------------------------
+
+DEMO_DIR = os.path.join(REPO_ROOT, "tests", "demo_f2")
+REFUSED = 3
+
+
+def _shell(script, *args, env_extra=None, home):
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(home), "PYTHON": sys.executable}
+    env.update(env_extra or {})
+    return subprocess.run(["bash", os.path.join(DEMO_DIR, script), *args], cwd=REPO_ROOT, capture_output=True,
+                          text=True, env=env, timeout=120)
+
+
+def _sentinel(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "PG_VERSION").write_text("16\n")
+    (directory / "precieux.txt").write_text("ne pas toucher")
+    return directory
+
+
+@pytest.mark.parametrize("action", ["start", "stop", "destroy"])
+def test_postgres_script_refuses_a_data_directory_that_is_not_the_dedicated_demo_cluster(tmp_path, action):
+    state = tmp_path / "home" / ".oryx-demo-f2"
+    foreign = _sentinel(tmp_path / "pgdata")  # nom hors oryx-demo-f2-*
+    unmarked = _sentinel(tmp_path / "oryx-demo-f2-unmarked")  # bon nom, sans marqueur
+    for data in (foreign, unmarked, "/var/lib/postgresql/16/main", "relative/oryx-demo-f2-x"):
+        out = _shell("postgres.sh", action, home=tmp_path / "home",
+                     env_extra={"ORYX_DEMO_STATE": str(state), "ORYX_DEMO_PG_DATA": str(data)})
+        assert out.returncode == REFUSED, (data, out.stdout, out.stderr)
+        assert "refus" in out.stderr
+    for directory in (foreign, unmarked):
+        assert sorted(p.name for p in directory.iterdir()) == ["PG_VERSION", "precieux.txt"]
+    assert not (tmp_path / "oryx-demo-f2-unmarked-socket").exists()
+
+
+def test_postgres_script_refuses_the_system_port_and_non_dedicated_state_directories(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    data = str(tmp_path / "oryx-demo-f2-pg")
+    out = _shell("postgres.sh", "stop", home=home,
+                 env_extra={"ORYX_DEMO_STATE": str(tmp_path / "s"), "ORYX_DEMO_PG_DATA": data,
+                            "ORYX_DEMO_PG_PORT": "5432"})
+    assert out.returncode == REFUSED and "5432" in out.stderr
+    occupied = tmp_path / "occupied"
+    occupied.mkdir()
+    (occupied / "precieux.txt").write_text("x")
+    for state in ("/", str(home), REPO_ROOT, os.path.join(REPO_ROOT, "tests"), str(occupied), "relative/state",
+                  "/var/lib/postgresql"):
+        for script, action in (("postgres.sh", "destroy"), ("demo.sh", "destroy")):
+            out = _shell(script, action, home=home, env_extra={"ORYX_DEMO_STATE": state, "ORYX_DEMO_PG_DATA": data})
+            assert out.returncode == REFUSED, (script, state, out.stdout, out.stderr)
+    assert (occupied / "precieux.txt").read_text() == "x" and sorted(os.listdir(occupied)) == ["precieux.txt"]
+
+
+def test_demo_destroy_removes_only_the_demo_files_and_never_a_foreign_one(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    state = tmp_path / "state"
+    data = tmp_path / "oryx-demo-f2-absent"  # aucun cluster : rien à arrêter
+    env = {"ORYX_DEMO_STATE": str(state), "ORYX_DEMO_PG_DATA": str(data)}
+    out = _shell("demo.sh", "destroy", home=home, env_extra=env)  # répertoire neuf : marqué puis supprimé
+    assert out.returncode == 0, out.stderr
+    assert not state.exists()
+    state.mkdir(mode=0o700)
+    (state / ".oryx-demo-f2-state").write_text("oryx-demo-f2\n")
+    for name in ("database_url", "keys.json", "invitations.json", "server.log", "smoke_report.json"):
+        (state / name).write_text("demo")
+    (state / "etranger.txt").write_text("à garder")
+    out = _shell("demo.sh", "destroy", home=home, env_extra=env)
+    assert out.returncode == 0, out.stderr
+    assert sorted(os.listdir(state)) == ["etranger.txt"]
+    assert "laissé en place" in out.stderr
+
+
+FAKE_SERVER = r'''
+import json, os, sys, time
+from pathlib import Path
+from tests.demo_f2 import process
+state = os.environ["ORYX_DEMO_STATE"]
+fd = os.open(Path(state) / process.PID_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w") as handle:
+    handle.write(json.dumps(process.record_self(state)))
+print("ready", flush=True)
+time.sleep(120)
+'''
+
+
+@pytest.fixture
+def fake_server(tmp_path):
+    """Processus qui porte EXACTEMENT l'identité d'un serveur de démonstration
+    (`python -m tests.demo_f2.server`, ORYX_DEMO_STATE) sans en être un : il
+    écrit son server.pid avec la vraie fonction process.record_self."""
+    root = tmp_path / "fake"
+    (root / "tests" / "demo_f2").mkdir(parents=True)
+    (root / "tests" / "__init__.py").write_text("")
+    (root / "tests" / "demo_f2" / "__init__.py").write_text("")
+    (root / "tests" / "demo_f2" / "process.py").write_text(
+        open(os.path.join(DEMO_DIR, "process.py"), encoding="utf-8").read())
+    (root / "tests" / "demo_f2" / "server.py").write_text(FAKE_SERVER)
+    state = tmp_path / "state"
+    state.mkdir(mode=0o700)
+    proc = subprocess.Popen([sys.executable, "-m", "tests.demo_f2.server"], cwd=root, stdout=subprocess.PIPE,
+                            text=True, env={"PATH": os.environ.get("PATH", ""), "ORYX_DEMO_STATE": str(state)})
+    try:
+        assert proc.stdout.readline().strip() == "ready"
+        yield proc, state
+    finally:
+        proc.kill()
+        proc.wait(timeout=10)
+
+
+def _record(state):
+    from tests.demo_f2 import process
+
+    return process.parse((state / process.PID_FILE).read_text())
+
+
+def test_server_identity_is_verified_and_any_mismatch_is_refused(fake_server, tmp_path):
+    from tests.demo_f2 import process
+
+    proc, state = fake_server
+    record = _record(state)
+    assert record["pid"] == proc.pid and record["cmdline"][1:] == ["-m", "tests.demo_f2.server"]
+    assert process.verify(record, state) == proc.pid
+    assert process.active_server(state) == proc.pid
+    other_state = tmp_path / "other"
+    other_state.mkdir()
+    mismatches = {
+        "pid_reattribue": dict(record, start_ticks=record["start_ticks"] - 1),
+        "autre_demarrage_machine": dict(record, boot_id="00000000-0000-0000-0000-000000000000"),
+        "autre_programme": dict(record, pid=os.getpid()),  # le processus pytest
+        "ligne_de_commande": dict(record, cmdline=[record["cmdline"][0], "-m", "tests.demo_f2.smoke"]),
+    }
+    for name, forged in mismatches.items():
+        with pytest.raises(process.IdentityError):
+            process.verify(forged, state)
+    with pytest.raises(process.IdentityError):
+        process.verify(dict(record, state=str(other_state)), other_state)  # autre répertoire d'état
+    proc.kill()
+    proc.wait(timeout=10)
+    with pytest.raises(process.IdentityError):
+        process.verify(record, state)  # serveur terminé
+    assert process.active_server(state) is None
+    (state / process.PID_FILE).write_text(str(record["pid"]))  # ancien format : un PID nu
+    with pytest.raises(process.IdentityError):
+        process.active_server(state)
+
+
+def test_stop_never_signals_a_process_whose_identity_does_not_match(fake_server):
+    from tests.demo_f2 import process
+
+    proc, state = fake_server
+    record = _record(state)
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(state), "ORYX_DEMO_STATE": str(state)}
+    bystander = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+    try:
+        for forged in (dict(record, start_ticks=record["start_ticks"] + 1),  # PID réattribué
+                       dict(record, pid=bystander.pid)):  # autre programme
+            fd = os.open(state / process.PID_FILE, os.O_WRONLY | os.O_TRUNC)
+            with os.fdopen(fd, "w") as handle:
+                handle.write(json.dumps(forged))
+            out = _run("tests.demo_f2.stop", env, timeout=60)
+            assert out.returncode == REFUSED, out.stdout + out.stderr
+            assert json.loads(out.stdout.strip().splitlines()[-1])["signal_sent"] is False
+            assert (state / process.PID_FILE).exists()
+        time.sleep(0.5)
+        assert proc.poll() is None and bystander.poll() is None  # aucun des deux n'a été signalé
+    finally:
+        bystander.kill()
+        bystander.wait(timeout=10)
+    (state / process.PID_FILE).unlink()
+    out = _run("tests.demo_f2.stop", env, timeout=60)
+    assert out.returncode == REFUSED and proc.poll() is None
+
+
+def test_seed_refuses_to_reset_while_a_demo_server_is_active(fake_server):
+    from tests.demo_f2 import process
+
+    proc, state = fake_server
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(state), "ORYX_DEMO_STATE": str(state)}
+    # Aucun database_url : sans le refus, seed échouerait autrement (code 1), jamais en 3.
+    out = _run("tests.demo_f2.seed", env, timeout=120)
+    assert out.returncode == REFUSED, out.stdout + out.stderr
+    assert "serveur de démonstration est actif" in out.stderr
+    record = _record(state)
+    (state / process.PID_FILE).write_text(str(record["pid"]))  # état indéterminé : refus aussi
+    os.chmod(state / process.PID_FILE, 0o600)
+    out = _run("tests.demo_f2.seed", env, timeout=120)
+    assert out.returncode == REFUSED and "indéterminé" in out.stderr
+    assert proc.poll() is None
+
+
+def test_demo_up_refuses_and_destroy_stops_the_verified_server_before_removing_anything(fake_server, tmp_path):
+    from tests.demo_f2 import process
+
+    proc, state = fake_server
+    (state / ".oryx-demo-f2-state").write_text("oryx-demo-f2\n")
+    (state / "keys.json").write_text("demo")
+    env = {"ORYX_DEMO_STATE": str(state), "ORYX_DEMO_PG_DATA": str(tmp_path / "oryx-demo-f2-absent")}
+    out = _shell("demo.sh", "up", home=tmp_path, env_extra=env)  # aucun second serveur, aucune réinitialisation
+    assert out.returncode == REFUSED, (out.stdout, out.stderr)
+    assert proc.poll() is None and (state / "keys.json").exists()
+    record = (state / process.PID_FILE).read_text()
+    (state / process.PID_FILE).write_text(str(_record(state)["pid"]))  # état indéterminé
+    out = _shell("demo.sh", "destroy", home=tmp_path, env_extra=env)
+    assert out.returncode == REFUSED, (out.stdout, out.stderr)
+    assert proc.poll() is None and (state / "keys.json").exists()
+    (state / process.PID_FILE).write_text(record)
+    out = _shell("demo.sh", "destroy", home=tmp_path, env_extra=env)  # identité vérifiée : arrêt, puis suppression
+    assert proc.wait(timeout=30) == -15  # SIGTERM, envoyé par stop.py au processus vérifié
+    assert out.returncode == 0, (out.stdout, out.stderr)
+    assert not state.exists()
+
+
+PROXY_PROBE = r'''
+import json, os, sys, threading, time
+import httpx, uvicorn
+from tests.demo_f2 import serving, tls
+
+async def app(scope, receive, send):
+    if scope["type"] == "lifespan":
+        while True:
+            message = await receive()
+            await send({"type": message["type"] + ".complete"})
+            if message["type"] == "lifespan.shutdown":
+                return
+    body = json.dumps({"client": scope["client"][0], "scheme": scope["scheme"]}).encode()
+    await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"application/json")]})
+    await send({"type": "http.response.body", "body": body})
+
+cert, key = tls.ensure_certificate()
+out = {}
+for name, port in (("demo", int(sys.argv[1])), ("uvicorn_default", int(sys.argv[2]))):
+    if name == "demo":
+        config = serving.uvicorn_config(app, port=port, certfile=cert, keyfile=key, log_level="warning")
+    else:  # témoin : les défauts Uvicorn, que la démonstration ne doit pas reprendre
+        config = uvicorn.Config(app, host="127.0.0.1", port=port, ssl_certfile=str(cert), ssl_keyfile=str(key),
+                                log_level="warning")
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started:
+        time.sleep(0.05)
+    with httpx.Client(base_url=f"https://localhost:{port}", verify=str(cert), trust_env=False) as client:
+        response = client.get("/", headers={"X-Forwarded-For": "203.0.113.7", "X-Forwarded-Proto": "http",
+                                            "Forwarded": "for=203.0.113.7;proto=http"})
+    out[name] = dict(response.json(), proxy_headers=config.proxy_headers,
+                     forwarded_allow_ips=config.forwarded_allow_ips,
+                     middleware_loaded=serving.trusts_proxy_headers(config))
+    server.should_exit = True
+    thread.join(timeout=10)
+print(json.dumps(out))
+'''
+
+
+def _free_port():
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()
+    return port
+
+
+def test_demo_uvicorn_ignores_forwarded_headers_even_from_loopback_and_with_forwarded_allow_ips(tmp_path):
+    state = tmp_path / "state"
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "ORYX_DEMO_STATE": str(state),
+           "FORWARDED_ALLOW_IPS": "*"}  # la variable d'environnement ne doit jamais rétablir la confiance
+    out = subprocess.run([sys.executable, "-c", PROXY_PROBE, str(_free_port()), str(_free_port())], cwd=REPO_ROOT,
+                         capture_output=True, text=True, env=env, timeout=120)
+    assert out.returncode == 0, out.stderr[-3000:]
+    result = json.loads(out.stdout.strip().splitlines()[-1])
+    assert result["demo"] == {"client": "127.0.0.1", "scheme": "https", "proxy_headers": False,
+                              "forwarded_allow_ips": [], "middleware_loaded": False}
+    # Témoin : avec les défauts Uvicorn, l'en-tête aurait choisi l'adresse vue par l'application.
+    assert result["uvicorn_default"]["client"] == "203.0.113.7"
+    assert result["uvicorn_default"]["middleware_loaded"] is True
+
+
+def test_the_demo_server_builds_its_uvicorn_configuration_only_through_serving():
+    source = open(os.path.join(DEMO_DIR, "server.py"), encoding="utf-8").read()
+    assert "serving.uvicorn_config(" in source
+    assert "uvicorn.Config(" not in source and "uvicorn.Server(uvicorn_config)" in source
+
+
+def test_seed_refuses_while_the_demo_database_lock_is_held(pg_url, tmp_path):  # noqa: F811
+    import sqlalchemy as sa
+
+    from tests.demo_f2 import dblock
+
+    state = tmp_path / "state"
+    state.mkdir(mode=0o700)
+    fd = os.open(state / "database_url", os.O_WRONLY | os.O_CREAT, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        handle.write(pg_url)
+    engine = sa.create_engine(pg_url, poolclass=sa.pool.NullPool)
+    try:
+        with engine.begin() as conn:
+            conn.execute(sa.text("CREATE TABLE IF NOT EXISTS demo_lock_canary (id int)"))
+        env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "ORYX_DEMO_STATE": str(state)}
+        with dblock.DemoLock(pg_url, "test") as held:
+            assert held is not None and dblock.held_elsewhere(pg_url)
+            out = _run("tests.demo_f2.seed", env)
+            assert out.returncode == REFUSED, out.stdout + out.stderr
+            assert "tenue" in out.stderr
+            with engine.connect() as conn:  # rien n'a été réinitialisé
+                assert conn.execute(sa.text("SELECT to_regclass('public.demo_lock_canary')")).scalar() is not None
+            with pytest.raises(dblock.DemoDatabaseBusy):
+                dblock.DemoLock(pg_url, "second")
+        assert not dblock.held_elsewhere(pg_url)
+    finally:
+        with engine.begin() as conn:
+            conn.execute(sa.text("DROP TABLE IF EXISTS demo_lock_canary"))
+        engine.dispose()

@@ -20,6 +20,14 @@ Isolation :
 TLS : Uvicorn sert directement https://localhost:8443 (certificat local,
 tls.py) ; pair TCP direct, sans proxy : le résolveur IP provisoire
 (PeerAddressResolver) est utilisé tel quel, ce qui ne valide PAS P1 / F04-D.
+Confiance proxy désactivée explicitement (serving.uvicorn_config :
+proxy_headers=False, forwarded_allow_ips=[]) : un X-Forwarded-For ne change
+jamais l'adresse vue par l'application ; l'état effectif est rapporté.
+
+Exclusivité : identité vérifiable du processus dans server.pid
+(process.record_self, utilisée par stop et seed) ; verrou consultatif de
+démonstration tenu sur la base pendant toute la vie des ressources
+(dblock.DemoLock) : seed refuse de réinitialiser la base tant qu'il est tenu.
 
 Arrêt : SIGINT / SIGTERM -> arrêt Uvicorn -> lifespan.shutdown -> DRAINING,
 attente des travaux, fermeture des ressources -> CLOSED. Le compte rendu
@@ -32,7 +40,6 @@ network_guard.install()
 
 import json  # noqa: E402
 import logging  # noqa: E402
-import os  # noqa: E402
 import sys  # noqa: E402
 import time  # noqa: E402
 
@@ -41,7 +48,7 @@ import uvicorn  # noqa: E402
 from core.f2_runtime import entrypoint as ep  # noqa: E402
 from core.f2_runtime.database import create_f2_engine  # noqa: E402
 from core.f2_runtime.resources import F2Resources, ResourceOwner  # noqa: E402
-from tests.demo_f2 import config, simulators, tls  # noqa: E402
+from tests.demo_f2 import config, dblock, process, serving, simulators, tls  # noqa: E402
 from tests.demo_f2.seed import verify_destination  # noqa: E402
 
 log = logging.getLogger("oryx.demo_f2")
@@ -61,13 +68,20 @@ def observe(kind, fields):
 
 def resources_factory(f2_config):
     owner = ResourceOwner()
-    engine = create_f2_engine(f2_config.database_url)
-    owner.own("engine", engine, engine.dispose)
-    providers = {"supabase": simulators.DemoSupabase(), "mailer": simulators.DemoMailer(),
-                 "eodhd": simulators.DemoEodhd(), "fmp": simulators.DemoFmp(), "claude": simulators.DemoClaude()}
-    for name in ("supabase", "mailer", "eodhd", "fmp", "claude"):
-        owner.own("resend" if name == "mailer" else name, providers[name], None)
-    return F2Resources(owner, engine=engine, **providers)
+    # Pris en premier, fermé en dernier : la base reste tenue jusqu'à la fin.
+    lock = dblock.DemoLock(f2_config.database_url, "démarrage du serveur de démonstration")
+    owner.own("demo_lock", lock, lock.close)
+    try:
+        engine = create_f2_engine(f2_config.database_url)
+        owner.own("engine", engine, engine.dispose)
+        providers = {"supabase": simulators.DemoSupabase(), "mailer": simulators.DemoMailer(),
+                     "eodhd": simulators.DemoEodhd(), "fmp": simulators.DemoFmp(), "claude": simulators.DemoClaude()}
+        for name in ("supabase", "mailer", "eodhd", "fmp", "claude"):
+            owner.own("resend" if name == "mailer" else name, providers[name], None)
+        return F2Resources(owner, engine=engine, **providers)
+    except BaseException:
+        owner.close()
+        raise
 
 
 def loaded_forbidden_modules() -> list:
@@ -77,6 +91,11 @@ def loaded_forbidden_modules() -> list:
 
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    state = config.state_dir()
+    identity = process.record_self(state)
+    active = process.active_server(state)
+    if active is not None:
+        raise RuntimeError("un serveur de démonstration est déjà actif pour ce répertoire d'état")
     url = config.database_url()
     destination = verify_destination(url)
     log.info("[DEMO-F2] destination database=%s server=%s:%s postgres=%s sentinel=ok", destination["database"],
@@ -84,11 +103,10 @@ def main() -> int:
     cert, key = tls.ensure_certificate()
     envelope = ep.F2Envelope(environ=config.environ(url, config.load_keys()), resources_factory=resources_factory,
                              observer=observe)
-    server = uvicorn.Server(uvicorn.Config(envelope, host="127.0.0.1", port=config.PORT, lifespan="on",
-                                           ssl_certfile=str(cert), ssl_keyfile=str(key), log_level="info",
-                                           server_header=False, date_header=True))
+    uvicorn_config = serving.uvicorn_config(envelope, port=config.PORT, certfile=cert, keyfile=key)
+    server = uvicorn.Server(uvicorn_config)
     started = time.time()
-    config.write_private(config.state_dir() / "server.pid", str(os.getpid()))
+    config.write_private(state / process.PID_FILE, json.dumps(identity))
     try:
         server.run()
     finally:
@@ -105,9 +123,12 @@ def main() -> int:
             "provider_simulator_calls": simulators.CALLS.counts,
             "network_guard_blocked": network_guard.blocked(),
             "forbidden_modules_loaded": loaded_forbidden_modules(),
+            "proxy_headers": {"configured": uvicorn_config.proxy_headers,
+                              "forwarded_allow_ips": list(uvicorn_config.forwarded_allow_ips),
+                              "middleware_loaded": serving.trusts_proxy_headers(uvicorn_config)},
             "uptime_s": round(time.time() - started, 1),
         }
-        config.write_private(config.state_dir() / "server_report.json", json.dumps(report, indent=2))
+        config.write_private(state / "server_report.json", json.dumps(report, indent=2))
         log.info("[DEMO-F2] final_state=%s outcome=%s", envelope.state, envelope.outcome)
     return 0 if envelope.outcome in (None, ep.GRACEFUL) and envelope.failure is None else 1
 

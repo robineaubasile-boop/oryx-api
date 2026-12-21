@@ -10,15 +10,37 @@
 # PYTHON : interpréteur où ci/requirements-ci.txt est installé (défaut python3.11).
 # Chaque commande Python tourne dans un environnement VIDÉ (env -i) : aucune
 # variable Railway, DATABASE_*, PG*, clé fournisseur ni proxy n'est transmise.
+#
+# Ressources DÉDIÉES uniquement (tests/demo_f2/guard.sh, refus en code 3) :
+# répertoire d'état validé et marqué .oryx-demo-f2-state avant toute
+# commande ; `up` refuse de démarrer si un serveur de démonstration est déjà
+# actif ; l'arrêt passe par stop.py (identité du processus vérifiée avant
+# tout signal) ; `destroy` refuse tant qu'un serveur est actif, puis ne
+# supprime que les fichiers connus de la démonstration et le répertoire
+# d'état s'il est alors vide (jamais rm -rf).
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-state="${ORYX_DEMO_STATE:-$HOME/.oryx-demo-f2}"
+source tests/demo_f2/guard.sh
+state="$(demo_state_dir "${ORYX_DEMO_STATE:-$HOME/.oryx-demo-f2}")"
 python="${PYTHON:-python3.11}"
 run=(env -i "PATH=/usr/bin:/bin" "HOME=$HOME" "ORYX_DEMO_STATE=$state" "ORYX_DEMO_PORT=${ORYX_DEMO_PORT:-8443}")
+# Fichiers que la démonstration écrit dans son répertoire d'état (seuls supprimés).
+state_files=("$DEMO_STATE_MARKER" database_url keys.json invitations.json outbox.jsonl tls-cert.pem tls-key.pem
+             server.pid server.log server_report.json smoke_report.json)
+
+server_active() {
+  # 0 : serveur actif ; 1 : aucun ; autre : indéterminé (traité comme actif).
+  local status=0
+  "${run[@]}" "$python" -m tests.demo_f2.process status >/dev/null || status=$?
+  return "$status"
+}
 
 case "${1:-}" in
   up)
+    status=0
+    server_active || status=$?
+    [[ "$status" == "1" ]] || demo_refuse "un serveur de démonstration est déjà actif, ou état indéterminé (demo.sh down)"
     ORYX_DEMO_STATE="$state" tests/demo_f2/postgres.sh start
     "${run[@]}" "$python" -m tests.demo_f2.seed
     "${run[@]}" "$python" -m tests.demo_f2.tls
@@ -40,9 +62,19 @@ case "${1:-}" in
     "${run[@]}" "$python" -m tests.demo_f2.stop
     ;;
   destroy)
-    "${run[@]}" "$python" -m tests.demo_f2.stop 2>/dev/null || true
+    status=0
+    server_active || status=$?
+    if [[ "$status" == "0" ]]; then
+      "${run[@]}" "$python" -m tests.demo_f2.stop || true
+      status=0
+      server_active || status=$?
+    fi
+    [[ "$status" == "1" ]] || demo_refuse "serveur de démonstration actif ou état indéterminé : rien n'est supprimé"
     ORYX_DEMO_STATE="$state" tests/demo_f2/postgres.sh destroy
-    rm -rf "$state"
+    for name in "${state_files[@]}"; do
+      rm -f -- "$state/$name" "$state/$name.tmp"
+    done
+    rmdir -- "$state" 2>/dev/null || echo "répertoire d'état non vide (fichiers étrangers à la démonstration) : laissé en place" >&2
     ;;
   *)
     echo "usage: tests/demo_f2/demo.sh up|check|otp EMAIL|down|destroy" >&2

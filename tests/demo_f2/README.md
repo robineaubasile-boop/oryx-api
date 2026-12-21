@@ -39,6 +39,21 @@ avant tout `DROP`). Tests du dispositif : `pytest tests/test_demo_f2.py` (le cyc
 
 État : `$ORYX_DEMO_STATE` (défaut `~/.oryx-demo-f2`), mode 0700, fichiers sensibles 0600, hors du dépôt.
 
+## Garde-fous d'exploitation
+
+- **Ressources dédiées** (`guard.sh`, refus en code 3, rien n'est modifié) : répertoire d'état absolu, jamais
+  `/`, `$HOME`, le dépôt ni un répertoire système, marqué `.oryx-demo-f2-state` ; données du cluster nommées
+  `oryx-demo-f2-*`, jamais sous `/var/lib/postgresql`, marquées `.oryx-demo-f2-cluster` (arrêt et suppression
+  exigent ce marqueur) ; port PostgreSQL jamais 5432. `destroy` ne supprime que les fichiers connus de la
+  démonstration, jamais `rm -rf` sur l'état.
+- **Arrêt** : `server.pid` porte l'identité du serveur (démarrage de la machine, instant de démarrage du
+  processus, ligne de commande, répertoire d'état) ; `stop.py` la vérifie avant tout signal et signale par
+  pidfd. Un PID réattribué ou un autre programme n'est jamais signalé.
+- **Proxy** : Uvicorn sans confiance aux en-têtes proxy (`proxy_headers=False`, `forwarded_allow_ips=[]`,
+  `FORWARDED_ALLOW_IPS` ignorée) ; seul le pair TCP fait foi. Ne valide pas P1 / F04-D.
+- **Réinitialisation** : `seed` refuse tant qu'un serveur de démonstration est actif (identité vérifiée) et
+  tant que le verrou consultatif de démonstration est tenu sur la base (le serveur le garde toute sa vie).
+
 ## Protocole client attendu (J2-B)
 
 1. `GET /api/auth/f2/csrf/bootstrap` (Sec-Fetch-Site: same-origin) → `csrf_token` + cookie de liaison.
@@ -58,4 +73,5 @@ avant tout `DROP`). Tests du dispositif : `pytest tests/test_demo_f2.py` (le cyc
 `postgres.sh` cluster jetable · `config.py` état et clés de test · `simulators.py` fournisseurs simulés ·
 `network_guard.py` refus de toute connexion hors boucle locale · `seed.py` destination vérifiée, migrations,
 invitations · `tls.py` certificat local · `server.py` enveloppe F2 réelle · `client.py` navigateur de contrôle ·
-`smoke.py` contrôles · `stop.py` arrêt normal · `demo.sh` orchestration.
+`smoke.py` contrôles · `stop.py` arrêt normal · `demo.sh` orchestration · `guard.sh` ressources dédiées ·
+`process.py` identité du serveur · `dblock.py` verrou serveur / réinitialisation · `serving.py` configuration Uvicorn.
