@@ -29,6 +29,8 @@ from tests.test_longitudinal_service import (  # noqa: F401 — fixture engine
 from tests.test_migration_0002_analysis_sessions import REPO_ROOT, pg_url  # noqa: F401 — fixture
 
 MODULE = "core/pedagogical_orchestrator.py"
+OWN_WORK_AFTER_AN_ANSWER = {"operations_left_to_user": ["Appliquer lui-même l'explication à un autre cas."],
+                            "materially_used_support_refs": [], "summary": "Raisonnement supplémentaire."}
 STATE_TABLES = sorted(T5A_TABLES | T6A_TABLES)
 
 
@@ -176,13 +178,13 @@ def test_pg_repetition_and_unassessed_relations_never_raise_a_stage(Sessions, ta
     assert _stages(Sessions) == {"C4": "discovery"}
 
 
-def test_pg_known_limit_answer_given_is_not_capped_by_the_engine(Sessions, taxonomy):  # noqa: F811
-    """CONSTAT, pas une exigence : support_level n'est pas un plafond (contrat
-    T3 / T6 existant). La non-attribution d'une aide repose sur l'évaluateur,
-    qui doit refuser le stade ; s'il l'accorde, l'état le reprend. Voir
-    docs/j3_b_pedagogical_inference.md, « Limites »."""
+def test_pg_support_level_alone_never_caps_a_stage(Sessions, taxonomy):  # noqa: F811
+    """T5 / T6 n'utilisent pas support_level comme plafond. La contradiction
+    « réponse fournie, aucun travail propre, stade démontré » est refusée en
+    amont, par D1B (tests/test_r1d1g_attribution_coherence.py)."""
     release_id, m = taxonomy
-    _t3(Sessions, release_id, _strong(m, "C4_A", "C4_B", competency_code="C4", support_level="answer_given"))
+    _t3(Sessions, release_id, _strong(m, "C4_A", "C4_B", competency_code="C4", support_level="answer_given",
+                                 residual_cognitive_work=OWN_WORK_AFTER_AN_ANSWER))
     _refresh(Sessions)
     assert _stages(Sessions) == {"C4": "application"}
 

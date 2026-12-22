@@ -41,15 +41,16 @@ Identités :
   sémantique seulement : jamais d'UUID, d'horodatage ni d'identifiant
   fournisseur) ; zéro observation => SHA-256 de {"observations": []}.
 
-Bundles versionnés (R1-D1E, R1-D1F) : l'exécution (prompts, contrats,
+Bundles versionnés (R1-D1E, R1-D1F, R1-D1G) : l'exécution (prompts, contrats,
 validation D1B / D1D) est sélectionnée par un EvaluationRuntimeBundle,
 jamais par des if dispersés. Tout NOUVEAU run initial utilise
-CURRENT_V3_BUNDLE (stade local V2 dérivé serveur depuis stage_basis ;
-éligibilité de chaque capacité candidate dérivée serveur depuis les
-prémisses D1D V3, puis localisation dérivée). Les versions PERSISTÉES d'un
-run déterminent le bundle de sa recovery : un run V2 (LEGACY_V2_BUNDLE) ou
-V1 (LEGACY_V1_BUNDLE) est terminé avec EXACTEMENT les règles, prompts et
-input_fingerprint de SA version (jamais d'upgrade silencieux vers V3) ;
+CURRENT_V4_BUNDLE (stade local V2 dérivé serveur depuis stage_basis, refusé
+s'il contredit le travail résiduel déclaré ; éligibilité de chaque capacité
+candidate dérivée serveur depuis les prémisses D1D V3, puis localisation
+dérivée). Les versions PERSISTÉES d'un run déterminent le bundle de sa
+recovery : un run V3 (LEGACY_V3_BUNDLE), V2 (LEGACY_V2_BUNDLE) ou V1
+(LEGACY_V1_BUNDLE) est terminé avec EXACTEMENT les règles, prompts et
+input_fingerprint de SA version (jamais d'upgrade silencieux vers V4) ;
 une combinaison inconnue ou mixte lève UnsupportedEvaluationRunVersion
 sans aucune mutation. Tous les bundles produisent des candidats et
 localisations de MÊME forme : persistance et output_fingerprint sont
@@ -115,6 +116,7 @@ from core.local_evaluator import (
     parse_json_object,
     validate_local_evaluation_result,
     validate_local_evaluation_result_v2,
+    validate_local_evaluation_result_v3,
 )
 from core.models import CognitiveEvent, ObservationEvaluationRun
 from core.pedagogy.taxonomy_bootstrap import TaxonomyBootstrapError, verify_taxonomy_v1
@@ -133,10 +135,12 @@ EVALUATION_INPUT_SCHEMA_VERSION = "decryptage-evaluation-input-v1"
 NORMALIZATION_VERSION = "decryptage-normalization-v1"
 # Stade local inchangé depuis R1-D1E : V2.
 LOCAL_STAGE_VERSION = "decryptage-local-stage-v2"
-# Bundle courant (R1-D1F) : tout NOUVEAU run initial.
+# Mapping de capacités et prompts inchangés depuis R1-D1F : V3.
 CAPABILITY_MAPPING_VERSION = "decryptage-capability-mapping-v3"
-EVALUATION_SCHEMA_VERSION = "decryptage-evaluation-schema-v3"
-EVALUATOR_VERSION = "decryptage-local-evaluation-pipeline-v3"
+# Bundle courant (R1-D1G) : tout NOUVEAU run initial. Seule la validation D1B
+# change (cohérence d'attribution).
+EVALUATION_SCHEMA_VERSION = "decryptage-evaluation-schema-v4"
+EVALUATOR_VERSION = "decryptage-local-evaluation-pipeline-v4"
 PROMPT_SPEC_VERSION = "decryptage-t3-prompt-bundle-v3"
 
 INITIAL_TRIGGER = "initial"
@@ -196,10 +200,31 @@ LEGACY_V2_BUNDLE = EvaluationRuntimeBundle(
     validate_d1d=validate_capability_mapping_result_v2,
 )
 
-# R1-D1F : D1B / stade local V2 inchangés ; D1D V3 (prémisses analytiques
-# par capacité -> éligibilité dérivée serveur -> localisation dérivée).
-CURRENT_V3_BUNDLE = EvaluationRuntimeBundle(
-    name="current-v3",
+# R1-D1F tel que déployé : recovery des runs V3 uniquement. D1B / stade local
+# V2 ; D1D V3 (prémisses analytiques par capacité -> éligibilité dérivée
+# serveur -> localisation dérivée). Valeurs littérales.
+LEGACY_V3_BUNDLE = EvaluationRuntimeBundle(
+    name="legacy-v3",
+    evaluation_input_schema_version="decryptage-evaluation-input-v1",
+    versions=MappingProxyType({
+        "normalization_version": "decryptage-normalization-v1",
+        "local_stage_version": "decryptage-local-stage-v2",
+        "capability_mapping_version": "decryptage-capability-mapping-v3",
+        "evaluation_schema_version": "decryptage-evaluation-schema-v3",
+        "evaluator_version": "decryptage-local-evaluation-pipeline-v3",
+        "prompt_spec_version": "decryptage-t3-prompt-bundle-v3",
+    }),
+    build_d1b_request=build_evaluator_request_v2,
+    validate_d1b=validate_local_evaluation_result_v2,
+    build_d1d_request=build_mapping_request_v3,
+    validate_d1d=validate_capability_mapping_result_v3,
+)
+
+# R1-D1G : prompts, stade local et D1D inchangés ; la validation D1B refuse un
+# stade attribué quand l'aide a fourni le raisonnement et qu'aucune opération
+# n'est restée à l'utilisateur.
+CURRENT_V4_BUNDLE = EvaluationRuntimeBundle(
+    name="current-v4",
     evaluation_input_schema_version=EVALUATION_INPUT_SCHEMA_VERSION,
     versions=MappingProxyType({
         "normalization_version": NORMALIZATION_VERSION,
@@ -210,14 +235,14 @@ CURRENT_V3_BUNDLE = EvaluationRuntimeBundle(
         "prompt_spec_version": PROMPT_SPEC_VERSION,
     }),
     build_d1b_request=build_evaluator_request_v2,
-    validate_d1b=validate_local_evaluation_result_v2,
+    validate_d1b=validate_local_evaluation_result_v3,
     build_d1d_request=build_mapping_request_v3,
     validate_d1d=validate_capability_mapping_result_v3,
 )
 
 # Versions des nouveaux runs initiaux ; bundles reconnus en recovery.
-RUN_VERSIONS = CURRENT_V3_BUNDLE.versions
-SUPPORTED_BUNDLES = (CURRENT_V3_BUNDLE, LEGACY_V2_BUNDLE, LEGACY_V1_BUNDLE)
+RUN_VERSIONS = CURRENT_V4_BUNDLE.versions
+SUPPORTED_BUNDLES = (CURRENT_V4_BUNDLE, LEGACY_V3_BUNDLE, LEGACY_V2_BUNDLE, LEGACY_V1_BUNDLE)
 
 # failure_code persistés (vocabulaire fermé). lost_lease n'est jamais écrit :
 # un worker qui a perdu sa lease ne mute plus rien.
@@ -647,9 +672,9 @@ def execute_run(sessions, *, run_id: uuid.UUID, lease_token: uuid.UUID, bundle: 
 
 def process_new_event(sessions, *, event_id: uuid.UUID, provider, lease_seconds: int) -> str:
     """Nouveau run initial pour un event découvert, TOUJOURS avec le bundle
-    courant (V3). Lève EvaluationInputError (D1A), TaxonomyUnavailable /
+    courant (V4). Lève EvaluationInputError (D1A), TaxonomyUnavailable /
     TaxonomyMismatch (aucun run démarré)."""
-    pipeline = CURRENT_V3_BUNDLE
+    pipeline = CURRENT_V4_BUNDLE
     with sessions() as db:
         bundle = build_evaluation_input(db, event_id=event_id)
         taxonomy = load_active_taxonomy(db)
@@ -705,7 +730,7 @@ def check_run_supported(run: ObservationEvaluationRun, model_id: str) -> Evaluat
 
 def process_recovery_run(sessions, *, run_id: uuid.UUID, provider, lease_seconds: int) -> str:
     """Reprise du MÊME run running / candidate sans lease valide, avec le
-    bundle de SES versions persistées (V1 / V2 legacy ou V3). Lève
+    bundle de SES versions persistées (V1 / V2 / V3 legacy ou V4). Lève
     UnsupportedEvaluationRunVersion ou TaxonomyUnavailable / TaxonomyMismatch
     AVANT toute mutation."""
     with sessions() as db:

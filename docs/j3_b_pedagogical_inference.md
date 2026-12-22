@@ -56,12 +56,12 @@ atteinte par personne.
 
 - Les jugements du fournisseur simulé sont écrits à la main : la démonstration prouve le raccordement et les
   règles, rien sur la qualité d'un modèle réel.
-- **Aide d'Oryx : la non-attribution dépend de l'évaluateur, pas d'un garde-fou serveur.** Le contrat existant
-  exige qu'une aide déclarée utilisée soit réellement affichée avant la réponse, mais `support_level` n'y est
-  pas un plafond : si l'évaluateur déclarait `answer_given` tout en accordant les critères d'un stade, T6 le
-  créditerait (mesuré : C4 application). La démonstration est correcte parce que l'évaluateur simulé refuse
-  tout stade à une copie. À trancher avant un évaluateur réel ; règle du moteur, donc non modifiée ici.
-  Constat figé par `test_pg_known_limit_answer_given_is_not_capped_by_the_engine`.
+- **Aide d'Oryx.** Depuis R1-D1G (runs V4), une sortie qui déclare « réponse fournie par Oryx », aucune
+  opération laissée à l'utilisateur et pourtant un stade est refusée avant persistance (`invalid_d1b_output` ;
+  voir `docs/evaluation_worker.md`). Restent hors de ce contrôle : une déclaration fausse mais cohérente
+  (l'évaluateur n'a pas vu la copie, ou invente un travail propre), une aide `hinted` / `guided` sans opération
+  déclarée, et les runs antérieurs à V4. `support_level` seul n'est jamais un plafond, ni ici ni dans T6.
+- Un run refusé n'est pas réessayé automatiquement (règle existante) : l'épisode entier reste sans observation.
 - L'influence d'une aide reçue dans un épisode antérieur n'est pas évaluée (détecteur de dépendance absent).
 - Entre les deux transactions d'une compétence, ou si la seconde échoue, le profil est refusé à la lecture
   jusqu'au recalcul suivant : jamais périmé, mais momentanément indisponible.

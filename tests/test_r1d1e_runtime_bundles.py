@@ -112,7 +112,7 @@ def test_bundles_have_the_exact_versions_and_contracts():
     assert (current.build_d1b_request, current.validate_d1b, current.build_d1d_request, current.validate_d1d) == (
         le.build_evaluator_request_v2, le.validate_local_evaluation_result_v2, cm.build_mapping_request_v2,
         cm.validate_capability_mapping_result_v2)
-    assert rt.SUPPORTED_BUNDLES == (rt.CURRENT_V3_BUNDLE, current, legacy)
+    assert rt.SUPPORTED_BUNDLES == (rt.CURRENT_V4_BUNDLE, rt.LEGACY_V3_BUNDLE, current, legacy)
 
 
 def test_bundles_are_immutable():
@@ -180,7 +180,7 @@ def _pre_d1e_worker(monkeypatch):
     """Simule le worker R1-D1 déployé AVANT D1E : ses nouveaux runs
     initiaux utilisent le bundle V1."""
     with monkeypatch.context() as patched:
-        patched.setattr(rt, "CURRENT_V3_BUNDLE", rt.LEGACY_V1_BUNDLE)
+        patched.setattr(rt, "CURRENT_V4_BUNDLE", rt.LEGACY_V1_BUNDLE)
         yield
 
 
@@ -189,7 +189,7 @@ def _pre_d1f_worker(monkeypatch):
     """Simule le worker R1-D1E déployé AVANT D1F : ses nouveaux runs
     initiaux utilisent le bundle V2."""
     with monkeypatch.context() as patched:
-        patched.setattr(rt, "CURRENT_V3_BUNDLE", rt.LEGACY_V2_BUNDLE)
+        patched.setattr(rt, "CURRENT_V4_BUNDLE", rt.LEGACY_V2_BUNDLE)
         yield
 
 

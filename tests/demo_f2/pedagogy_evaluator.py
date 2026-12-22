@@ -11,9 +11,8 @@ persistance restent ceux du véritable pipeline.
   réel. Texte inconnu => {"observations": []}, jamais une observation inventée.
 - Copie d'une aide : une contribution contenue mot pour mot dans une aide
   disponible avant elle est « answer_given », sans aucun stage_basis : le
-  raisonnement d'Oryx n'est pas crédité à l'utilisateur. C'est CE jugement qui
-  le garantit : le serveur ne plafonne pas answer_given (voir
-  docs/j3_b_pedagogical_inference.md, « Limites »).
+  raisonnement d'Oryx n'est pas crédité à l'utilisateur. Le jugement contraire
+  serait refusé par la validation D1B (tests/test_r1d1g_attribution_coherence.py).
 - Le niveau déclaré n'est pas connu du fournisseur (absent de l'entrée D1A).
 """
 import json

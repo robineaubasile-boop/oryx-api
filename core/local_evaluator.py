@@ -49,7 +49,7 @@ sources, aides, actions contributives) sont ordonnés par phase / ordre
 d'apparition déterministe ; aucune valeur n'est inventée, corrigée ou
 déduite.
 
-Deux contrats versionnés coexistent (sélectionnés par le runtime selon les
+Trois contrats versionnés coexistent (sélectionnés par le runtime selon les
 versions persistées du run, jamais mélangés) :
 
 - V1 (decryptage-local-stage-v1, LEGACY : recovery des runs V1 seulement) :
@@ -65,6 +65,9 @@ versions persistées du run, jamais mélangés) :
   contradictory porte stage_basis null et local_stage null. stage_basis est
   transitoire : il n'apparaît pas dans le candidat validé (ni persisté, ni
   dans l'output_fingerprint) ; seul le local_stage dérivé l'est.
+- V3 (evaluation-schema-v4, R1-D1G) : prompt, clés et dérivation de V2,
+  inchangés ; validate_local_evaluation_result_v3 refuse en plus UNE
+  contradiction interne de l'évaluateur (_check_attribution).
 """
 import json
 import re
@@ -566,6 +569,35 @@ def validate_local_evaluation_result_v2(raw, evaluator_payload: dict) -> list:
     local_stage DÉRIVÉ par le serveur ; stage_basis n'y figure pas
     (transitoire). EvaluationOutputInvalid sinon. Pure et déterministe."""
     return _validate_result(raw, evaluator_payload, OBSERVATION_KEYS_V2, _stage_v2)
+
+
+def _check_attribution(index: int, candidate: dict) -> None:
+    """Refuse l'observation supportive qui déclare À LA FOIS que l'aide a
+    fourni le raisonnement (answer_given), que l'utilisateur n'a rien eu à
+    construire lui-même (operations_left_to_user vide) et qu'il a démontré un
+    fonctionnement cognitif (local_stage dérivé autre que none).
+
+    support_level n'est jamais un plafond : le refus exige les trois
+    déclarations ; un travail propre déclaré après une aide, quel que soit
+    son niveau, conserve le stade dérivé. Aucune réparation (ni stade
+    abaissé, ni observation retirée) : le serveur ne choisit pas laquelle des
+    déclarations est fausse. Il compare des déclarations structurées, jamais
+    des textes : une déclaration erronée mais cohérente n'est pas détectée."""
+    if (candidate["polarity"] == "supportive" and candidate["local_stage"] != "none"
+            and candidate["support_level"] == "answer_given"
+            and not candidate["residual_cognitive_work"]["operations_left_to_user"]):
+        _fail(f"observations[{index}] : stade démontré incompatible avec un raisonnement fourni par l'aide sans"
+              f" aucune opération laissée à l'utilisateur")
+
+
+def validate_local_evaluation_result_v3(raw, evaluator_payload: dict) -> list:
+    """V3 (R1-D1G) : contrat V2, plus la cohérence d'attribution entre
+    travail résiduel et stade. Mêmes candidats que V2 quand la sortie est
+    acceptée. EvaluationOutputInvalid sinon. Pure et déterministe."""
+    candidates = validate_local_evaluation_result_v2(raw, evaluator_payload)
+    for index, candidate in enumerate(candidates):
+        _check_attribution(index, candidate)
+    return candidates
 
 
 def _validate_result(raw, evaluator_payload: dict, keys: frozenset, stage_of) -> list:
