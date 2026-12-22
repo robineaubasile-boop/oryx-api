@@ -251,6 +251,10 @@ def main() -> int:
     refresh(sessions, users)
     check("niveau_declare_sans_effet", status == 200 and dump(engine, STATE_TABLES) == before
           and smoke.scalar(engine, "SELECT level FROM users WHERE id = :u", u=users["bruno"]) == "avance")
+    # Niveau initial rétabli : J3-C compare ensuite deux utilisateurs aux mêmes préférences.
+    status, _ = browsers["bruno"].request("PUT", V2 + "/me/level", body={"level": "debutant", "expected_revision": "1"})
+    if status != 200:
+        raise RuntimeError(f"niveau initial non rétabli : {status}")
 
     # 8. Isolation, Analytics -----------------------------------------------------------------
     foreign = smoke.scalar(engine, """
@@ -293,10 +297,15 @@ def main() -> int:
     return 1 if failed else 0
 
 
+def known_users(engine) -> dict:
+    """{prénom: user_id} des utilisateurs fictifs déjà liés."""
+    return {r["email"].split(".")[0]: r["user_id"] for r in rows(
+        engine, "SELECT user_id, verified_email_normalized AS email FROM auth_identities ORDER BY 2")}
+
+
 def read() -> int:
     engine = smoke.db_engine()
-    users = {r["email"].split(".")[0]: r["user_id"] for r in rows(
-        engine, "SELECT user_id, verified_email_normalized AS email FROM auth_identities ORDER BY 2")}
+    users = known_users(engine)
     print(readable(engine, session_factory(engine), users))
     engine.dispose()
     return 0

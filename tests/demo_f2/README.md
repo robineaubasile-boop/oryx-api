@@ -26,6 +26,7 @@ tests/demo_f2/demo.sh check              # 61 contrôles fonctionnels et de séc
 tests/demo_f2/demo.sh browser            # parcours web-v2 complet dans Chromium : 34 contrôles (≈ 100 s)
 tests/demo_f2/demo.sh pedagogy           # J3-B : deux profils pédagogiques inférés, 20 contrôles (base fraîche)
 tests/demo_f2/demo.sh profiles           # J3-B : relit ces profils depuis la base
+tests/demo_f2/demo.sh guidance           # J3-C : consignes adaptées à ces profils, 15 contrôles (après pedagogy)
 tests/demo_f2/demo.sh invitation alice   # lien d'activation à ouvrir dans le navigateur (opérateur)
 tests/demo_f2/demo.sh down               # arrêt normal + contrôle du compte rendu
 tests/demo_f2/demo.sh destroy            # suppression du cluster et de l'état
@@ -120,7 +121,7 @@ que des routes `F2_AUTH` / `F2_PERSONAL` (vérifié par `tests/test_demo_f2.py`)
   identifie l'entreprise au premier tour Décrypter (ticker ou nom exact) ; aucun cours affiché.
 - Non raccordés (aucune route F2) : Éducation, Coach, Checklist, analyse de portefeuille, taux de change,
   suppression de thèse. Le moteur pédagogique n'est raccordé que par `demo.sh pedagogy` (J3-B,
-  `docs/j3_b_pedagogical_inference.md`) : aucune route ne l'appelle, l'interface n'affiche aucun profil.
+  `docs/j3_b_pedagogical_inference.md`) et `demo.sh guidance` (J3-C, `docs/j3_c_pedagogical_guidance.md`) : aucune route ne l'appelle, l'interface n'affiche aucun profil.
 - Après rechargement, l'historique des messages Décrypter n'est pas réaffiché (la thèse et l'étape le sont).
 - Polices Google retirées (aucune ressource externe) : polices de repli du système.
 - `browser_check.js` est local (Playwright non ajouté aux dépendances ni à la CI).
@@ -161,4 +162,5 @@ que des routes `F2_AUTH` / `F2_PERSONAL` (vérifié par `tests/test_demo_f2.py`)
 invitations · `tls.py` certificat local · `server.py` enveloppe F2 réelle · `client.py` navigateur de contrôle ·
 `smoke.py` contrôles · `frontend.py` interface web-v2 de la démonstration · `web/` adaptateur F2 et contrôle
 navigateur · `stop.py` arrêt normal · `demo.sh` orchestration · `guard.sh` ressources dédiées ·
-`pedagogy.py` démonstration J3-B · `pedagogy_evaluator.py` évaluateur simulé · `process.py` identité du serveur · `dblock.py` verrou serveur / réinitialisation · `serving.py` configuration Uvicorn.
+`pedagogy.py` démonstration J3-B · `pedagogy_evaluator.py` évaluateur simulé ·
+`guidance.py` démonstration J3-C · `guidance_classifiers.py` classificateurs simulés · `process.py` identité du serveur · `dblock.py` verrou serveur / réinitialisation · `serving.py` configuration Uvicorn.

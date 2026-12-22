@@ -1,0 +1,98 @@
+"""Classificateurs SIMULÉS de la démonstration J3-C, derrière les interfaces
+existantes de l'étape 6 (complete(system_prompt=, user_message=) -> JSON).
+
+Prompts, bornes, parsing strict et validateurs restent les vrais. Ces sorties
+sont écrites à la main : elles ne prouvent RIEN sur la qualité d'un modèle.
+
+- Tâche et focus : une réponse par message synthétique EXACT ; message
+  inconnu => erreur. Rien n'y dépend de la personne.
+- Support : règle uniforme sur le catalogue reçu, conforme aux exemples du
+  prompt 6-2C2 (application ou maîtrise : point d'appui ; compréhension :
+  appui et pont ; découverte ou rien : pont). Elle ne connaît que les
+  safe_stages fournis par le moteur : ni nom, ni identifiant.
+"""
+import json
+
+from core.adaptation_focus import FOCUS_POLICY_VERSION, FOCUS_SCHEMA_VERSION
+from core.adaptation_support import SUPPORT_PLAN_SCHEMA_VERSION, SUPPORT_POLICY_VERSION
+from core.adaptation_task import TASK_POLICY_VERSION, TASK_SCHEMA_VERSION
+from core.pedagogical_guidance import GuidanceBackends
+
+SHOCK = "Si Orexia perdait un cinquième de ses usines clientes, que deviendraient son chiffre d'affaires et sa marge ?"
+SHOCK_RESERVED = ("Aide-moi à trouver ce que deviendraient le chiffre d'affaires et la marge d'Orexia si elle perdait "
+                  "un cinquième de ses usines clientes, mais ne me donne pas la réponse.")
+HORIZON = "Pourquoi l'horizon de placement compte-t-il quand on achète des actions ?"
+THANKS = "Merci, c'est noté."
+
+_MARGIN = (("C6", ("C6_C@r1",)), (("C4", ("C4_B@r1",)),))
+# message -> (intention, opérations, caractéristiques, (cible, supports)) ; None : aucune tâche.
+_REQUESTS = {
+    SHOCK: ("unspecified", ("explain_mechanism", "construct_reasoning"),
+            ("multi_step", "domain_specialized", "user_specific_application"), _MARGIN),
+    SHOCK_RESERVED: ("reasoning_reserved_for_user", ("explain_mechanism", "construct_reasoning"),
+                     ("multi_step", "domain_specialized", "user_specific_application"), _MARGIN),
+    HORIZON: ("unspecified", ("explain_mechanism",), (), (("C2", ("C2_A@r1",)), ())),
+    THANKS: None,
+}
+
+
+def _focus(entry) -> dict:
+    code, tokens = entry
+    return {"competency_code": code, "scope_mode": "localized", "capability_tokens": list(tokens)}
+
+
+class _Recorder:
+    """Conserve chaque entrée reçue, pour contrôler ce qui est transmis."""
+
+    def __init__(self):
+        self.received = []
+
+    def complete(self, *, system_prompt: str, user_message: str) -> str:
+        self.received.append(system_prompt + "\n" + user_message)
+        return json.dumps(self.answer(json.loads(user_message)), ensure_ascii=False)
+
+
+class SimulatedTask(_Recorder):
+    def answer(self, data) -> dict:
+        message = data["current_message"]
+        request = _REQUESTS[message]
+        return {"schema_version": TASK_SCHEMA_VERSION, "policy_version": TASK_POLICY_VERSION,
+                "request_status": "task_requested" if request else "no_task",
+                "segments": [{"source_excerpt": message, "explicit_intent": request[0],
+                              "cognitive_operations": list(request[1]),
+                              "task_characteristics": list(request[2])}] if request else []}
+
+
+class SimulatedFocus(_Recorder):
+    def answer(self, data) -> dict:
+        target, supporting = _REQUESTS[data["current_message"]][3]
+        return {"schema_version": FOCUS_SCHEMA_VERSION, "policy_version": FOCUS_POLICY_VERSION,
+                "resolution_status": "resolved", "target": _focus(target),
+                "supporting": [_focus(entry) for entry in supporting]}
+
+
+class SimulatedSupport(_Recorder):
+    def answer(self, data) -> dict:
+        assumptions, bridges = [], []
+        for competency in data["catalogue"]["competencies"]:
+            stages = {c["capability_token"]: set(c["safe_stages"]) for c in competency["capabilities"]}
+            relied = [t for t, s in stages.items() if s & {"comprehension", "application", "mastery"}]
+            explained = [t for t, s in stages.items() if not s & {"application", "mastery"}]
+            assumptions += [_focus((competency["competency_code"], relied))] if relied else []
+            bridges += [_focus((competency["competency_code"], explained))] if explained else []
+        return {"schema_version": SUPPORT_PLAN_SCHEMA_VERSION, "policy_version": SUPPORT_POLICY_VERSION, "segments": [{
+            "segment_index": segment["segment_index"], "relevant_safe_assumptions": assumptions,
+            "conceptual_bridges": bridges,
+            "operation_allocations": [{"operation": operation, "allocation": self._allocation(segment, operation)}
+                                      for operation in segment["cognitive_operations"]],
+        } for segment in data["segments"]]}
+
+    @staticmethod
+    def _allocation(segment, operation) -> str:
+        if segment["posture"] == "guide" and operation == "construct_reasoning":
+            return "user_reserved"
+        return "joint" if segment["posture"] == "co_reason" else "oryx"
+
+
+def simulated_backends() -> GuidanceBackends:
+    return GuidanceBackends(task=SimulatedTask(), focus=SimulatedFocus(), support=SimulatedSupport())

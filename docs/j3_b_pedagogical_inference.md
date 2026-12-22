@@ -1,7 +1,8 @@
 # J3-B — Raccordement du moteur d'inférence pédagogique
 
 Démonstration isolée, données exclusivement synthétiques. Rien n'est branché à la production : ni route, ni
-worker, ni démarrage automatique. La personnalisation des réponses (J3-C) n'est pas engagée.
+worker, ni démarrage automatique. L'adaptation à partir de ces profils :
+`docs/j3_c_pedagogical_guidance.md`.
 
 ## Chaîne raccordée
 

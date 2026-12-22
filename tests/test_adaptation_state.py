@@ -1050,7 +1050,11 @@ def test_no_migration_no_step6_model_and_not_wired_to_the_runtime():
         "COMPETENCY_ORDER", "AdaptationStageClaim", "AdaptationStateSnapshot", "AdaptationTension",
         "CompetencyAdaptationSnapshot"},
         "core/progression_view.py": {"COMPETENCY_ORDER"},
-        "core/competency_progress_detail.py": {"COMPETENCY_ORDER"}}
+        "core/competency_progress_detail.py": {"COMPETENCY_ORDER"},
+        # J3-C : enchaînement de l'étape 6, SEUL appelant de la lecture
+        # validée ; non branché : tests/test_pedagogical_guidance.py.
+        "core/pedagogical_guidance.py": {
+        "AdaptationStateError", "AdaptationStateSnapshot", "StaleAdaptationState", "load_adaptation_state"}}
     for rel, names in step6_consumers.items():
         tree = ast.parse((REPO_ROOT / rel).read_text(encoding="utf-8"))
         imported = [(n.module, a.name) for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))

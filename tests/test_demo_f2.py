@@ -194,7 +194,8 @@ def test_simulated_help_stays_on_the_moat_step_and_never_changes_another_reply()
 
 def test_the_pedagogical_demo_infers_two_distinct_profiles_from_decrypter(pg_url, tmp_path):  # noqa: F811
     """J3-B : Décrypter (HTTPS F2) -> worker (fournisseur simulé) -> T5 -> T6
-    -> lecture validée, puis relecture dans un nouveau processus."""
+    -> lecture validée, puis relecture dans un nouveau processus. J3-C :
+    ces mêmes profils persistés donnent des consignes distinctes."""
     state = tmp_path / "state"
     state.mkdir(mode=0o700)
     fd = os.open(state / "database_url", os.O_WRONLY | os.O_CREAT, 0o600)
@@ -237,6 +238,10 @@ def test_the_pedagogical_demo_infers_two_distinct_profiles_from_decrypter(pg_url
     alice, bruno = document.split("## Bruno")
     assert "business** : application" in alice and "Cash-flow** : non établi" in alice
     assert "business** : découverte" in bruno and "Rentabilité** : application" in bruno
+    guidance = _run("tests.demo_f2.guidance", env)
+    assert guidance.returncode == 0, guidance.stdout[-6000:] + guidance.stderr[-3000:]
+    report = json.loads((state / "guidance_report.json").read_text())
+    assert len(report["results"]) == 15 and all(r["ok"] for r in report["results"])
 
 
 # ---------------------------------------------------------------------------
