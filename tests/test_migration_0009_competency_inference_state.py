@@ -983,7 +983,9 @@ def test_no_t6_service_engine_or_inference_anywhere():
     checked = 0
     for rel, source in _application_sources():
         checked += 1
-        allowed = T6B_SERVICE_OPERATIONS if rel == T6B_SERVICE else ()
+        # J3-B : l'orchestrateur T5 -> T6 non branché appelle start / complete
+        # du service (voir tests/test_pedagogical_orchestrator.py), rien d'autre.
+        allowed = T6B_SERVICE_OPERATIONS if rel in (T6B_SERVICE, "core/pedagogical_orchestrator.py") else ()
         for name in T6B_OPERATIONS:
             if name not in allowed:
                 assert name not in source, (rel, name)

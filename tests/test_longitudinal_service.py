@@ -396,6 +396,12 @@ def test_service_is_not_wired_to_the_application():
     # positives au snapshot T5 consommé (voir tests/test_progress_evidence.py).
     step6_readers = {"core/adaptation_state.py": {"get_longitudinal_assessment", "get_longitudinal_inputs"},
                      "core/progress_evidence.py": {"get_longitudinal_assessment", "get_longitudinal_inputs"}}
+    # J3-B : orchestrateur T5 -> T6 non branché (voir
+    # tests/test_pedagogical_orchestrator.py). Il démarre, complète et relit un
+    # dossier ; jamais une relation (add_*), jamais fail_*.
+    orchestrator = {"core/pedagogical_orchestrator.py": {
+        "start_longitudinal_assessment", "complete_longitudinal_assessment",
+        "get_active_longitudinal_assessment", "get_longitudinal_inputs"}}
     checked = 0
     for path in REPO_ROOT.rglob("*"):
         rel = path.relative_to(REPO_ROOT).as_posix()
@@ -407,8 +413,8 @@ def test_service_is_not_wired_to_the_application():
             source = _code_tokens(source)
         checked += 1
         if rel != "core/longitudinal_service.py":
-            assert "longitudinal_service" not in source, rel
-            for name in PUBLIC_API - step6_readers.get(rel, set()):
+            assert rel in orchestrator or "longitudinal_service" not in source, rel
+            for name in PUBLIC_API - step6_readers.get(rel, set()) - orchestrator.get(rel, set()):
                 assert name not in source, (rel, name)
     assert checked > 0
     api = _code_tokens((REPO_ROOT / "api.py").read_text(encoding="utf-8")).lower()

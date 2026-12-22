@@ -218,8 +218,17 @@ QUESTIONS = {
 }
 
 
-def simulated_reply(system: str) -> str:
+# J3-B : demande d'aide sur l'étape moat => la réponse reste sur la MÊME étape et
+# fournit elle-même un raisonnement (une aide d'Oryx, jamais une preuve utilisateur).
+HELP_REQUEST = "Aide-moi"
+HELP_ON_MOAT = ("Changer de logiciel de supervision obligerait chaque usine à migrer ses données et à refaire ses "
+                "automatismes : ce coût de changement protège l'entreprise.")
+
+
+def simulated_reply(system: str, user: str = "") -> str:
     match = OPEN_STEP_RE.search(system or "")
+    if match and match.group(1) == "2" and user.rpartition("NOUVEAU MESSAGE UTILISATEUR :\n")[2].startswith(HELP_REQUEST):
+        return f"{SIMULATED_PREFIX}{HELP_ON_MOAT}\n<!--ORYX_STEP:moat-->"
     step = NEXT_STEP[match.group(1) if match else None]
     return f"{SIMULATED_PREFIX}{QUESTIONS[step]}\n<!--ORYX_STEP:{step}-->"
 
@@ -229,4 +238,4 @@ class DemoClaude:
 
     def create_message(self, *, model, system, user, max_tokens, timeout_s):
         CALLS.hit("claude.create_message")
-        return {"stop_reason": "end_turn", "content": [{"type": "text", "text": simulated_reply(system)}]}
+        return {"stop_reason": "end_turn", "content": [{"type": "text", "text": simulated_reply(system, user)}]}

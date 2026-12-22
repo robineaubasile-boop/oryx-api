@@ -4,6 +4,8 @@
 #   tests/demo_f2/demo.sh up        # PostgreSQL jetable + base migrée + invitations + serveur HTTPS
 #   tests/demo_f2/demo.sh check     # contrôles fonctionnels et de sécurité (serveur en marche, base fraîche)
 #   tests/demo_f2/demo.sh browser   # parcours web-v2 complet dans Chromium (Playwright local, base fraîche)
+#   tests/demo_f2/demo.sh pedagogy  # J3-B : deux profils pédagogiques inférés (serveur en marche, base fraîche)
+#   tests/demo_f2/demo.sh profiles  # J3-B : relit ces profils depuis la base (nouveau processus)
 #   tests/demo_f2/demo.sh invitation alice|bruno
 #                                   # lien d'activation de l'interface (jeton dans le fragment, opérateur)
 #   tests/demo_f2/demo.sh otp EMAIL # dernier code OTP « envoyé » à EMAIL (boîte d'envoi simulée, opérateur)
@@ -30,7 +32,7 @@ python="${PYTHON:-python3.11}"
 run=(env -i "PATH=/usr/bin:/bin" "HOME=$HOME" "ORYX_DEMO_STATE=$state" "ORYX_DEMO_PORT=${ORYX_DEMO_PORT:-8443}")
 # Fichiers que la démonstration écrit dans son répertoire d'état (seuls supprimés).
 state_files=("$DEMO_STATE_MARKER" database_url keys.json invitations.json outbox.jsonl tls-cert.pem tls-key.pem
-             server.pid server.log server_report.json smoke_report.json)
+             server.pid server.log server_report.json smoke_report.json pedagogy_report.json pedagogy_profiles.md)
 
 server_active() {
   # 0 : serveur actif ; 1 : aucun ; autre : indéterminé (traité comme actif).
@@ -57,6 +59,12 @@ case "${1:-}" in
     ;;
   check)
     "${run[@]}" "$python" -m tests.demo_f2.smoke
+    ;;
+  pedagogy)
+    "${run[@]}" "$python" -m tests.demo_f2.pedagogy
+    ;;
+  profiles)
+    "${run[@]}" "$python" -m tests.demo_f2.pedagogy read
     ;;
   browser)
     # Outil local hors CI : Node et le module playwright de la machine.
@@ -94,7 +102,7 @@ print('https://localhost:%s/demo-f2/#invitation=%s' % (os.environ['ORYX_DEMO_POR
     rmdir -- "$state" 2>/dev/null || echo "répertoire d'état non vide (fichiers étrangers à la démonstration) : laissé en place" >&2
     ;;
   *)
-    echo "usage: tests/demo_f2/demo.sh up|check|browser|invitation NAME|otp EMAIL|down|destroy" >&2
+    echo "usage: tests/demo_f2/demo.sh up|check|pedagogy|profiles|browser|invitation NAME|otp EMAIL|down|destroy" >&2
     exit 2
     ;;
 esac

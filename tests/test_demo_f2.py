@@ -172,6 +172,73 @@ def test_the_isolated_demo_runs_end_to_end_on_the_real_f2_backend(pg_url, tmp_pa
         assert not any(secret in text for text in texts)
 
 
+def test_simulated_help_stays_on_the_moat_step_and_never_changes_another_reply():
+    """J3-B : l'aide n'existe que sur l'étape moat et sur demande explicite."""
+    from core.decryptage_engine import build_system_prompt
+    from core.decryptage_progress import extract_step_marker
+
+    data = {"name": "Orexia Systemes SA", "ticker": "ORXA.PA", "currency": "EUR"}
+
+    def reply(step, message):
+        system = build_system_prompt(data, None, in_progress_analysis={"current_step": step, "statements": [],
+                                                                       "facts": {}})
+        return simulators.simulated_reply(system, f"…\n\nNOUVEAU MESSAGE UTILISATEUR :\n{message}"), system
+
+    helped, _ = reply("moat", f"{simulators.HELP_REQUEST}, je bloque.")
+    visible, marker = extract_step_marker(helped)
+    assert marker == "moat" and simulators.HELP_ON_MOAT in visible
+    for step, message in (("moat", "Une réponse."), ("chiffres", f"{simulators.HELP_REQUEST}, je bloque.")):
+        answer, system = reply(step, message)
+        assert answer == simulators.simulated_reply(system) and simulators.HELP_ON_MOAT not in answer
+
+
+def test_the_pedagogical_demo_infers_two_distinct_profiles_from_decrypter(pg_url, tmp_path):  # noqa: F811
+    """J3-B : Décrypter (HTTPS F2) -> worker (fournisseur simulé) -> T5 -> T6
+    -> lecture validée, puis relecture dans un nouveau processus."""
+    state = tmp_path / "state"
+    state.mkdir(mode=0o700)
+    fd = os.open(state / "database_url", os.O_WRONLY | os.O_CREAT, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        handle.write(pg_url)
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "ORYX_DEMO_STATE": str(state),
+           "ORYX_DEMO_PORT": str(port)}
+    seed = _run("tests.demo_f2.seed", env)
+    assert seed.returncode == 0, seed.stderr[-3000:]
+    server_log = tmp_path / "server.log"
+    with open(server_log, "w") as log:
+        server = subprocess.Popen([sys.executable, "-m", "tests.demo_f2.server"], cwd=REPO_ROOT, env=env,
+                                  stdout=log, stderr=subprocess.STDOUT)
+        try:
+            deadline = time.monotonic() + 60
+            while "Application startup complete" not in server_log.read_text():
+                assert server.poll() is None and time.monotonic() < deadline, server_log.read_text()
+                time.sleep(0.2)
+            demo = _run("tests.demo_f2.pedagogy", env)
+            assert demo.returncode == 0, demo.stdout[-6000:] + demo.stderr[-3000:]
+            again = _run("tests.demo_f2.pedagogy", env)
+            assert again.returncode == 3, again.stdout[-3000:]  # base déjà utilisée : jamais complétée
+            stop = _run("tests.demo_f2.stop", env, timeout=120)
+            assert stop.returncode == 0, stop.stdout[-3000:] + stop.stderr[-3000:]
+            server.wait(timeout=30)
+        finally:
+            if server.poll() is None:
+                server.kill()
+    report = json.loads((state / "pedagogy_report.json").read_text())
+    assert len(report["results"]) == 20 and all(r["ok"] for r in report["results"])
+    # Serveur arrêté, nouveau processus : les profils persistés sont relus à l'identique.
+    reread = subprocess.run([sys.executable, "-m", "tests.demo_f2.pedagogy", "read"], cwd=REPO_ROOT, env=env,
+                            capture_output=True, text=True, timeout=60)
+    assert reread.returncode == 0, reread.stderr[-3000:]
+    document = (state / "pedagogy_profiles.md").read_text()
+    assert reread.stdout.strip() == document.strip()
+    alice, bruno = document.split("## Bruno")
+    assert "business** : application" in alice and "Cash-flow** : non établi" in alice
+    assert "business** : découverte" in bruno and "Rentabilité** : application" in bruno
+
+
 # ---------------------------------------------------------------------------
 # Corrections d'audit J2-A : ressources dédiées, identité du processus,
 # confiance proxy désactivée, aucune réinitialisation pendant un serveur actif.
