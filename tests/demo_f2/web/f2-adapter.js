@@ -581,6 +581,50 @@
 		return json(r.status, { detail: { error: code || 'refused', retryable: false } });
 	}
 
+	// J3-D2 — Éducation. web-v2 envoie Éducation ET Coach à /web-chat, avec un
+	// session_id propre à chaque vue : seule une session de la vue Éducation est
+	// raccordée. Coach n'a aucune route F2 : refus local, comme avant.
+	// L'historique (texte des échanges) reste en mémoire dans cette page, au
+	// format du contexte historique (du plus récent au plus ancien).
+	const EDUCATION_SESSION_KEY = 'oryx_v2_session_education';
+	const EDUCATION_MAX_ENTRIES = 12;
+	const EDUCATION_CONTEXT_MAX_BYTES = 32000;  // borne serveur : 32 Kio
+	const educationHistories = new Map();  // session_id -> [{ role, text }]
+	const EDUCATION_MESSAGES = {
+		provider_unavailable: "Je n'ai pas réussi à générer une réponse, réessaie dans quelques instants.",
+		capacity_unavailable: 'Service momentanément occupé : réessaie.',
+		temporarily_unavailable: 'Service momentanément indisponible : réessaie.',
+		invalid_request: 'Message vide ou trop long.',
+	};
+
+	function noteEducationSession() {
+		const id = localStorage.getItem(EDUCATION_SESSION_KEY);
+		if (id && !educationHistories.has(id)) educationHistories.set(id, []);
+	}
+
+	function educationContext(history) {
+		const lines = history.map(entry => `[${entry.role}] ${entry.text}`).reverse();
+		while (new Blob([lines.join('\n')]).size > EDUCATION_CONTEXT_MAX_BYTES) lines.pop();
+		return lines.join('\n');
+	}
+
+	async function webChat(path, body) {
+		noteEducationSession();  // « Nouvelle conversation » : nouvel identifiant
+		const history = educationHistories.get(body.session_id);
+		if (!history) return refuse('POST', path, 'not_connected_to_f2');
+		await ready;
+		// Niveau local ignoré : F2 lit celui du profil.
+		const question = String(body.message || '');
+		const r = await f2('POST', V2 + '/me/education/turns', { body: { question, context: educationContext(history) } });
+		if (r.status === 200 && r.data && typeof r.data.response === 'string') {
+			history.push({ role: 'USER', text: question }, { role: 'ASSISTANT', text: r.data.response });
+			history.splice(0, Math.max(0, history.length - EDUCATION_MAX_ENTRIES));
+			return json(200, { success: true, response: r.data.response, route_used: 'education', ticker: null });
+		}
+		const code = r.data && r.data.error;
+		return json(200, { success: false, error: EDUCATION_MESSAGES[code] || 'Demande refusée' + (code ? ' (' + code + ')' : '') + '.' });
+	}
+
 	async function deliveryAck(assistantTurnId, body) {
 		await ready;
 		const reservations = loadReservations();
@@ -636,6 +680,7 @@
 		['DELETE', /^\/api\/user\/[^/]+\/portfolio\/([1-9][0-9]{0,9})$/, (m) => deletePosition(m[1])],
 		['GET', /^\/api\/user\/[^/]+\/theses$/, () => theses()],
 		['POST', /^\/decryptage$/, (m, body) => decryptageTurn(body)],
+		['POST', /^\/web-chat$/, (m, body) => webChat(m[0], body)],
 		['POST', /^\/api\/runtime\/assistant-deliveries\/([0-9a-f-]{36})\/ack$/, (m, body) => deliveryAck(m[1], body)],
 	];
 
@@ -710,6 +755,7 @@
 	// remplacée une fois ce script chargé.
 	document.addEventListener('DOMContentLoaded', () => {
 		window.savePortfolio = showConfirmedPortfolio;
+		noteEducationSession();
 		localStorage.removeItem('oryx_v2_portfolio');
 	});
 	window.__oryxDemoF2 = Object.freeze({

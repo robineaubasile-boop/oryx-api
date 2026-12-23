@@ -33,7 +33,7 @@ from tests.test_migration_0002_analysis_sessions import REPO_ROOT
 # --------------------------------------------------------------------------
 
 A = "A"; B = "B"; C_KEEP = "C-health"; C_F05 = "C-web-v2"; C_AUDIT = "C-audit"; D_AUTH = "D-auth"  # noqa: E702
-D_ME = "D-me"; DOCS = "docs"  # noqa: E702
+D_ME = "D-me"; D_OPT = "D-me-optional"; DOCS = "docs"  # noqa: E702
 FROZEN = {
     ("GET", "/api/user/{user_id}"): A, ("PUT", "/api/user/{user_id}/level"): A,
     ("GET", "/api/user/{user_id}/portfolio"): A, ("POST", "/api/user/{user_id}/portfolio"): A,
@@ -58,9 +58,11 @@ FROZEN = {
     ("GET", "/api/v2/me/analysis-overview"): D_ME, ("GET", "/api/v2/me/theses"): D_ME,
     ("GET", "/api/v2/me/theses/{thesis_id}"): D_ME, ("POST", "/api/v2/me/decryptage/turns"): D_ME,
     ("POST", "/api/v2/me/decryptage/replay"): D_ME, ("POST", "/api/v2/me/decryptage/ack"): D_ME,
+    # V0.3 (J3-D2) : facultative, absente de la composition de production.
+    ("POST", "/api/v2/me/education/turns"): D_OPT,
 }
 CATEGORY_OF = {A: reg.LEGACY_RETIRED, B: reg.DISABLED, C_KEEP: reg.PUBLIC_MAINTAINED, C_F05: reg.PUBLIC_PENDING_F05,
-               C_AUDIT: reg.PUBLIC_PENDING_AUDIT, D_AUTH: reg.F2_AUTH, D_ME: reg.F2_PERSONAL,
+               C_AUDIT: reg.PUBLIC_PENDING_AUDIT, D_AUTH: reg.F2_AUTH, D_ME: reg.F2_PERSONAL, D_OPT: reg.F2_PERSONAL_OPTIONAL,
                DOCS: reg.FRAMEWORK_DOCS}
 METHODS = ("GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "TRACE", "CONNECT", "PROPFIND", "get", "Post",
            "FOO", "", None)
@@ -86,7 +88,8 @@ def expected_action(category, method, methods):
         return g.NOT_FOUND
     if method not in methods:
         return g.METHOD_NOT_ALLOWED
-    return {C_KEEP: g.HEALTH, D_AUTH: g.FORWARD_F2_AUTH, D_ME: g.FORWARD_F2_PERSONAL}[category]
+    return {C_KEEP: g.HEALTH, D_AUTH: g.FORWARD_F2_AUTH, D_ME: g.FORWARD_F2_PERSONAL,
+            D_OPT: g.FORWARD_F2_PERSONAL}[category]
 
 
 # --------------------------------------------------------------------------
@@ -212,11 +215,11 @@ def test_the_real_api_inventory_is_exactly_the_legacy_registry():
 def test_the_registry_is_exactly_the_frozen_policy():
     actual = {(r.method, r.template): r.category for r in reg.RULES}
     assert actual == {key: CATEGORY_OF[c] for key, c in FROZEN.items()}
-    assert len(reg.RULES) == len(FROZEN) == 58
+    assert len(reg.RULES) == len(FROZEN) == 59
     counts = {c: sum(1 for v in FROZEN.values() if v == c) for c in set(FROZEN.values())}
-    assert counts == {A: 15, B: 4, C_KEEP: 1, C_F05: 1, C_AUDIT: 2, D_AUTH: 14, D_ME: 13, DOCS: 8}
+    assert counts == {A: 15, B: 4, C_KEEP: 1, C_F05: 1, C_AUDIT: 2, D_AUTH: 14, D_ME: 13, D_OPT: 1, DOCS: 8}
     assert sum(1 for (m, p) in reg.legacy_inventory() if not p.startswith(("/docs", "/redoc", "/openapi"))) == 23
-    assert reg.POLICY_VERSION == "F-02A-V0.2"
+    assert reg.POLICY_VERSION == "F-02A-V0.3"
     assert len([p for (_, p), c in FROZEN.items() if c == A and p.startswith("/api/user/")]) == 8
 
 
@@ -224,7 +227,7 @@ def test_registry_sources_are_exact():
     for rule in reg.RULES:
         expected = {A: reg.SOURCE_API, B: reg.SOURCE_API, C_KEEP: reg.SOURCE_API, C_F05: reg.SOURCE_API,
                     C_AUDIT: reg.SOURCE_API, DOCS: reg.SOURCE_FRAMEWORK, D_AUTH: reg.SOURCE_F2_AUTH,
-                    D_ME: reg.SOURCE_F2_PERSONAL}[FROZEN[(rule.method, rule.template)]]
+                    D_ME: reg.SOURCE_F2_PERSONAL, D_OPT: reg.SOURCE_F2_PERSONAL}[FROZEN[(rule.method, rule.template)]]
         assert rule.source == expected, rule
 
 
@@ -293,7 +296,7 @@ def test_health_is_served_by_the_gate_itself():
 def test_f2_routes_are_forwarded_unchanged_and_wrong_methods_are_405_at_the_gate():
     gate, auth, personal = sentinel_gate()
     for (method, template), category in FROZEN.items():
-        if category not in (D_AUTH, D_ME):
+        if category not in (D_AUTH, D_ME, D_OPT):
             continue
         target = auth if category == D_AUTH else personal
         raw = concrete(template).encode()
@@ -303,7 +306,7 @@ def test_f2_routes_are_forwarded_unchanged_and_wrong_methods_are_405_at_the_gate
         assert response.get_list("set-cookie") == ["f2=1"]  # réponse F2 inchangée
         assert target.calls[before:] == [("http", method, raw.decode(), raw)]
     auth_calls, personal_calls = len(auth.calls), len(personal.calls)
-    for template in sorted({p for (m, p), c in FROZEN.items() if c in (D_AUTH, D_ME)}):
+    for template in sorted({p for (m, p), c in FROZEN.items() if c in (D_AUTH, D_ME, D_OPT)}):
         allowed = sorted(m for (m, p) in FROZEN if p == template)
         for method in ("GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "FOO"):
             if method in allowed:
@@ -318,7 +321,7 @@ def test_f2_routes_are_forwarded_unchanged_and_wrong_methods_are_405_at_the_gate
 def test_uncomposed_f2_applications_answer_404():
     gate = g.RoutePolicyGate(f2_auth_app=None, f2_personal_app=None)
     for (method, template), category in FROZEN.items():
-        if category in (D_AUTH, D_ME):
+        if category in (D_AUTH, D_ME, D_OPT):
             assert_gate_response(call(gate, method, concrete(template).encode()), 404, b'{"detail":"Not Found"}')
 
 
@@ -624,11 +627,11 @@ def test_the_policy_package_loads_no_application_framework_database_or_provider(
     statuses = {}
     for method, path, status in result["out"]:
         statuses.setdefault(path, set()).add(status)
-    assert len(result["out"]) == 7 * 58
+    assert len(result["out"]) == 7 * 59
     for (method, template), category in FROZEN.items():
         path = template.replace("{", "").replace("}", "")
         allowed = {A: {410}, B: {404}, C_F05: {404}, C_AUDIT: {404}, DOCS: {404}, C_KEEP: {200, 405},
-                   D_AUTH: {404, 405}, D_ME: {404, 405}}[category]
+                   D_AUTH: {404, 405}, D_ME: {404, 405}, D_OPT: {404, 405}}[category]
         assert statuses[path] <= allowed, (path, statuses[path])
 
 

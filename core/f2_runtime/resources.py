@@ -162,15 +162,19 @@ class F2Resources:
     guidance (J3-D1) : accompagnement pédagogique de Décrypter, None par
     défaut. build_f2_resources ne le fournit JAMAIS et aucune variable
     d'environnement ne l'active : seule une fabrique injectée (démonstration
-    isolée, tests) peut le faire."""
+    isolée, tests) peut le faire.
 
-    __slots__ = ("engine", "supabase", "mailer", "eodhd", "fmp", "claude", "guidance", "_owner")
+    education (J3-D2) : True monte la route Éducation facultative ; False par
+    défaut, sous exactement les mêmes règles que guidance."""
+
+    __slots__ = ("engine", "supabase", "mailer", "eodhd", "fmp", "claude", "guidance", "education", "_owner")
 
     def __init__(self, owner: ResourceOwner, **resources):
         self._owner = owner
         for name in ("engine", "supabase", "mailer", "eodhd", "fmp", "claude"):
             setattr(self, name, resources[name])
         self.guidance = resources.get("guidance")
+        self.education = resources.get("education") is True
 
     def __repr__(self) -> str:
         return "F2Resources(<private>)"

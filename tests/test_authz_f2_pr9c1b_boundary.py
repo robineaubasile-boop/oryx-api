@@ -374,7 +374,7 @@ def test_no_route_no_activation_no_migration():
                 "CandidateFinalization", "TurnFinalization", "FinalizationReadPort", "PreparedTurnApplied",
                 "FinalizationRolledBack", "_finalize_candidate"}, path.name
             continue
-        if path.name == "isolated.py":
+        if path.name in ("isolated.py", "education.py"):  # J3-D2 : route facultative, aucune finalisation
             assert "Finalize" not in text, path.name  # composition : aucune commande nommée
             continue
         assert "Finalize" not in text and "decryptage" not in text.lower(), path.name

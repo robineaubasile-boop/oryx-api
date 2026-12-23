@@ -1,4 +1,4 @@
-"""Classificateurs SIMULÉS des démonstrations J3-C et J3-D1, derrière les interfaces
+"""Classificateurs SIMULÉS des démonstrations J3-C et J3-D, derrière les interfaces
 existantes de l'étape 6 (complete(system_prompt=, user_message=) -> JSON).
 
 Prompts, bornes, parsing strict et validateurs restent les vrais. Ces sorties
@@ -30,6 +30,11 @@ THANKS = "Merci, c'est noté."
 # J3-D1 : demande faite dans Décrypter, puis suite après reprise de session.
 VELUNOR = "Si Velunor perdait un cinquième de ses clients industriels, que deviendraient ses ventes et sa marge ?"
 VELUNOR_NEXT = "Et si Velunor en perdait la moitié, qu'est-ce qui changerait pour ses ventes et sa marge ?"
+# J3-D2 : question libre posée dans Éducation, sans entreprise.
+OPERATING = ("Pourquoi le résultat opérationnel d'une entreprise peut-il diminuer plus rapidement que son chiffre "
+             "d'affaires ?")
+OPERATING_RESERVED = ("Aide-moi à trouver pourquoi le résultat opérationnel d'une entreprise peut diminuer plus "
+                      "rapidement que son chiffre d'affaires, mais ne me donne pas la réponse.")
 
 _MARGIN = (("C6", ("C6_C@r1",)), (("C4", ("C4_B@r1",)),))
 # message -> (intention, opérations, caractéristiques, (cible, supports)) ; None : aucune tâche.
@@ -42,6 +47,9 @@ _REQUESTS = {
               ("multi_step", "domain_specialized", "user_specific_application"), _MARGIN),
     VELUNOR_NEXT: ("unspecified", ("explain_mechanism", "construct_reasoning"),
                    ("multi_step", "domain_specialized", "user_specific_application"), _MARGIN),
+    OPERATING: ("unspecified", ("explain_mechanism",), ("multi_step", "domain_specialized"), _MARGIN),
+    OPERATING_RESERVED: ("reasoning_reserved_for_user", ("explain_mechanism", "construct_reasoning"),
+                         ("multi_step", "domain_specialized"), _MARGIN),
     HORIZON: ("unspecified", ("explain_mechanism",), (), (("C2", ("C2_A@r1",)), ())),
     THANKS: None,
 }

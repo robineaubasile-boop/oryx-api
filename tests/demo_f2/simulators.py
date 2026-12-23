@@ -25,6 +25,8 @@ finalisation C1-B, livraison C2) restent ceux du véritable backend.
   l'utilisateur. J3-D1 : si ce prompt contient des consignes
   d'accompagnement, la réponse est construite à partir d'ELLES seules
   (guided_reply) : le simulateur ne reçoit et ne cherche aucune identité.
+  J3-D2 : le prompt d'Éducation est reconnu à sa première ligne
+  (education_reply), même règle.
 
 Chaque appel est compté (nom de méthode seulement) pour les contrôles.
 """
@@ -281,7 +283,51 @@ def guided_reply(system: str, open_step) -> str:
     return f"{SIMULATED_PREFIX.strip()}\n\n" + "\n\n".join(blocks) + f"\n<!--ORYX_STEP:{step}-->"
 
 
+# J3-D2 : textes d'Éducation, même règle (rappel court ou explication selon les
+# consignes). Exemple chiffré fictif commun : ventes 100, coûts variables 30,
+# coûts fixes 60, résultat 10.
+EDUCATION_MARK = "Tu es Oryx Invest — Coach pédagogique d'investisseur"
+EDUCATION_POINTS = {
+    "Moteur de revenus": (
+        "Pars des ventes : elles reculent parce que les volumes baissent, ou parce que le prix baisse.",
+        "**Regarde d'abord d'où vient la baisse des ventes.** Le chiffre d'affaires, c'est un volume multiplié par un "
+        "prix. Prends 100 de ventes, 30 de coûts variables, 60 de coûts fixes : résultat 10. Si les volumes baissent "
+        "de 10 %, une partie des coûts variables disparaît aussi : 90 − 27 − 60 = 3. Si c'est le prix qui baisse de "
+        "10 %, aucun coût ne suit : 90 − 30 − 60 = 0. Même recul des ventes, deux effets différents sur le résultat."),
+    "Structure de coûts & levier opérationnel": (
+        "Garde en tête la structure de coûts : les coûts fixes restent quand les ventes reculent.",
+        "**Regarde ensuite ce que deviennent les coûts.** Les coûts variables suivent l'activité (matières, "
+        "livraisons) ; les coûts fixes restent (loyers, équipes, machines). Prends 100 de ventes, 30 de coûts "
+        "variables, 60 de coûts fixes : résultat 10. Si l'activité baisse de 10 % : 90 − 27 − 60 = 3. Les ventes ont "
+        "perdu 10 %, le résultat 70 %. C'est le levier opérationnel, et il joue aussi à la hausse."),
+}
+EDUCATION_PLAIN = ("Réponse Éducation sans accompagnement personnalisé : le raisonnement complet serait donné ici, sans "
+                   "rien supposer de ce que tu sais déjà.")
+EDUCATION_MODEL = ("Modèle mental : résultat = ventes − coûts qui suivent − coûts qui restent. Si tu veux continuer, "
+                   "prends une entreprise que tu connais : quels coûts resteraient ?")
+
+
+def education_reply(system: str) -> str:
+    """Réponse Éducation étiquetée, fonction des seules consignes reçues."""
+    if GUIDANCE_MARK not in system:
+        return f"{SIMULATED_PREFIX.strip()}\n\n{EDUCATION_PLAIN}"
+    instructions = system.rpartition(GUIDANCE_MARK)[2]
+    explained = _points(instructions, "Points à expliciter")
+    relied = [p for p in _points(instructions, "Points d'appui") if p[0] not in dict(explained)]
+    if "sans livrer la conclusion" in instructions:
+        blocks = [f"Repère à utiliser : {label}." for label, _ in relied + explained]
+        blocks.append("À toi de relier ces repères : quelle conclusion en tires-tu ?")
+    else:
+        blocks = [EDUCATION_POINTS[label][0] for label, _ in relied if label in EDUCATION_POINTS]
+        blocks += [EDUCATION_POINTS[label][1] if label in EDUCATION_POINTS else f"**{label}.** {definition}"
+                   for label, definition in explained]
+        blocks.append(EDUCATION_MODEL)
+    return f"{SIMULATED_PREFIX.strip()}\n\n" + "\n\n".join(blocks)
+
+
 def simulated_reply(system: str, user: str = "") -> str:
+    if EDUCATION_MARK in (system or ""):
+        return education_reply(system)
     match = OPEN_STEP_RE.search(system or "")
     if GUIDANCE_MARK in (system or ""):
         return guided_reply(system, match.group(1) if match else None)

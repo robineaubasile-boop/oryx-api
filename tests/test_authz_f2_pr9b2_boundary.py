@@ -36,7 +36,8 @@ from tests.test_migration_0002_analysis_sessions import REPO_ROOT
 
 AUTHZ = REPO_ROOT / "core" / "authz_f2"
 B2_BOUNDARY = ("decryptage_context", "decryptage_instrument", "decryptage_market_data", "decryptage_candidate",
-               "decryptage_generation", "decryptage_guidance", "pedagogical_context")  # + J3-D1
+               "decryptage_generation", "decryptage_guidance", "pedagogical_context",
+               "education_generation")  # + J3-D1, J3-D2
 B2_FILES = [AUTHZ / f"{name}.py" for name in B2_BOUNDARY]
 PROVIDERS = REPO_ROOT / "core" / "decryptage_providers.py"
 FORBIDDEN_REACH = ("yfinance", "core.data_fetcher", "core.ticker_resolver", "core.market_lookup", "api", "fastapi",

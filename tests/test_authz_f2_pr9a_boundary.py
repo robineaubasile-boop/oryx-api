@@ -501,7 +501,8 @@ def test_production_registry_stays_closed_at_twenty_one_commands():
         assert "DECRYPTAGE_MUTATION" not in text and "TurnFinalization" not in text
         # R1 PR 9-C3 (nominatif) : seuls le routeur C3 et sa composition parlent
         # de Décrypter ; ils ne nomment ni plan, ni opération du pont, ni pont.
-        if path.name in ("decryptage.py", "isolated.py"):
+        # J3-D2 : + la route Éducation facultative, qui en réutilise l'admission.
+        if path.name in ("decryptage.py", "isolated.py", "education.py"):
             assert "_decryptage_orm_bridge" not in _code_tokens(text).split("\n"), path.name
         else:
             assert "decryptage" not in text.lower(), path.name

@@ -13,9 +13,9 @@ existants, chacun restant seul juge de ses contrats, puis met en mots leur
 sortie. Les trois classificateurs sont injectés par leurs interfaces
 existantes ; aucun fournisseur, aucun modèle ici.
 
-Branchement (J3-D1) : decryptage_guidance, dans la frontière F2 de
-Décrypter, seul appelant applicatif, INACTIF par défaut (aucune composition de production ne le
-fournit). Il injecte ses propres lectures (prepare_guidance_from) : profil et
+Branchement (J3-D1, J3-D2) : decryptage_guidance, dans la frontière F2,
+seul appelant applicatif, commun à Décrypter et à Éducation, INACTIF par
+défaut (aucune composition de production ne le fournit). Il injecte ses propres lectures (prepare_guidance_from) : profil et
 taxonomie ne sont alors lus que par la frontière F2.
 
 - La demande prime. La posture vient de la seule tâche demandée, jamais du

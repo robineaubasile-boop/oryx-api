@@ -97,6 +97,7 @@ function fakeF2(script = {}) {
 				reservation_id: 'resv-0001', payload: { success: true, ticker: 'ORXA.PA', name: 'Orexia Systemes SA', price: null,
 					currency: 'EUR', analysis: 'Réponse simulée sur le business.', disclaimer: 'Démonstration.', method_used: 'construction_these' } });
 		}
+		if (p === '/api/v2/me/education/turns') return jsonResponse(200, { response: 'Réponse Éducation à : ' + call.body.question });
 		if (p === '/api/v2/me/decryptage/ack') return jsonResponse(200, { assistant_turn_id: call.body.assistant_turn_id, delivery_status: 'delivered' });
 		if (p === '/api/v2/me/analysis-overview') {
 			return jsonResponse(200, { next_cursor: null, entries: [{ analysis_session_id: 's1', ticker: 'ORXA.PA', current_step: 'swot_final',
@@ -314,6 +315,62 @@ test('fonctions sans route F2 : refus local, AUCUNE requête réseau, aucun repl
 	}
 	assert.strictEqual(t.calls.length, before);
 	assert.strictEqual(t.demo().refused.length - refusedBefore, attempts.length);
+});
+
+test('Éducation : question et contexte seulement, historique de la vue, nouvelle conversation vide', async () => {
+	const t = mount();
+	await waitFor(() => t.demo() && t.demo().isReady());
+	await settle();
+	const turns = () => t.calls.filter(c => c.path === '/api/v2/me/education/turns');
+	const send = async (text) => {
+		const n = turns().length;
+		t.document.getElementById('input-education').value = text;
+		t.document.getElementById('send-education').click();
+		await waitFor(() => turns().length === n + 1 && !t.document.getElementById('send-education').disabled);
+	};
+	await send('Première ?');
+	await send('Seconde ?');
+	assert.deepStrictEqual(turns().map(c => c.body), [
+		{ question: 'Première ?', context: '' },
+		{ question: 'Seconde ?', context: '[ASSISTANT] Réponse Éducation à : Première ?\n[USER] Première ?' }]);
+	assert.strictEqual(turns()[0].method, 'POST');
+	const shown = [...t.document.querySelectorAll('#msgs-education .msg.assistant')].map(n => n.textContent);
+	assert.ok(shown.length === 2 && shown[1].includes('Réponse Éducation à : Seconde ?'));
+	t.document.getElementById('new-convo-education').click();
+	await send('Troisième ?');
+	assert.deepStrictEqual(turns()[2].body, { question: 'Troisième ?', context: '' });
+	// Le texte des échanges n'est jamais écrit dans le navigateur.
+	assert.ok(!JSON.stringify(t.storage()).includes('Première'));
+	assertOnlyF2(t.calls);
+});
+
+test('Éducation : contexte borné ; échec F2 -> message, aucun repli, rien dans l\u2019historique', async () => {
+	let fail = true;
+	const t = mount({ script: { 'POST /api/v2/me/education/turns': () => (fail ? jsonResponse(503, { error: 'provider_unavailable' }) : undefined) } });
+	await waitFor(() => t.demo() && t.demo().isReady());
+	await settle();
+	const session_id = t.window.localStorage.getItem('oryx_v2_session_education');
+	const ask = async (message) => (await t.window.fetch('/web-chat', { method: 'POST', body: JSON.stringify({ session_id, message, level: 'avance' }) })).json();
+	const refused = await ask('Perdue ?');
+	assert.strictEqual(refused.success, false);
+	assert.ok(/réessaie/.test(refused.error));
+	fail = false;
+	for (let i = 0; i < 9; i++) assert.strictEqual((await ask(i + 'é'.repeat(3000))).success, true);
+	const last = t.calls.filter(c => c.path === '/api/v2/me/education/turns').pop().body;
+	assert.ok(Buffer.byteLength(last.context) <= 32768 && last.context.startsWith('[ASSISTANT] Réponse Éducation à : 7'));
+	assert.ok(!last.context.includes('Perdue'));
+});
+
+test('Coach partage /web-chat avec Éducation : refus local, aucune requête', async () => {
+	const t = mount();
+	await waitFor(() => t.demo() && t.demo().isReady());
+	await settle();
+	const before = t.calls.length;
+	t.document.getElementById('input-coach').value = 'Bonjour';
+	t.document.getElementById('send-coach').click();
+	await waitFor(() => t.document.querySelector('#msgs-coach .msg.system'));
+	assert.ok(t.document.querySelector('#msgs-coach .msg.system').textContent.includes('Non raccordé'));
+	assert.strictEqual(t.calls.length, before);
 });
 
 test('recherche : catalogue fictif local (aucune requête, aucun cours), sélection vers Décrypter', async () => {

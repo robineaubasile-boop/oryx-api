@@ -5,7 +5,9 @@ L'orchestrateur B2 (core/authz_f2/decryptage_generation.py) appelle ce module
 seulement si la composition lui fournit un DecryptageGuidance. Aucune
 composition de production n'en fournit (F2Resources.guidance vaut None) : le
 prompt de Décrypter est alors identique, octet pour octet, à celui d'avant
-J3-D1. Seule la démonstration isolée l'active.
+J3-D1. Seule la démonstration isolée l'active. J3-D2 : Éducation
+(core/authz_f2/education_generation.py) utilise le MÊME raccordement, avec sa
+propre articulation.
 
     profil validé (lecture F2) + demande -> consignes -> prompt système
 
@@ -110,9 +112,10 @@ class DecryptageGuidance:
         return prepare_guidance_from(_F2Reads(owner, read), user_id=owner, message=message, backends=backends)
 
 
-def guided_prompt(system_prompt: str, guidance) -> str:
-    """Prompt de Décrypter conservé à l'identique, suivi de l'articulation
-    puis des consignes ; inchangé sans consignes (None ou "")."""
+def guided_prompt(system_prompt: str, guidance, articulation: str = ARTICULATION) -> str:
+    """Prompt de la surface conservé à l'identique, suivi de son articulation
+    (défaut : celle de Décrypter) puis des consignes ; inchangé sans consignes
+    (None ou "")."""
     if guidance is None or not guidance.instructions:
         return system_prompt
-    return with_guidance(f"{system_prompt}\n\n{ARTICULATION}", guidance)
+    return with_guidance(f"{system_prompt}\n\n{articulation}", guidance)

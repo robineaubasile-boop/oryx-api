@@ -1,4 +1,4 @@
-"""Décision de routage pure et porte ASGI fermée F-02A V0.2 — DORMANTE.
+"""Décision de routage pure et porte ASGI fermée F-02A V0.3 — DORMANTE.
 
 Interface prévue pour F-04 (aucun appelant en production) :
 
@@ -69,7 +69,8 @@ NO_STORE_HEADERS = (
 
 _CLOSED_CATEGORIES = frozenset({registry.DISABLED, registry.PUBLIC_PENDING_F05, registry.PUBLIC_PENDING_AUDIT,
                                 registry.FRAMEWORK_DOCS})
-_FORWARD = {registry.F2_AUTH: FORWARD_F2_AUTH, registry.F2_PERSONAL: FORWARD_F2_PERSONAL}
+_FORWARD = {registry.F2_AUTH: FORWARD_F2_AUTH, registry.F2_PERSONAL: FORWARD_F2_PERSONAL,
+            registry.F2_PERSONAL_OPTIONAL: FORWARD_F2_PERSONAL}
 
 
 class RouteGateConfigError(ValueError):
@@ -139,7 +140,7 @@ def classify(scope) -> Decision:
     return decision
 
 
-def _validate_downstream(app, category, label):
+def _validate_downstream(app, categories, label):
     if app is None:
         return None
     if not callable(app):
@@ -147,7 +148,7 @@ def _validate_downstream(app, category, label):
     routes = getattr(app, "routes", None)
     if routes is None:
         raise RouteGateConfigError(f"{label} : application inspectable attendue")
-    allowed = registry.pairs_of(category)
+    allowed = registry.pairs_of(*categories)
     exposed = set()
     for route in routes:
         path, methods = getattr(route, "path", None), getattr(route, "methods", None)
@@ -174,8 +175,9 @@ class RoutePolicyGate:
         if f2_auth_app is not None and f2_auth_app is f2_personal_app:
             raise RouteGateConfigError("applications F2 distinctes attendues")
         self._downstream = {
-            FORWARD_F2_AUTH: _validate_downstream(f2_auth_app, registry.F2_AUTH, "f2_auth_app"),
-            FORWARD_F2_PERSONAL: _validate_downstream(f2_personal_app, registry.F2_PERSONAL, "f2_personal_app"),
+            FORWARD_F2_AUTH: _validate_downstream(f2_auth_app, (registry.F2_AUTH,), "f2_auth_app"),
+            FORWARD_F2_PERSONAL: _validate_downstream(
+                f2_personal_app, (registry.F2_PERSONAL, registry.F2_PERSONAL_OPTIONAL), "f2_personal_app"),
         }
 
     async def __call__(self, scope, receive, send):

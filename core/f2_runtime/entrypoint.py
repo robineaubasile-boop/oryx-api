@@ -122,12 +122,14 @@ def downstream_lifespan_is_active(app) -> bool:
     return bool(getattr(router, "on_startup", None)) or bool(getattr(router, "on_shutdown", None))
 
 
-def verify_composition(app, category: str, submitter, label: str) -> None:
+def verify_composition(app, category: str, submitter, label: str, *, optional: tuple = ()) -> None:
+    """Couples exposés EXACTEMENT égaux à ceux de category, plus ceux des
+    catégories facultatives explicitement activées (J3-D2 ; aucune en production)."""
     from core.route_policy import registry
 
     if app is None:
         raise F2CompositionError(f"{label} : composition absente")
-    if exposed_pairs(app) != registry.pairs_of(category):
+    if exposed_pairs(app) != registry.pairs_of(category, *optional):
         raise F2CompositionError(f"{label} : couples exposés différents du registre F-02A")
     for attribute in ("openapi_url", "docs_url", "redoc_url"):
         if getattr(app, attribute, None) is not None:
@@ -148,6 +150,7 @@ def compose_f2(config, resources, submitter):
     from core.auth_f2_http.client_ip import PeerAddressResolver
     from core.auth_f2_http.isolated import build_isolated_f2_app
     from core.authz_f2_http.decryptage import DecryptageHttpConfig
+    from core.authz_f2_http.education import EducationHttpConfig
     from core.authz_f2_http.isolated import build_isolated_personal_app
     from core.route_policy import registry
 
@@ -158,15 +161,20 @@ def compose_f2(config, resources, submitter):
         csrf_keyring=config.csrf_keyring,
         ip_resolver=PeerAddressResolver(),  # provisoire : pair TCP direct, P1 NON validée (F04-D)
         allowed_origins=config.allowed_origins, submitter=submitter)
+    # J3-D2 : route Éducation facultative, jamais activée par build_f2_resources ;
+    # même transport, même modèle configuré et même accompagnement que Décrypter.
+    education = EducationHttpConfig(claude=resources.claude, model=config.decryptage_model,
+                                    guidance=resources.guidance) if resources.education else None
     personal = build_isolated_personal_app(
         engine=resources.engine, keyring=config.keyring, allowed_origins=config.allowed_origins,
         csrf_keyring=config.csrf_keyring, portfolio_keyring=config.portfolio_keyring,
         decryptage=DecryptageHttpConfig(decryptage_keyring=config.decryptage_keyring, eodhd=resources.eodhd,
                                         fmp=resources.fmp, claude=resources.claude, model=config.decryptage_model,
                                         guidance=resources.guidance),
-        submitter=submitter)
+        education=education, submitter=submitter)
     verify_composition(auth, registry.F2_AUTH, submitter, "auth")
-    verify_composition(personal, registry.F2_PERSONAL, submitter, "personnel")
+    verify_composition(personal, registry.F2_PERSONAL, submitter, "personnel",
+                       optional=(registry.F2_PERSONAL_OPTIONAL,) if education is not None else ())
     return RoutePolicyGate(f2_auth_app=auth, f2_personal_app=personal), auth, personal
 
 

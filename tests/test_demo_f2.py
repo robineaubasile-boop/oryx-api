@@ -205,6 +205,32 @@ def test_the_decrypter_browser_demo_uses_the_texts_of_the_simulators():
         assert f"const {constant} = \"{title}\"" in script or f"const {constant} = '{title}'" in script
 
 
+def test_the_education_browser_demo_uses_the_texts_of_the_simulators():
+    """education_check.js (J3-D2) : même question, mêmes explications attendues."""
+    from tests.demo_f2 import guidance_classifiers
+
+    with open(os.path.join(REPO_ROOT, "tests", "demo_f2", "web", "education_check.js"), encoding="utf-8") as handle:
+        script = handle.read()
+    assert f'"{guidance_classifiers.OPERATING}"' in script
+    for constant, label in (("REVENUE", "Moteur de revenus"), ("COSTS", "Structure de coûts & levier opérationnel")):
+        title = simulators.EDUCATION_POINTS[label][1].split("**")[1]
+        assert f'const {constant} = "{title}"' in script or f"const {constant} = '{title}'" in script
+
+
+def test_the_education_simulator_only_follows_the_instructions_it_receives():
+    from core.education_engine import build_system_prompt
+    from tests.demo_f2.simulators import (EDUCATION_MODEL, EDUCATION_PLAIN, EDUCATION_POINTS, GUIDANCE_MARK,
+                                          SIMULATED_PREFIX, simulated_reply)
+
+    base = build_system_prompt(None)  # vrai prompt d'Éducation
+    assert simulated_reply(base) == f"{SIMULATED_PREFIX.strip()}\n\n{EDUCATION_PLAIN}"
+    revenue, costs = EDUCATION_POINTS
+    guided = simulated_reply(f"{base}{GUIDANCE_MARK}\n- Points d'appui :\n  - {revenue} — a (b)\n"
+                             f"- Points à expliciter :\n  - {costs} — c")
+    assert EDUCATION_POINTS[revenue][0] in guided and EDUCATION_POINTS[revenue][1] not in guided
+    assert EDUCATION_POINTS[costs][1] in guided and guided.endswith(EDUCATION_MODEL)
+
+
 def test_the_guided_simulator_only_follows_the_instructions_it_receives():
     """J3-D1 : sans consignes, réponse J2 inchangée ; avec, points reçus seulement."""
     from tests.demo_f2.simulators import GUIDANCE_MARK, POINTS, QUESTIONS, SIMULATED_PREFIX, simulated_reply
@@ -224,7 +250,8 @@ def test_the_pedagogical_demo_infers_two_distinct_profiles_from_decrypter(pg_url
     """J3-B : Décrypter (HTTPS F2) -> worker (fournisseur simulé) -> T5 -> T6
     -> lecture validée, puis relecture dans un nouveau processus. J3-C :
     ces mêmes profils persistés donnent des consignes distinctes. J3-D1 :
-    ces consignes atteignent le générateur de Décrypter, sans nouvelle preuve."""
+    ces consignes atteignent le générateur de Décrypter, sans nouvelle preuve.
+    J3-D2 : et celui d'Éducation, encore après déconnexion et reconnexion."""
     state = tmp_path / "state"
     state.mkdir(mode=0o700)
     fd = os.open(state / "database_url", os.O_WRONLY | os.O_CREAT, 0o600)
@@ -253,6 +280,9 @@ def test_the_pedagogical_demo_infers_two_distinct_profiles_from_decrypter(pg_url
             # J3-D1 : la même demande Décrypter, par HTTPS, adaptée à ces profils.
             decrypter = _run("tests.demo_f2.decrypter", env)
             assert decrypter.returncode == 0, decrypter.stdout[-6000:] + decrypter.stderr[-3000:]
+            # J3-D2 : ces acquis, démontrés dans Décrypter, servent dans Éducation.
+            education = _run("tests.demo_f2.education", env)
+            assert education.returncode == 0, education.stdout[-6000:] + education.stderr[-3000:]
             stop = _run("tests.demo_f2.stop", env, timeout=120)
             assert stop.returncode == 0, stop.stdout[-3000:] + stop.stderr[-3000:]
             server.wait(timeout=30)
@@ -277,8 +307,11 @@ def test_the_pedagogical_demo_infers_two_distinct_profiles_from_decrypter(pg_url
     report = json.loads((state / "decrypter_report.json").read_text())
     assert len(report["results"]) == 17 and all(r["ok"] for r in report["results"])
     calls = json.loads((state / "server_report.json").read_text())["provider_simulator_calls"]
-    # 7 tours J3-B par personne sans tâche connue, 6 demandes J3-D1 : 3 appels au plus par demande.
-    assert calls["pedagogy.focus"] == calls["pedagogy.support"] == 4
+    # 7 tours J3-B par personne sans tâche connue, 6 demandes J3-D1 (4 traitées), 12 questions J3-D2
+    # (8 traitées) : 3 appels au plus par demande.
+    assert calls["pedagogy.focus"] == calls["pedagogy.support"] == 4 + 8
+    report = json.loads((state / "education_report.json").read_text())
+    assert len(report["results"]) == 18 and all(r["ok"] for r in report["results"])
 
 
 # ---------------------------------------------------------------------------
@@ -726,8 +759,8 @@ def test_adapter_calls_only_registered_f2_routes_and_never_a_legacy_one():
     source = _adapter_source()
     calls = re.findall(r"(?:f2|portfolioMutation)\('(GET|POST|PUT|DELETE)', (?:(AUTH|V2) \+ '([^']+)'|`\$\{V2\}([^`]+)`)",
                        source)
-    assert len(calls) == 18
-    allowed = registry.pairs_of(registry.F2_AUTH, registry.F2_PERSONAL)
+    assert len(calls) == 19  # J3-D2 : + tour Éducation
+    allowed = registry.pairs_of(registry.F2_AUTH, registry.F2_PERSONAL, registry.F2_PERSONAL_OPTIONAL)
     for method, base, suffix, template in calls:
         if base:
             path = (registry.AUTH_NAMESPACE if base == "AUTH" else registry.PERSONAL_NAMESPACE) + suffix

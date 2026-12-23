@@ -1,4 +1,7 @@
-# F-02A V0.2 — Registre de routage fermé et retrait des routes legacy (dormant)
+# F-02A V0.3 — Registre de routage fermé et retrait des routes legacy (dormant)
+
+> **V0.3 (J3-D2)** : une catégorie `f2_personal_optional` et un couple, `POST /api/v2/me/education/turns`, absent de
+> la composition de production (`docs/j3_d2_education_guidance.md`). Les autres décisions de la V0.2 sont inchangées.
 
 ## 1. Référentiel
 
@@ -21,7 +24,7 @@ Architecture F-02A V0.2 auditée, corrigée et figée par le fondateur. Aucune d
 
 **Créé (production, paquet isolé, jamais importé)** — `core/route_policy/` :
 
-- `registry.py` : registre **fermé** et figé (`POLICY_VERSION = "F-02A-V0.2"`), 58 couples (méthode, gabarit),
+- `registry.py` : registre **fermé** et figé (`POLICY_VERSION = "F-02A-V0.3"`), 59 couples (méthode, gabarit),
   une catégorie par gabarit, comptes vérifiés à l'import ;
 - `canonical.py` : forme canonique du chemin **brut** (`raw_path`) et appariement exact aux gabarits ;
 - `gate.py` : décision pure `decide(method, raw_path)` / `classify(scope)` et porte ASGI `RoutePolicyGate`.
@@ -79,10 +82,11 @@ Décision indépendante de la méthode pour A, B, C-en-attente et documentation 
 | D | GET, PUT, DELETE | `/api/v2/me/portfolio/{position_id}` | transmis |
 | D | GET | `/api/v2/me/analysis-overview`, `/api/v2/me/theses`, `/api/v2/me/theses/{thesis_id}` | transmis |
 | D | POST | `/api/v2/me/decryptage/{turns, replay, ack}` | transmis (Décryptage C3) |
+| D | POST | `/api/v2/me/education/turns` | transmis ; 404 tant que la composition ne monte pas cette route facultative (J3-D2) |
 | auto | GET, HEAD | `/openapi.json`, `/docs`, `/docs/oauth2-redirect`, `/redoc` | 404 |
 | — | toute | tout autre chemin, ou chemin non canonique | 404 |
 
-Comptes : A = 15 couples (8 sous `/api/user/{user_id}`), B = 4, C = 4, D = 27 (14 + 13), documentation = 8.
+Comptes : A = 15 couples (8 sous `/api/user/{user_id}`), B = 4, C = 4, D = 28 (14 + 13 + 1 facultatif), documentation = 8.
 
 ## 5. Contrats
 

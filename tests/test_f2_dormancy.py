@@ -58,6 +58,8 @@ F2_REFERENCE_MATRIX = {
     "core/authz_f2_http/portfolio.py": frozenset({
         "core.auth_f2.crypto", "core.auth_f2.service", "core.auth_f2_http.cookies", "core.auth_f2_http.provenance",
         "core.auth_f2_http.routes"}),
+    # J3-D2 : route Éducation facultative (admission : celle de decryptage.py).
+    "core/authz_f2_http/education.py": frozenset({"core.auth_f2_http.routes"}),
     # R1 PR 8 : lectures des analyses et des thèses (mêmes primitives que le
     # portefeuille ; aucun CSRF, aucun canonical_uuid propre).
     "core/authz_f2_http/consultation.py": frozenset({
@@ -167,7 +169,8 @@ F04C_REFERENCE_NAMES = {
 # core.models, ni module legacy, ni service / runner / adaptateur F2 directs.
 F04C_ENTRYPOINT_IMPORTS = frozenset({
     "asyncio", "os", "threading", "starlette.routing", "core.auth_f2_http.client_ip", "core.auth_f2_http.isolated",
-    "core.authz_f2_http.decryptage", "core.authz_f2_http.isolated", "core.f2_runtime.config",
+    "core.authz_f2_http.decryptage", "core.authz_f2_http.education",  # J3-D2 : construit seulement si demandé
+    "core.authz_f2_http.isolated", "core.f2_runtime.config",
     "core.f2_runtime.preflight", "core.f2_runtime.resources", "core.f2_runtime.work_registry", "core.route_policy",
     "core.route_policy.gate"})
 F04C_BOUNDARY_MARKERS = {F04C_ENTRYPOINT: ["authz_f2", "build_isolated_personal_app"]}

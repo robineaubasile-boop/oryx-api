@@ -750,6 +750,30 @@ def _response(label: str, reply) -> Response:
     return json_response(reply.status, reply.body)
 
 
+async def admit(request: Request, deps: PersonalDependencies, limit: int, parse):
+    """Contrôles 2 à 11 : (justificatif, génération, commande) ou Refusal.
+    Partagée avec la route Éducation facultative (J3-D2, education.py)."""
+    try:
+        origin = personal_mutation_origin(request.headers, deps.allowed_origins)
+    except ProvenanceRejected:
+        raise Refusal(403, "origin_refused") from None
+    try:
+        cookies = parse_cookie_headers(request.headers.getlist("cookie"))
+    except CookieHeaderRejected:
+        raise Refusal(400, "invalid_request") from None
+    _check_csrf(request, deps, origin, cookies)
+    generation_id = _generation_id(request)
+    if request.scope.get("query_string"):
+        raise Refusal(400, "invalid_request")
+    _check_content_type(request)
+    announced = _announced_length(request, limit=limit)
+    command = parse(await _read_body(request, announced, limit=limit))
+    secret = cookies.actives.get(generation_id)
+    if secret is None:
+        raise Refusal(401, "session_invalid")
+    return SessionCredential(generation_id, Redacted(secret)), generation_id, command
+
+
 def build_decryptage_router(deps: PersonalDependencies, config: DecryptageHttpConfig) -> APIRouter:
     """Les trois routes C3 autour du runner UNIQUE de la composition :
     l'orchestrateur B2 est construit ICI avec deps.runner (jamais fourni de
@@ -767,33 +791,11 @@ def build_decryptage_router(deps: PersonalDependencies, config: DecryptageHttpCo
     capacity = _TurnCapacity(MAX_CONCURRENT_TURNS)
     router = APIRouter(prefix=NAMESPACE)
 
-    async def admit(request: Request, limit: int, parse):
-        """Contrôles 2 à 11 : (justificatif, génération, commande) ou Refusal."""
-        try:
-            origin = personal_mutation_origin(request.headers, deps.allowed_origins)
-        except ProvenanceRejected:
-            raise Refusal(403, "origin_refused") from None
-        try:
-            cookies = parse_cookie_headers(request.headers.getlist("cookie"))
-        except CookieHeaderRejected:
-            raise Refusal(400, "invalid_request") from None
-        _check_csrf(request, deps, origin, cookies)
-        generation_id = _generation_id(request)
-        if request.scope.get("query_string"):
-            raise Refusal(400, "invalid_request")
-        _check_content_type(request)
-        announced = _announced_length(request, limit=limit)
-        command = parse(await _read_body(request, announced, limit=limit))
-        secret = cookies.actives.get(generation_id)
-        if secret is None:
-            raise Refusal(401, "session_invalid")
-        return SessionCredential(generation_id, Redacted(secret)), generation_id, command
-
     @router.post(TURNS, include_in_schema=False)
     async def turns(request: Request):
         label = "decryptage.turns"
         try:
-            credential, generation_id, command = await admit(request, TURN_MAX_BODY_BYTES, turn_command)
+            credential, generation_id, command = await admit(request, deps, TURN_MAX_BODY_BYTES, turn_command)
             slot = capacity.try_acquire()
             if slot is None:
                 raise Refusal(503, "capacity_unavailable")  # avant tout appel B1
@@ -827,7 +829,7 @@ def build_decryptage_router(deps: PersonalDependencies, config: DecryptageHttpCo
     async def single(label: str, request: Request, cls, perform):
         try:
             credential, generation_id, command = await admit(
-                request, IDENTITY_MAX_BODY_BYTES, lambda body: identity_command(body, cls))
+                request, deps, IDENTITY_MAX_BODY_BYTES, lambda body: identity_command(body, cls))
         except Refusal as refusal:
             logger.info("authz_f2 http %s status=%s code=%s", label, refusal.http_status, refusal.code)
             return error_response(refusal.http_status, refusal.code)

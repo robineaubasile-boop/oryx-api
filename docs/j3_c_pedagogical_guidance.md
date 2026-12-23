@@ -2,7 +2,8 @@
 
 Démonstration isolée, données exclusivement synthétiques. Rien n'est branché en production : ni route, ni
 worker, ni prompt. Depuis J3-D1, un raccordement à Décrypter F2 existe, inactif par défaut et activé dans la
-seule démonstration (`docs/j3_d1_decrypter_guidance.md`).
+seule démonstration (`docs/j3_d1_decrypter_guidance.md`) ; J3-D2 fait de même pour Éducation
+(`docs/j3_d2_education_guidance.md`).
 
 ## Chaîne raccordée
 

@@ -270,7 +270,7 @@ def test_no_route_no_activation_no_migration():
             # commandes et vérifient la vue fermée ; jamais l'attestation privée.
             assert [n for n in names if n in text] == list(names[:3]), path.name
             continue
-        if path.name == "isolated.py":
+        if path.name in ("isolated.py", "education.py"):  # J3-D2 : route facultative, aucune livraison
             assert not [n for n in names if n in text], path.name
             continue
         assert not [n for n in names if n in text] and "decryptage" not in text.lower(), path.name
