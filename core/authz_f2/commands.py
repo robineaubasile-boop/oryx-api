@@ -1000,10 +1000,13 @@ class ReadPedagogicalGuidanceContext(Command):
 @dataclass(frozen=True, slots=True, repr=False)
 class RecordEducationTurn(Command):
     """Enregistre la réponse canonique d'un tour Éducation (pending) et, si
-    une tâche est ouverte dans la conversation, le message comme contribution.
-    Aucun propriétaire. repr() ne révèle aucun texte."""
+    une tâche était affichée à la réception du message, celui-ci comme
+    contribution. received_at : instant SERVEUR de réception, avant toute
+    génération, jamais transmis par le client. Aucun propriétaire. repr() ne
+    révèle aucun texte."""
     conversation_key: str
     client_turn_id: uuid.UUID
+    received_at: datetime
     question: str
     context: str
     response: str
@@ -1018,6 +1021,8 @@ class RecordEducationTurn(Command):
             raise ValueError(str(exc)) from None
         if type(self.client_turn_id) is not uuid.UUID or texts != (self.question, self.context) or not self.question:
             raise ValueError("tour Éducation hors contrat")
+        if type(self.received_at) is not datetime or self.received_at.utcoffset() is None:
+            raise ValueError("received_at : datetime avec fuseau attendu")
         if type(self.response) is not str or not self.response.strip() or "\x00" in self.response \
                 or type(self.task_state) is not str or not valid_task(self.response, self.task_state, self.task_offset):
             raise ValueError("réponse Éducation hors contrat")

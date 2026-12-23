@@ -28,6 +28,7 @@ import json
 import re
 import threading
 import uuid
+from datetime import datetime, timezone
 
 import pytest
 import sqlalchemy as sa
@@ -168,7 +169,7 @@ def every_registered_command(env, alice):
         c.FinalizeDecryptageCandidate(candidate), finalized.replay(), finalized.ack(),
         c.ReadPedagogicalGuidanceContext(),
         # J3-D3 : tour et ACK Éducation
-        c.RecordEducationTurn("conv-act-l1-edu", uuid.uuid4(), "Une question", "", "Une réponse", "none"),
+        c.RecordEducationTurn("conv-act-l1-edu", uuid.uuid4(), datetime.now(timezone.utc), "Une question", "", "Une réponse", "none"),
         c.AcknowledgeEducationDelivery("conv-act-l1-edu", uuid.uuid4())]
     assert {type(command) for command in commands} == set(_adapters.REGISTRY) and len(commands) == 23
     return commands

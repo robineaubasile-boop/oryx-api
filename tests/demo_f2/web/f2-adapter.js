@@ -561,7 +561,7 @@
 
 	async function decryptageTurn(body) {
 		await ready;
-		await flushEducationAck();  // aide Éducation affichée : confirmée avant ce tour
+		await settleEducationDisplay();  // aide Éducation affichée : confirmée avant ce tour
 		const turnBody = { conversation_key: body.conversation_key, client_turn_id: body.client_turn_id, ticker_input: body.ticker,
 			question: body.question || '', context: body.context || '', last_method_id: body.last_method_id || null };
 		let r = null;
@@ -609,24 +609,67 @@
 		return lines.join('\n');
 	}
 
-	// J3-D3 — accusé d'affichage. Il n'est envoyé qu'une fois la réponse
-	// insérée par web-v2 dans #msgs-education, et avant tout tour suivant. Un
-	// ACK perdu (rechargement, panne) laisse la réponse « pending » : le serveur
-	// exclut alors les productions suivantes de l'évaluation, sans rien supposer.
-	let educationAck = null;       // réponse affichée, pas encore confirmée
-	let educationDisplay = Promise.resolve();
-	const shownInEducation = () => document.querySelectorAll('#msgs-education .msg.assistant').length;
+	// J3-D3 — accusé d'affichage. Chaque réponse reçue attend SON élément :
+	// un message assistant inséré par web-v2 dans #msgs-education, dont le rendu
+	// est exactement celui de cette réponse. Un élément confirme une livraison au
+	// plus, jamais un nombre de messages. Deux réponses au même rendu attendues
+	// ensemble sont indiscernables : aucune n'est confirmée. Sans élément dans le
+	// délai, ou si l'ACK se perd (rechargement, panne), la réponse reste
+	// « pending » : le serveur exclut alors les productions suivantes de
+	// l'évaluation, sans rien supposer.
+	const EDUCATION_DISPLAY_TIMEOUT_MS = 2000;
+	const awaitingDisplay = new Set();  // { html, delivery, ambiguous, settle } : reçues, pas encore insérées
+	const displayedEducation = [];      // livraisons insérées, ACK pas encore accepté
+	let educationFlush = Promise.resolve();
 
-	async function flushEducationAck() {
-		await educationDisplay;
-		if (!educationAck) return;
-		const r = await f2('POST', V2 + '/me/education/ack', { body: educationAck });
-		if (r.status === 200 || r.status === 404) educationAck = null;
+	function onEducationMessages(records) {
+		for (const record of records) {
+			for (const node of record.addedNodes) {
+				if (node.nodeType !== 1 || !node.matches('.msg.assistant')) continue;
+				for (const entry of [...awaitingDisplay]) {
+					if (entry.html === node.innerHTML) entry.settle(!entry.ambiguous);
+				}
+			}
+		}
 	}
 
-	async function acknowledgeOnceShown(before, delivery) {
-		for (let i = 0; i < 100 && shownInEducation() <= before; i++) await new Promise(resolve => setTimeout(resolve, 20));
-		if (shownInEducation() > before) educationAck = delivery;
+	// À appeler AVANT de rendre la réponse à web-v2.
+	function awaitEducationDisplay(response, route, delivery) {
+		const rendered = el('div');
+		rendered.innerHTML = formatChatMessage(response);  // eslint-disable-line no-undef -- fonction globale de web-v2
+		rendered.appendChild(el('span', { class: 'route-tag' }, '/' + route));
+		const entry = { html: rendered.innerHTML, delivery, ambiguous: false };
+		for (const other of awaitingDisplay) {
+			if (other.html === entry.html) other.ambiguous = entry.ambiguous = true;
+		}
+		entry.settled = new Promise(resolve => {
+			const timer = setTimeout(() => entry.settle(false), EDUCATION_DISPLAY_TIMEOUT_MS);
+			entry.settle = (shown) => {
+				clearTimeout(timer);
+				awaitingDisplay.delete(entry);
+				if (shown) displayedEducation.push(delivery);
+				resolve();
+			};
+		});
+		awaitingDisplay.add(entry);
+		entry.settled.then(flushEducationAck).catch(() => {});  // réessayé avant le tour suivant
+	}
+
+	// Un envoi à la fois : jamais deux ACK simultanés de la même livraison.
+	function flushEducationAck() {
+		educationFlush = educationFlush.catch(() => {}).then(async () => {
+			for (const delivery of [...displayedEducation]) {
+				const r = await f2('POST', V2 + '/me/education/ack', { body: delivery });
+				if (r.status === 200 || r.status === 404) displayedEducation.splice(displayedEducation.indexOf(delivery), 1);
+			}
+		});
+		return educationFlush;
+	}
+
+	// Avant tout tour suivant : affichages en cours constatés, puis confirmés.
+	async function settleEducationDisplay() {
+		await Promise.all([...awaitingDisplay].map(entry => entry.settled));
+		await flushEducationAck();
 	}
 
 	async function webChat(path, body) {
@@ -636,13 +679,11 @@
 		await ready;
 		// Niveau local ignoré : F2 lit celui du profil.
 		const question = String(body.message || '');
-		await flushEducationAck();
-		const before = shownInEducation();
+		await settleEducationDisplay();
 		const r = await f2('POST', V2 + '/me/education/turns', { body: { conversation_key: body.session_id,
 			client_turn_id: crypto.randomUUID(), question, context: educationContext(history) } });
 		if (r.status === 200 && r.data && typeof r.data.response === 'string') {
-			educationDisplay = acknowledgeOnceShown(before, { conversation_key: body.session_id, assistant_turn_id: r.data.assistant_turn_id });
-			educationDisplay.then(flushEducationAck).catch(() => {});  // réessayé avant le tour suivant
+			awaitEducationDisplay(r.data.response, 'education', { conversation_key: body.session_id, assistant_turn_id: r.data.assistant_turn_id });
 			history.push({ role: 'USER', text: question }, { role: 'ASSISTANT', text: r.data.response });
 			history.splice(0, Math.max(0, history.length - EDUCATION_MAX_ENTRIES));
 			return json(200, { success: true, response: r.data.response, route_used: 'education', ticker: null });
@@ -735,6 +776,8 @@
 	// Mise en place de l'interface (avant le script web-v2)
 	// -----------------------------------------------------------------------
 	function adaptInterface() {
+		const education = document.getElementById('msgs-education');
+		if (education) new MutationObserver(onEducationMessages).observe(education, { childList: true });
 		document.body.appendChild(panel);
 		document.body.appendChild(bar);
 		document.body.appendChild(notice);

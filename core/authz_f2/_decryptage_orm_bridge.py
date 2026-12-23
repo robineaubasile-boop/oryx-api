@@ -138,7 +138,7 @@ PR 9-C1-B) ; aucun réseau.
 import json
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from contextlib import contextmanager
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -925,11 +925,20 @@ class CandidateFinalization:
     """Opération PRIVÉE : finaliser UN candidat B2 déjà vérifié sous le
     verrou de sa réservation par les adaptateurs SQL (HMAC, epoch, jeton,
     échéance). Données pures : aucun user_id (principal autorisé), aucune
-    Session, connexion, fonction ni SQL."""
+    Session, connexion, fonction ni SQL.
+
+    J3-D3 : received_at est la première réception du tour (avant toute
+    génération) ; overtaken, un tour de la conversation reçu plus tard est
+    déjà finalisé. Faits lus par les adaptateurs, jamais fournis par le client."""
     candidate: dcand.GeneratedDecryptageCandidate
+    received_at: datetime
+    overtaken: bool
 
     def __post_init__(self):
         c._revalidate_candidate(self.candidate)
+        if type(self.received_at) is not datetime or self.received_at.utcoffset() is None \
+                or type(self.overtaken) is not bool:
+            raise TypeError("réception du tour hors contrat")
 
     def __repr__(self) -> str:
         return f"CandidateFinalization({self.candidate!r})"
@@ -956,15 +965,29 @@ def _delivery_request_fingerprint(candidate) -> str:
     return ad.decryptage_request_fingerprint(**candidate.delivery_fingerprint_inputs())
 
 
-def _attributed_metadata(metadata, candidate, help_reading) -> dict:
+def _help_at_reception(db, user_id: str, operation) -> css.HelpReading:
+    """J3-D3 : aides Éducation affichées quand le message a été REÇU. Une
+    réponse Décrypter de la conversation confirmée depuis (reprise d'un tour,
+    autre onglet) rend le contexte propre du message incertain."""
+    conversation_key = operation.candidate.turn.conversation_key
+    if css.confirmed_since(db, user_id=user_id, surface=ad.DECRYPTAGE_SURFACE, conversation_key=conversation_key,
+                           received_at=operation.received_at):
+        return css.HelpReading(exclusion=css.UNCONFIRMED_HELP)
+    return css.displayed_help(db, user_id=user_id, surfaces=(ad.EDUCATION_SURFACE,),
+                              received_at=operation.received_at)
+
+
+def _attributed_metadata(metadata, operation, help_reading) -> dict:
     """private_metadata historique, plus (J3-D3) la provenance des aides
     Éducation et les motifs d'exclusion. Rien de cela : dict historique."""
-    exclusions = ([css.GUIDED_RESPONSE] if candidate.guided else []) \
-        + ([help_reading.exclusion] if help_reading.exclusion is not None else [])
+    exclusions = ([css.GUIDED_RESPONSE] if operation.candidate.guided else []) \
+        + ([help_reading.exclusion] if help_reading.exclusion is not None else []) \
+        + ([css.UNORDERED_TURN] if operation.overtaken else [])
     if exclusions:
         metadata[css.EXCLUSION_KEY] = exclusions
     if help_reading.items:
         metadata["external_support"] = {"version": css.SUPPORT_ATTRIBUTION_VERSION,
+                                        "received_at": operation.received_at.isoformat(),
                                         "assistant_turn_ids": [str(item.delivery_id) for item in help_reading.items]}
     return metadata
 
@@ -1012,8 +1035,7 @@ def _finalize_candidate(db, user_id: str, operation: CandidateFinalization, prob
     request_fingerprint = _delivery_request_fingerprint(candidate)
     facts = json.dumps(dfin.progress_facts(candidate.market), allow_nan=False)
     applied = None
-    displayed = css.displayed_help(db, user_id=user_id, surfaces=(ad.EDUCATION_SURFACE,),
-                                   now=datetime.now(timezone.utc))
+    displayed = _help_at_reception(db, user_id, operation)
     with _business_savepoint(db, probe) as scope:
         try:
             delivery, created = ad.claim_delivery(
@@ -1022,7 +1044,7 @@ def _finalize_candidate(db, user_id: str, operation: CandidateFinalization, prob
                 request_fingerprint=request_fingerprint,
                 visible_content_fingerprint=ad.visible_content_fingerprint(payload["analysis"]),
                 response_payload=payload,
-                private_metadata=_attributed_metadata(dcr.runtime_private_metadata(candidate.step_marker), candidate,
+                private_metadata=_attributed_metadata(dcr.runtime_private_metadata(candidate.step_marker), operation,
                                                       displayed),
                 delivery_schema_version=ad.ASSISTANT_DELIVERY_SCHEMA_VERSION,
             )
@@ -1134,7 +1156,8 @@ def _record_education_turn(db, user_id: str, operation: EducationTurnRecording, 
     utilisateur sont sérialisés. Rejeu : livraison d'origine, aucune seconde
     contribution. Même tour, autre demande : IDEMPOTENCY_CONFLICT."""
     turn = operation.command
-    prepared = ecr.prepare_user_turn(db, user_id=user_id, conversation_key=turn.conversation_key)
+    prepared = ecr.prepare_user_turn(db, user_id=user_id, conversation_key=turn.conversation_key,
+                                     received_at=turn.received_at)
     try:
         delivery, created = ad.claim_delivery(
             db, user_id=user_id, conversation_key=turn.conversation_key, surface=ad.EDUCATION_SURFACE,

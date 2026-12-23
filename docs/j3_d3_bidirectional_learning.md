@@ -70,6 +70,27 @@ ni un jugement, et n'est pas transmis à l'évaluateur. Marqueur ambigu ou absen
 - Le niveau d'aide ne plafonne rien. L'évaluateur décide si une aide a servi ; il l'indique, sans pénalité
   automatique.
 
+### Contexte causal d'un message
+
+Un message répond à ce qui était affiché **quand le serveur l'a reçu**, pas à ce qui l'est quand sa réponse est
+enregistrée, plusieurs secondes plus tard. L'instant de réception est pris par le serveur avant toute génération :
+entrée de la route pour Éducation, création de la réservation du tour pour Décrypter (une reprise garde la première
+réception). Il est conservé avec la livraison et revérifié par `evaluation_input.py`.
+
+| Pendant la génération | Effet |
+|---|---|
+| Une tâche est confirmée | elle ne reçoit pas le message |
+| La tâche est close ou remplacée | le message n'est rattaché ni à l'une ni à l'autre |
+| Une aide déjà générée est confirmée | affichage incertain au moment du message : exclusion `unconfirmed_help` |
+| Une aide est générée | elle n'est ni une aide de ce message, ni un motif d'exclusion |
+| Un message reçu plus tard est enregistré avant | chronologie inconnue : exclusion `unordered_turn` |
+
+Règles versionnées : capture `education-cognitive-runtime-v2`, attribution `cross-surface-support-v2`. Une capture
+v1 n'a pas cette garantie : elle n'est plus évaluable. Une base de démonstration antérieure est à recréer (`destroy`, puis `up`).
+
+L'ACK est lié à l'élément que web-v2 a réellement inséré pour cette réponse, jamais à un nombre de messages. Une
+réponse sans élément, ou indiscernable d'une autre attendue en même temps, n'est pas confirmée.
+
 ### Exclusions techniques
 
 Le motif est écrit dans les métadonnées immuables de la livraison. Il est appliqué deux fois : la découverte ne
@@ -80,6 +101,7 @@ propose pas l'événement (SQL), et la construction de l'entrée le refuse (`Exc
 | `guided_response` | l'événement s'appuie sur une réponse **personnalisée** de Décrypter (limite relevée en J3-D1) |
 | `unconfirmed_help` | une réponse récente n'a pas été confirmée : l'autonomie ne peut pas être établie |
 | `too_much_help` | plus de 40 aides : l'inventaire n'est jamais tronqué en silence |
+| `unordered_turn` | un message reçu plus tard a été enregistré avant celui-ci |
 
 ## Les sept cas, tels qu'enregistrés
 
@@ -109,7 +131,15 @@ Aucun de ces résultats n'établit un **transfert autonome** : les raisonnements
 | Tour personnalisé évalué comme autonome | `…a_personalized_decrypter_reply_is_never_an_autonomous_stimulus` |
 | Double crédit | `…a_replayed_turn_returns_the_first_reply_and_adds_nothing`, `…evaluates_an_education_event_once` |
 | Provenance altérée ou d'autrui | `…any_provenance_gap_is_refused`, `…users_are_isolated` |
+| Tâche confirmée ou remplacée pendant la génération | `…a_task_confirmed_during_the_generation…`, `…a_task_replaced_during_the_generation…`, `…a_done_reply_never_closes_another_task` |
+| Aide confirmée ou générée pendant la génération, Éducation | `…help_confirmed_during_the_generation…`, `…help_generated_after_the_message…` |
+| Les mêmes, vers Décrypter | `…education_help_confirmed_during_a_decrypter_generation…`, `…education_help_generated_during_a_decrypter_generation…` |
+| Messages croisés, reprise d'un tour | `…a_later_message_recorded_first…`, `…a_decrypter_turn_overtaken…`, `…a_resumed_decrypter_turn_keeps_its_first_reception` |
+| Aide Éducation sans provenance dans Décrypter | `…every_help_of_a_decrypter_contribution_is_proven` |
 | Panne pendant l'ACK | `…a_fault_during_the_ack_leaves_the_reply_unconfirmed` : tout est annulé, l'ACK peut être rejoué |
+
+`tests/web/demo_f2_adapter.test.js`, sur la vraie page web-v2 : un autre message inséré, une seule réponse insérée sur
+deux, vue vidée pendant la génération, réponses identiques attendues ensemble, plusieurs ACK refusés puis rejoués.
 
 ## Évolutions de F2
 
@@ -156,7 +186,12 @@ Dans Chromium (15 contrôles, captures avec `ORYX_DEMO_SHOTS=<répertoire>`), su
 - Une aide vue il y a plus de 24 heures dans une autre conversation n'est pas transmise à l'évaluateur. Une aide
   reçue hors d'Oryx est inconnue.
 - Un exercice laissé sans clôture reste ouvert et n'est jamais évalué.
-- Un renvoi du même tour relance le générateur, mais seule la première réponse enregistrée est rendue.
+- Un renvoi du même tour relance le générateur, mais seule la première réponse enregistrée est rendue. Si le premier
+  envoi Éducation avait échoué avant tout enregistrement, le renvoi est daté de sa propre réception : le serveur n'a
+  aucune trace du premier. L'interface de démonstration ne le fait jamais (nouvel identifiant à chaque envoi).
+- La réception d'un tour Décrypter est datée par PostgreSQL, les confirmations par l'application. La démonstration
+  tient sur une seule machine ; ailleurs, les horloges devront être synchronisées avant toute activation.
+- « Affiché » veut dire inséré dans la page, même si l'utilisateur regardait une autre vue à cet instant.
 - Les réponses à une question personnalisée de Décrypter ne sont plus évaluées du tout : dans la démonstration,
   Décrypter ne produit donc plus de preuve après un tour personnalisé, jusqu'à une réponse ordinaire.
 - La dépendance entre preuves (plusieurs exercices proches) relève des règles longitudinales existantes, non

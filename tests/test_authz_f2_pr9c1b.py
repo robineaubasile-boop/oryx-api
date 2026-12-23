@@ -22,7 +22,7 @@ compris (aucune écriture durable).
 """
 import dataclasses
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 import time
 import uuid
 
@@ -852,7 +852,7 @@ def test_no_lease_secret_in_logs_views_or_errors(env, alice, monkeypatch, caplog
     outcomes.append(env.finalize(alice, other))  # échec global après RELEASE
     secrets += (other_lease.token.reveal().hex(), other_lease.token.digest())
     texts = [caplog.text] + [repr(o) for o in outcomes] + [repr(c.FinalizeDecryptageCandidate(candidate)),
-                                                            repr(bridge.CandidateFinalization(candidate))]
+                                                            repr(bridge.CandidateFinalization(candidate, datetime.now(timezone.utc), False))]
     for text in texts:
         for secret in secrets:
             assert secret not in text

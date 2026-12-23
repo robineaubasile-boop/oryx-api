@@ -380,6 +380,83 @@ test('Éducation : ACK après l\u2019affichage, avant tout tour suivant ; jamais
 	assertOnlyF2(t.calls);
 });
 
+// Messages assistant insérés dans la vue Éducation sans être la réponse d'un tour.
+const insertElsewhere = (t, text) => t.window.eval(`addMessage('msgs-education', ${JSON.stringify(text)}, 'assistant', 'education')`);
+const educationAcks = t => t.calls.filter(c => c.path === '/api/v2/me/education/ack').map(c => c.body);
+async function mountedEducation(options) {
+	const t = mount(options);
+	await waitFor(() => t.demo() && t.demo().isReady());
+	await settle();
+	const session_id = () => t.window.localStorage.getItem('oryx_v2_session_education');
+	const fetchOnly = async message => (await t.window.fetch('/web-chat', { method: 'POST', body: JSON.stringify({ session_id: session_id(), message }) })).json();
+	const turnOf = question => t.calls.find(c => c.path === '/api/v2/me/education/turns' && c.body.question === question);
+	const send = text => {
+		t.document.getElementById('input-education').value = text;
+		t.document.getElementById('send-education').click();
+	};
+	return { t, fetchOnly, turnOf, send };
+}
+
+test('Éducation : un autre message assistant n\u2019est jamais un affichage de la réponse', async () => {
+	const { t, fetchOnly } = await mountedEducation();
+	await fetchOnly('Jamais insérée ?');
+	insertElsewhere(t, 'Un tout autre message.');
+	await new Promise(resolve => setTimeout(resolve, 2300));
+	assert.deepStrictEqual(educationAcks(t), []);
+});
+
+test('Éducation : deux réponses attendues, une seule insérée -> un seul ACK, le bon', async () => {
+	const { t, fetchOnly, turnOf } = await mountedEducation();
+	const [, second] = await Promise.all([fetchOnly('Perdue ?'), fetchOnly('Affichée ?')]);
+	insertElsewhere(t, second.response);
+	await new Promise(resolve => setTimeout(resolve, 2300));
+	assert.deepStrictEqual(educationAcks(t).map(b => b.assistant_turn_id), [turnOf('Affichée ?').body.client_turn_id]);
+});
+
+test('Éducation : vue vidée pendant la génération -> la réponse réellement insérée est confirmée', async () => {
+	let release;
+	const gate = new Promise(resolve => { release = resolve; });
+	let held = true;
+	const { t, turnOf, send } = await mountedEducation({ script: { 'POST /api/v2/me/education/turns': async call => {
+		if (!held) await gate;
+		return jsonResponse(200, { response: 'Réponse à : ' + call.body.question, assistant_turn_id: call.body.client_turn_id, delivery_status: 'pending' });
+	} } });
+	send('Première ?');
+	await waitFor(() => educationAcks(t).length === 1);
+	held = false;
+	send('Seconde ?');
+	await waitFor(() => turnOf('Seconde ?'));
+	t.document.getElementById('new-convo-education').click();  // le nombre de messages retombe à zéro
+	release();
+	await waitFor(() => educationAcks(t).length === 2);
+	const [, last] = educationAcks(t);
+	assert.deepStrictEqual(last, { conversation_key: turnOf('Seconde ?').body.conversation_key, assistant_turn_id: turnOf('Seconde ?').body.client_turn_id });
+});
+
+test('Éducation : réponses identiques en attente ensemble -> affichage ambigu, aucun ACK', async () => {
+	const { t, fetchOnly } = await mountedEducation({ script: { 'POST /api/v2/me/education/turns': call => jsonResponse(200,
+		{ response: 'Même texte.', assistant_turn_id: call.body.client_turn_id, delivery_status: 'pending' }) } });
+	const [first] = await Promise.all([fetchOnly('Un ?'), fetchOnly('Deux ?')]);
+	insertElsewhere(t, first.response);
+	await new Promise(resolve => setTimeout(resolve, 2300));
+	assert.deepStrictEqual(educationAcks(t), []);
+});
+
+test('Éducation : deux affichages dont les ACK échouent -> les deux sont confirmés ensuite', async () => {
+	let refuse = true;
+	const { t, turnOf, send } = await mountedEducation({ script: { 'POST /api/v2/me/education/ack': () => (refuse ? jsonResponse(503, { error: 'temporarily_unavailable' }) : undefined) } });
+	send('Première ?');
+	await waitFor(() => educationAcks(t).length >= 1);
+	send('Seconde ?');
+	await waitFor(() => educationAcks(t).some(b => turnOf('Seconde ?') && b.assistant_turn_id === turnOf('Seconde ?').body.client_turn_id));
+	refuse = false;
+	const before = educationAcks(t).length;
+	send('Troisième ?');
+	await waitFor(() => turnOf('Troisième ?'));
+	const retried = educationAcks(t).slice(before).map(b => b.assistant_turn_id);
+	for (const q of ['Première ?', 'Seconde ?']) assert.ok(retried.includes(turnOf(q).body.client_turn_id), q);
+});
+
 test('Éducation : contexte borné ; échec F2 -> message, aucun repli, rien dans l\u2019historique', async () => {
 	let fail = true;
 	const t = mount({ script: { 'POST /api/v2/me/education/turns': () => (fail ? jsonResponse(503, { error: 'provider_unavailable' }) : undefined) } });

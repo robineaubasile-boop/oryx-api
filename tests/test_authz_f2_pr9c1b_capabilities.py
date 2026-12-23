@@ -130,7 +130,7 @@ def test_probe_detects_an_aborted_postgresql_transaction(env):
 def test_execute_refuses_any_capability_outside_its_contract(env, generated):
     lease, candidate = generated
     ack = bridge.DeliveryAcknowledgement(uuid.uuid4(), candidate.turn.conversation_key)
-    finalization = bridge.CandidateFinalization(candidate)
+    finalization = bridge.CandidateFinalization(candidate, datetime.now(timezone.utc), False)
     with env.engine.connect() as conn, env.engine.connect() as other:
         with conn.begin():
             probe = _adapters._TransactionProbe(_adapters._CAPABILITY, conn, USER_A)

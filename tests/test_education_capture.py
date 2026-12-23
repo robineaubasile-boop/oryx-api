@@ -63,10 +63,14 @@ class Script:
 
     def __init__(self, clock):
         self.clock, self.next, self.systems = clock, PLAIN, []
+        self.during = None  # échange concurrent, joué UNE fois pendant la génération
 
     def create_message(self, **kwargs):
         self.systems.append(kwargs["system"])
-        return reply(self.next)
+        answer, during, self.during = self.next, self.during, None
+        if during is not None:
+            during()
+        return reply(answer)
 
 
 @pytest.fixture
@@ -81,8 +85,8 @@ def surface(env):  # noqa: F811
         generator = script
 
         @staticmethod
-        def turn(issued, question, answer=PLAIN, *, conv=CONV, turn_id=None, context=""):
-            script.next = answer
+        def turn(issued, question, answer=PLAIN, *, conv=CONV, turn_id=None, context="", during=None):
+            script.next, script.during = answer, during
             return post(app, TURNS, json.dumps({
                 "conversation_key": conv, "client_turn_id": str(turn_id or uuid.uuid4()), "question": question,
                 "context": context}).encode(), c3_headers(issued))
@@ -181,6 +185,7 @@ def test_versions_and_keys_are_the_same_on_both_sides():
     assert (ei.EDUCATION_EVENT_ORIGIN, ei.EDUCATION_EVENT_BUILDER_VERSION, ei.EDUCATION_ADMISSION_VERSION,
             ei.EDUCATION_CAPTURE_VERSION) == (ecr.EVENT_ORIGIN, ecr.EVENT_BUILDER_VERSION, ecr.ADMISSION_VERSION,
                                               ecr.CAPTURE_VERSION)
+    assert ei.SUPPORT_ATTRIBUTION_VERSION == css.SUPPORT_ATTRIBUTION_VERSION
     assert (ei.EXCLUSION_KEY, ei.GUIDED_EXCLUSION) == (css.EXCLUSION_KEY, css.GUIDED_RESPONSE)
     assert dict(ei._VISIBLE_FIELD) == css.VISIBLE_FIELD
 
@@ -206,7 +211,7 @@ def test_pg_without_capture_the_ack_finds_nothing(env, alice):  # noqa: F811
 def test_pg_only_the_exact_bodies_are_accepted(surface, alice):  # noqa: F811
     good = {"conversation_key": CONV, "client_turn_id": str(uuid.uuid4()), "question": "a", "context": ""}
     for change in ({"client_turn_id": "x"}, {"conversation_key": ""}, {"conversation_key": " a"}, {"user_id": USER_B},
-                   {"task_state": "new"}, {"question": " "}, {"support": []}):
+                   {"task_state": "new"}, {"received_at": "2026-01-01T00:00:00+00:00"}, {"question": " "}, {"support": []}):
         refused(surface.post(alice, TURNS, json.dumps({**good, **change}).encode()), 400, "invalid_request")
     refused(surface.post(alice, TURNS, b'{"question":"a","context":""}'), 400, "invalid_request")
     good = {"conversation_key": CONV, "assistant_turn_id": str(uuid.uuid4())}
@@ -349,7 +354,11 @@ def test_pg_any_provenance_gap_is_refused(surface, alice, bruno, Sessions, engin
            p=json.dumps({"visible_content": "autre tâche"}), i=event.id)
     broken("UPDATE cognitive_events SET event_origin = 'decryptage' WHERE id = :i", i=event.id)
     broken("UPDATE cognitive_events SET event_origin = 'coach' WHERE id = :i", i=event.id)
-    for key, value in (("input_event_id", None), ("education_capture_version", "v0"),
+    before_opening = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    for key, value in (("input_event_id", None), ("education_capture_version", "v0"), ("received_at", None),
+                       ("received_at", "2026-01-01T00:00:00"), ("received_at", before_opening),
+                       ("received_at", (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()),
+                       ("education_capture_version", "education-cognitive-runtime-v1"),
                        ("evaluation_exclusion", ["unconfirmed_help"])):
         broken("UPDATE assistant_deliveries SET private_metadata = private_metadata || CAST(:p AS jsonb) WHERE id = :i",
                p=json.dumps({key: value}), i=closing["assistant_turn_id"])
@@ -374,20 +383,24 @@ def test_pg_a_fault_during_the_ack_leaves_the_reply_unconfirmed(surface, env, al
 # Décrypter : aides d'Éducation et réponses personnalisées
 # --------------------------------------------------------------------------
 
-def decrypter(env, issued, conv, question="", *, probe=None, text=REPLY_BUSINESS, ack=True):  # noqa: F811
+def decrypter(env, issued, conv, question="", *, probe=None, text=REPLY_BUSINESS, ack=True, during=None):  # noqa: F811
     """Tour Décrypter complet par les vrais services : livraison finalisée,
-    confirmée si ack."""
-    outcome, _ = env.answer(issued, probe=probe, command=next_turn(conv, question=question),
-                            claude=FakeClaude(FakeClock(), text=text))
+    confirmée si ack ; during : échange concurrent pendant la génération."""
+    outcome, _ = env.answer(issued, probe=probe, command=next_turn(conv, question=question), claude=FakeClaude(
+        FakeClock(), text=text, actions={"create_message": during} if during else None))
     assert outcome.status == dg.GENERATED, outcome
     done = env.finalize(issued, outcome.candidate)
     assert done.status == AUTHORIZED, done
     delivery_id = done.value.assistant_delivery_id
     if ack:
-        command = c.AcknowledgeDecryptageDelivery(reservation_id=outcome.candidate.lease.reservation_id, conversation_key=conv,
-                                                  assistant_turn_id=delivery_id)
-        assert env.c2(issued, command).status == AUTHORIZED
+        confirm(env, issued, conv, delivery_id)
     return delivery_id
+
+
+def confirm(env, issued, conv, delivery_id):  # noqa: F811
+    (row,) = env.rows("SELECT id FROM decryptage_turn_reservations WHERE assistant_delivery_id = :d", d=delivery_id)
+    command = c.AcknowledgeDecryptageDelivery(reservation_id=row["id"], conversation_key=conv, assistant_turn_id=delivery_id)
+    assert env.c2(issued, command).status == AUTHORIZED
 
 
 def metadata_of(env, delivery_id):  # noqa: F811
@@ -452,6 +465,158 @@ def test_pg_a_personalized_reply_shown_in_education_is_captured_as_help(surface,
     (event,) = events(Sessions)
     assert str(guided) in [t["assistant_turn_id"] for t in traces(Sessions, event.id)]
     assert event.id in discovered(Sessions)
+
+
+# --------------------------------------------------------------------------
+# Échanges concurrents : le contexte d'un message est celui de sa RÉCEPTION
+# --------------------------------------------------------------------------
+
+DONE = "C'est noté.\n<!--ORYX_TASK:done-->"
+
+
+def said(event) -> list:
+    return [item["text"] for item in event.user_work_snapshot]
+
+
+def test_pg_a_task_confirmed_during_the_generation_never_receives_the_earlier_message(surface, alice,  # noqa: F811
+                                                                                     Sessions):  # noqa: F811
+    opening = surface.turn(alice, "Explique-moi les coûts.", NEW)
+    surface.turn(alice, "Écrit avant que la tâche soit affichée.", during=lambda: surface.ack(alice, opening))
+    (event,) = events(Sessions)
+    assert event.status == "open" and said(event) == []
+
+
+def test_pg_a_task_replaced_during_the_generation_never_receives_the_earlier_message(surface, alice,  # noqa: F811
+                                                                                    Sessions):  # noqa: F811
+    surface.shown(alice, "Explique-moi les coûts.", NEW)
+    other = f"<!--ORYX_TASK:new-->{TASK} Bis."
+    surface.turn(alice, OWN, during=lambda: surface.shown(alice, "Un autre exercice.", other))
+    first, second = events(Sessions)
+    assert (first.status, said(first)) == ("finalized", ["Un autre exercice."])
+    assert (second.status, said(second)) == ("open", [])  # OWN répondait à la première tâche
+
+
+def test_pg_help_confirmed_during_the_generation_excludes_the_contribution(surface, alice, Sessions):  # noqa: F811
+    surface.shown(alice, "Explique-moi les coûts.", NEW)
+    late = surface.turn(alice, "Bonjour.", conv="conv-autre")
+    closing = surface.turn(alice, OWN, DONE, during=lambda: surface.ack(alice, late, conv="conv-autre"))
+    surface.ack(alice, closing)
+    (event,) = events(Sessions)
+    assert said(event) == [OWN] and PLAIN not in [t["visible_content"] for t in traces(Sessions, event.id)]
+    assert discovered(Sessions) == []
+    with pytest.raises(ei.ExcludedFromEvaluation):
+        build(Sessions, event.id)
+
+
+def test_pg_help_generated_after_the_message_is_not_its_support(surface, alice, Sessions):  # noqa: F811
+    surface.shown(alice, "Explique-moi les coûts.", NEW)
+    closing = surface.turn(alice, OWN, DONE, during=lambda: surface.shown(alice, "Bonjour.", conv="conv-autre"))
+    surface.ack(alice, closing)
+    (event,) = events(Sessions)
+    assert [t["visible_content"] for t in traces(Sessions, event.id)] == [EXPLANATION]
+    build(Sessions, event.id)
+    assert discovered(Sessions) == [event.id]  # contexte établi : évaluable, sans aide inventée
+
+
+def test_pg_a_later_message_recorded_first_makes_the_earlier_one_unordered(surface, alice, Sessions):  # noqa: F811
+    """Le second message, enregistré avant le premier, a pu être écrit avec
+    une aide que le premier n'avait pas : aucune chronologie sûre."""
+    surface.shown(alice, "Explique-moi les coûts.", NEW)
+    surface.turn(alice, OWN, during=lambda: surface.shown(alice, "Et le loyer ?", "Le loyer ne baisse pas."))
+    surface.shown(alice, "Merci.", DONE)
+    (event,) = events(Sessions)
+    first = next(item for item in event.user_work_snapshot if item["text"] == OWN)
+    assert len(first["support_refs_before"]) == 1  # la seule explication de départ
+    assert event.id not in discovered(Sessions)
+    with pytest.raises(ei.ExcludedFromEvaluation):
+        build(Sessions, event.id)
+
+
+def test_pg_education_help_confirmed_during_a_decrypter_generation_excludes_it(surface, env, alice,  # noqa: F811
+                                                                              Sessions):  # noqa: F811
+    decrypter(env, alice, "conv-dec")
+    late = surface.turn(alice, "Explique-moi les coûts.", EXPLANATION)
+    turn = decrypter(env, alice, "conv-dec", OWN, text=REPLY_MOAT, during=lambda: surface.ack(alice, late))
+    first = events(Sessions, "decryptage")[0]
+    assert {"visible_content": EXPLANATION} not in traces(Sessions, first.id)
+    assert metadata_of(env, turn)[css.EXCLUSION_KEY] == [css.UNCONFIRMED_HELP]
+    assert first.id not in discovered(Sessions)
+
+
+def test_pg_education_help_generated_during_a_decrypter_generation_is_not_its_support(surface, env, alice,  # noqa: F811
+                                                                                     Sessions):  # noqa: F811
+    decrypter(env, alice, "conv-dec")
+    turn = decrypter(env, alice, "conv-dec", OWN, text=REPLY_MOAT,
+                     during=lambda: surface.shown(alice, "Explique-moi les coûts.", EXPLANATION))
+    first = events(Sessions, "decryptage")[0]
+    assert {"visible_content": EXPLANATION} not in traces(Sessions, first.id)
+    assert set(metadata_of(env, turn)) == {"cognitive_runtime_version", "decryptage_step_marker"}
+    build(Sessions, first.id)
+    assert first.id in discovered(Sessions)
+
+
+def test_pg_a_done_reply_never_closes_another_task(surface, alice, Sessions):  # noqa: F811
+    opening = surface.turn(alice, "Explique-moi les coûts.", NEW)
+    closing = surface.turn(alice, "D'accord.", DONE, during=lambda: surface.ack(alice, opening))
+    assert surface.ack(alice, closing).status_code == 200
+    (event,) = events(Sessions)
+    assert event.status == "open"
+
+
+def reserved_then_generated(env, issued, conv, question, between):  # noqa: F811
+    """Tour Décrypter REÇU, puis préparé et généré après `between` (reprise)."""
+    command = next_turn(conv, question=question)
+    _, reserved = env.reserve(issued, command)
+    between()
+    env.expire(reserved.value.lease.reservation_id)
+    outcome, _ = env.answer(issued, command=command, claude=FakeClaude(FakeClock(), text=REPLY_MOAT))
+    assert outcome.status == dg.GENERATED, outcome
+    done = env.finalize(issued, outcome.candidate)
+    assert done.status == AUTHORIZED, done
+    return done.value.assistant_delivery_id
+
+
+def test_pg_a_resumed_decrypter_turn_keeps_its_first_reception(surface, env, alice, Sessions):  # noqa: F811
+    """Réponse Décrypter confirmée entre la réception du tour et sa reprise :
+    la préparation la voit, mais elle n'était pas affichée au message."""
+    first = decrypter(env, alice, "conv-dec", ack=False)
+    turn = reserved_then_generated(env, alice, "conv-dec", OWN, lambda: confirm(env, alice, "conv-dec", first))
+    assert metadata_of(env, turn)[css.EXCLUSION_KEY] == [css.UNCONFIRMED_HELP]
+    event = events(Sessions, "decryptage")[0]
+    assert event.id not in discovered(Sessions)
+
+
+def test_pg_a_decrypter_turn_overtaken_by_a_later_one_is_excluded(surface, env, alice, Sessions):  # noqa: F811
+    decrypter(env, alice, "conv-dec")
+    turn = reserved_then_generated(env, alice, "conv-dec", OWN,
+                                   lambda: decrypter(env, alice, "conv-dec", "Plus tard.", text=REPLY_MOAT, ack=False))
+    assert metadata_of(env, turn)[css.EXCLUSION_KEY] == [css.UNORDERED_TURN]
+    assert events(Sessions, "decryptage")[0].id not in discovered(Sessions)
+
+
+def test_pg_every_help_of_a_decrypter_contribution_is_proven(surface, env, alice, bruno, Sessions, engine):  # noqa: F811
+    decrypter(env, alice, "conv-dec")
+    surface.shown(alice, "Explique-moi les coûts.", EXPLANATION)
+    foreign = surface.shown(bruno, "Bonjour.", EXPLANATION, conv="conv-bruno")
+    pending = surface.turn(alice, "Bonjour.", EXPLANATION, conv="conv-autre")
+    surface.ack(alice, pending, conv="conv-autre")
+    turn = decrypter(env, alice, "conv-dec", OWN, text=REPLY_MOAT)
+    later = surface.shown(alice, "Encore.", EXPLANATION)
+    event = events(Sessions, "decryptage")[0]
+    build(Sessions, event.id)
+    support = metadata_of(env, turn)["external_support"]
+    assert len(support["assistant_turn_ids"]) == 2
+    for change in ({"assistant_turn_ids": [foreign["assistant_turn_id"]]}, {"assistant_turn_ids": [str(turn)]},
+                   {"assistant_turn_ids": [later["assistant_turn_id"]]}, {"assistant_turn_ids": [str(uuid.uuid4())]},
+                   {"assistant_turn_ids": []}, {"received_at": None}, {"version": "cross-surface-support-v1"}, None):
+        with engine.connect() as conn:
+            transaction = conn.begin()
+            conn.execute(sa.text("UPDATE assistant_deliveries SET private_metadata = (private_metadata - 'external_support') "
+                                 "|| CAST(:p AS jsonb) WHERE id = :i"),
+                         {"p": json.dumps({} if change is None else {"external_support": {**support, **change}}), "i": turn})
+            with Session(bind=conn) as db, pytest.raises(ei.EvaluationInputError):
+                ei.build_evaluation_input(db, event_id=event.id)
+            transaction.rollback()
 
 
 # --------------------------------------------------------------------------

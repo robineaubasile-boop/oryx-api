@@ -8,7 +8,9 @@ J3-D3 — EducationHttpConfig.capture (False par défaut) ajoute au tour
 {"conversation_key", "client_turn_id"} et à sa réponse {"assistant_turn_id",
 "delivery_status"} : la réponse est une livraison canonique, que l'interface
 confirme par l'ACK APRÈS l'avoir affichée. Même client_turn_id et même
-demande : même livraison (409 idempotency_conflict sinon). Sans capture,
+demande : même livraison (409 idempotency_conflict sinon). L'instant de
+réception est pris par le serveur à l'entrée de la route, avant le corps et
+avant toute génération : c'est lui qui date le contexte du message. Sans capture,
 rien n'est enregistré et l'ACK ne trouve jamais rien (404).
 
 Montée seulement par build_isolated_personal_app(education=EducationHttpConfig),
@@ -32,6 +34,7 @@ soumetteur de la composition (decryptage._submit).
 import logging
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from types import MappingProxyType
 
 from fastapi import APIRouter, Request
@@ -113,12 +116,12 @@ def _texts(data) -> tuple:
     return question, context
 
 
-def turn_texts(body: bytes) -> tuple:
+def turn_texts(body: bytes, received_at: datetime) -> tuple:
     """(question, contexte, None) normalisés sous les bornes B1 ; question non vide."""
     return *_texts(c3._json_object(body, TURN_KEYS)), None
 
 
-def captured_turn(body: bytes) -> tuple:
+def captured_turn(body: bytes, received_at: datetime) -> tuple:
     """(question, contexte, TaskReply -> commande d'enregistrement)."""
     data = c3._json_object(body, CAPTURED_TURN_KEYS)
     turn_id, conversation = c3._uuid(data["client_turn_id"]), data["conversation_key"]
@@ -129,7 +132,8 @@ def captured_turn(body: bytes) -> tuple:
         raise Refusal(400, "invalid_request") from None
 
     def record(reply) -> c.RecordEducationTurn:
-        return c.RecordEducationTurn(conversation, turn_id, question, context, reply.text, reply.state, reply.offset)
+        return c.RecordEducationTurn(conversation, turn_id, received_at, question, context, reply.text, reply.state,
+                                     reply.offset)
 
     return question, context, record
 
@@ -169,10 +173,10 @@ def build_education_router(deps: PersonalDependencies, config: EducationHttpConf
 
     @router.post(TURNS, include_in_schema=False)
     async def education_turns(request: Request):
-        label = "education.turns"
+        label, received_at = "education.turns", datetime.now(timezone.utc)
         try:
             credential, generation_id, (question, context, record) = await c3.admit(
-                request, deps, c3.TURN_MAX_BODY_BYTES, parse_turn)
+                request, deps, c3.TURN_MAX_BODY_BYTES, lambda body: parse_turn(body, received_at))
             slot = capacity.try_acquire()
             if slot is None:
                 raise Refusal(503, "capacity_unavailable")

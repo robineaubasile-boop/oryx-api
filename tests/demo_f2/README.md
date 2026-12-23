@@ -126,7 +126,7 @@ que des routes `F2_AUTH` / `F2_PERSONAL` (vérifié par `tests/test_demo_f2.py`)
 | `POST /api/runtime/assistant-deliveries/{id}/ack` | `POST /api/v2/me/decryptage/ack` (`reservation_id` conservé du tour) |
 | `GET /web-v2/search` | catalogue fictif local (aucune requête, aucun cours) |
 | fx-rate, portfolio-analyze, web-chat (Coach), checklist, suppression de thèse | refus local |
-| `POST /web-chat` (session de la vue Éducation) | `POST /api/v2/me/education/turns` ; historique en mémoire dans la page (J3-D2) ; ACK après affichage (J3-D3) |
+| `POST /web-chat` (session de la vue Éducation) | `POST /api/v2/me/education/turns` ; historique en mémoire dans la page (J3-D2) ; ACK lié à l'élément réellement inséré (J3-D3) |
 
 ### Limites
 

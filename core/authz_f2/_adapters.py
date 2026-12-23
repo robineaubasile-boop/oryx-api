@@ -928,6 +928,12 @@ _RESERVATION_RETURNING = "RETURNING " + _RESERVATION_LIST_COLUMNS
 _LOCK_RESERVATION_TURN = (_RESERVATION_COLUMNS + "WHERE user_id = :u AND conversation_key = :k AND surface = :s "
                           "AND source_user_turn_id = :t AND delivery_ordinal = :o FOR UPDATE")
 _LOCK_RESERVATION = _RESERVATION_COLUMNS + "WHERE id = :id AND user_id = :u FOR UPDATE"
+# J3-D3 : première réception du tour (created_at n'est jamais modifié) et tour
+# de la même conversation, reçu plus tard mais déjà finalisé.
+_TURN_RECEPTION = ("SELECT created_at AS received_at, EXISTS (SELECT 1 FROM decryptage_turn_reservations o "
+                   "WHERE o.user_id = t.user_id AND o.conversation_key = t.conversation_key AND o.surface = t.surface "
+                   "AND o.state = 'finalized' AND o.created_at > t.created_at) AS overtaken "
+                   "FROM decryptage_turn_reservations t WHERE id = :id AND user_id = :u")
 # T_lease_decision : instruction DISTINCTE, exécutée après l'obtention du verrou.
 _LEASE_DECISION_CLOCK = "SELECT clock_timestamp()"
 _LEGACY_DELIVERY = ("SELECT id FROM assistant_deliveries WHERE user_id = :u AND conversation_key = :k "
@@ -1802,9 +1808,13 @@ def _finalize_candidate(conn, ctx, command, locked, keys):
         return dr.ReservationBlocked(res.id, res.blocked_reason)
     if not _lease_is_held(res, intent, at):
         return CONFLICT  # ancien epoch, jeton faux, bail libéré ou expiré : rien n'est écrit
+    reception = _first(conn, _TURN_RECEPTION, id=res.id, u=user_id)
+    if reception is None or type(reception["received_at"]) is not datetime:
+        raise AdapterInvariantBroken("réception du tour illisible")
     port = _FinalizationReadPort(_CAPABILITY, conn, user_id, keys, res, intent)
     try:
-        outcome = bridge._execute(conn, ctx, bridge.CandidateFinalization(candidate), port)
+        outcome = bridge._execute(conn, ctx, bridge.CandidateFinalization(
+            candidate, reception["received_at"], reception["overtaken"]), port)
     finally:
         port._close()
     if type(outcome) is bridge.PreparedTurnApplied:

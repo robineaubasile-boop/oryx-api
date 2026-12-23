@@ -309,7 +309,9 @@ def test_adapter_statements_are_owner_scoped_and_non_transactional():
         # instant de décision (_DECISION_CLOCK, fragment de CTE).
         "_DECISION_CLOCK", "_FINALIZE_RESERVATION", "_BLOCK_PROVEN_COLLISION",
         # R1 PR 9-C2 : UNE instruction de preuve terminale (replay et ACK).
-        "_CANONICAL_DELIVERY"}
+        "_CANONICAL_DELIVERY",
+        # J3-D3 : première réception du tour finalisé, et tour ultérieur déjà finalisé (lecture).
+        "_TURN_RECEPTION"}
     # Seules requêtes sans user_id : l'isolation active de la transaction et
     # (R1 PR 9-B1) l'horloge T_lease_decision lue après le verrou.
     assert statements.pop("_TRANSACTION_ISOLATION") == "SELECT current_setting('transaction_isolation')"

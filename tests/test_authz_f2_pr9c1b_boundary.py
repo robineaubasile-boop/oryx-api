@@ -104,14 +104,17 @@ def test_twenty_three_commands_six_operations_exact_capabilities():
     assert not set(bridge.OPERATIONS) & set(_adapters.REGISTRY)
 
 
-@pytest.mark.parametrize("cls", [c.FinalizeDecryptageCandidate, bridge.CandidateFinalization])
-def test_the_command_and_the_operation_carry_only_the_candidate(cls):
+# J3-D3 : l'opération privée porte en plus deux faits de réception lus par les
+# adaptateurs ; la commande, elle, ne transporte toujours que le candidat.
+@pytest.mark.parametrize("cls, reception", [(c.FinalizeDecryptageCandidate, {}),
+                                            (bridge.CandidateFinalization, {"received_at": None, "overtaken": False})])
+def test_the_command_and_the_operation_carry_only_the_candidate(cls, reception):
     import dataclasses
-    assert [f.name for f in dataclasses.fields(cls)] == ["candidate"]
+    assert [f.name for f in dataclasses.fields(cls)] == ["candidate", *reception]
     assert cls.__dataclass_params__.frozen
     for value in (None, object(), {"candidate": 1}, "x", print):
         with pytest.raises(ValueError):
-            cls(value)
+            cls(value, **reception)
 
 
 def test_a_subclass_of_the_candidate_is_refused():

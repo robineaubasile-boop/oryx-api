@@ -57,12 +57,17 @@ J3-D3 — une provenance PAR SURFACE, choisie par event_origin, jamais une
 restriction levée :
 
 - Décrypter : contrat ci-dessus inchangé ; mêmes snapshots, mêmes empreintes.
+  Une aide venue d'Éducation doit être le texte exact d'une réponse nommée par
+  la livraison du tour, affichée au même utilisateur AVANT la réception du
+  message (external_support v2) ; toute autre aide, liée à cet event.
 - Éducation (education-event-builder-v1 / education-event-admission-v1) :
   aucune table de liens ; la preuve est la livraison canonique elle-même. La
   tâche doit être la fin exacte d'une réponse Éducation affichée qui l'a
   posée ; chaque contribution, le message d'une livraison Éducation
   rattachée à CET event par son private_metadata immuable ; chaque aide, le
   texte d'une réponse affichée (Éducation ou Décrypter) du même utilisateur.
+  Tâche et aides sont confirmées au plus tard à la RÉCEPTION du message
+  (received_at) ; les contributions suivent l'ordre de réception.
   Le moindre écart : InvalidEvaluationInput.
 - Exclusion (ExcludedFromEvaluation) : une livraison du tour, du stimulus ou
   d'une aide capturée qui porte private_metadata.evaluation_exclusion
@@ -76,7 +81,7 @@ import hashlib
 import json
 import uuid
 from dataclasses import dataclass
-from datetime import timezone
+from datetime import datetime, timezone
 from types import MappingProxyType
 
 from sqlalchemy import String, and_, cast, exists, or_, select
@@ -100,7 +105,8 @@ CONTRIBUTION_APPENDED = "contribution_appended"
 EDUCATION_EVENT_ORIGIN = "education"
 EDUCATION_EVENT_BUILDER_VERSION = "education-event-builder-v1"
 EDUCATION_ADMISSION_VERSION = "education-event-admission-v1"
-EDUCATION_CAPTURE_VERSION = "education-cognitive-runtime-v1"
+EDUCATION_CAPTURE_VERSION = "education-cognitive-runtime-v2"
+SUPPORT_ATTRIBUTION_VERSION = "cross-surface-support-v2"
 EDUCATION_SURFACE = "education"
 EXCLUSION_KEY = "evaluation_exclusion"
 GUIDED_EXCLUSION = "guided_response"
@@ -297,22 +303,70 @@ def _check_event(event: CognitiveEvent | None, event_id) -> CognitiveEvent:
     return event
 
 
-def _check_capture_provenance(db, event: CognitiveEvent, contributions: list) -> dict:
+def _received_at(event_id, value, turn: AssistantDelivery) -> datetime:
+    """Instant de réception persisté du message ; antérieur à sa réponse."""
+    try:
+        received_at = datetime.fromisoformat(value) if type(value) is str else None
+    except ValueError:
+        received_at = None
+    if received_at is None or received_at.utcoffset() is None or received_at > turn.generated_at:
+        _invalid(event_id, "réception du message absente ou incohérente")
+    return received_at
+
+
+def _displayed_before(db, event: CognitiveEvent, delivery_id: str, surface: str, received_at) -> AssistantDelivery:
+    """Réponse d'Oryx confirmée à CET utilisateur, au plus tard à received_at."""
+    delivery = db.get(AssistantDelivery, uuid.UUID(delivery_id))
+    if delivery is None or (delivery.user_id, delivery.surface, delivery.status) != (event.user_id, surface,
+                                                                                     "delivered"):
+        _invalid(event.id, "réponse affichée introuvable, étrangère ou non confirmée")
+    if delivery.delivered_at > received_at:
+        _invalid(event.id, "réponse affichée après la réception du message")
+    return delivery
+
+
+def _check_external_support(db, event: CognitiveEvent, item: dict, turn: AssistantDelivery, traces: dict,
+                            linked: set) -> None:
+    """J3-D3 : aides d'une contribution Décrypter. Chacune est une réponse
+    Décrypter liée à cet event, ou le texte exact d'une réponse Éducation
+    nommée par la livraison du tour et affichée avant la réception."""
+    external, shown = turn.private_metadata.get("external_support"), []
+    if external is not None:
+        if type(external) is not dict or external.get("version") != SUPPORT_ATTRIBUTION_VERSION:
+            raise UnsupportedEvaluationInputVersion(f"event {event.id} : attribution d'aide non supportée")
+        ids = external.get("assistant_turn_ids")
+        if set(external) != {"version", "received_at", "assistant_turn_ids"} or type(ids) is not list or not ids:
+            _invalid(event.id, "attribution d'aide incomplète")
+        received_at = _received_at(event.id, external["received_at"], turn)
+        for index, delivery_id in enumerate(ids):
+            _uuid_text(event.id, delivery_id, f"external_support[{index}]")
+        shown = [_displayed_before(db, event, delivery_id, EDUCATION_SURFACE, received_at) for delivery_id in ids]
+    texts = {delivery.response_payload[_VISIBLE_FIELD[EDUCATION_SURFACE]] for delivery in shown}
+    supports = {ref: traces[ref].support_payload.get("visible_content") for ref in item["support_refs_before"]}
+    if not texts <= set(supports.values()) or any(ref not in linked and text not in texts
+                                                  for ref, text in supports.items()):
+        _invalid(event.id, f"contribution phase {item['phase']} : aide sans provenance")
+
+
+def _check_capture_provenance(db, event: CognitiveEvent, contributions: list, traces: dict) -> dict:
     """Chaque contribution doit avoir été capturée par EXACTEMENT un lien
     Décrypter contribution_appended du runtime V2, sur cet event, pour le
     même tour, la même conversation et le même utilisateur ; aucun lien
     contribution_appended de l'event ne doit rester orphelin. Lecture seule.
     Retourne contribution_id -> capture_version."""
     rows = db.execute(
-        select(DecryptageCognitiveLink.capture_version, AssistantDelivery.source_user_turn_id,
-               AssistantDelivery.conversation_key, AssistantDelivery.user_id)
+        select(DecryptageCognitiveLink.capture_version, AssistantDelivery)
         .join(AssistantDelivery, AssistantDelivery.id == DecryptageCognitiveLink.assistant_delivery_id)
         .where(DecryptageCognitiveLink.input_event_id == event.id,
                DecryptageCognitiveLink.input_action == CONTRIBUTION_APPENDED)
     ).all()
     by_turn = {}
-    for capture_version, turn_id, conversation_key, user_id in rows:
-        by_turn.setdefault(str(turn_id), []).append((capture_version, conversation_key, user_id))
+    for capture_version, turn in rows:
+        by_turn.setdefault(str(turn.source_user_turn_id), []).append((capture_version, turn))
+    linked = {str(ref) for ref in db.execute(
+        select(DecryptageCognitiveLink.support_trace_id)
+        .join(SupportTrace, SupportTrace.id == DecryptageCognitiveLink.support_trace_id)
+        .where(SupportTrace.cognitive_event_id == event.id)).scalars()}
     expected = {item["contribution_id"] for item in contributions}
     orphans = set(by_turn) - expected
     if orphans:
@@ -322,7 +376,7 @@ def _check_capture_provenance(db, event: CognitiveEvent, contributions: list) ->
         links = by_turn.get(item["contribution_id"], [])
         if len(links) != 1:
             _invalid(event.id, f"contribution phase {item['phase']} : {len(links)} lien(s) de capture (1 requis)")
-        ((capture_version, conversation_key, user_id),) = links
+        ((capture_version, turn),) = links
         if capture_version in LEGACY_CAPTURE_VERSIONS:
             raise UnsupportedEvaluationInputVersion(
                 f"event {event.id} : contribution phase {item['phase']} capturée par {capture_version}")
@@ -331,8 +385,9 @@ def _check_capture_provenance(db, event: CognitiveEvent, contributions: list) ->
                 f"event {event.id} : runtime de capture {capture_version!r} non supporté")
         if item["source_turn_ref"] != item["contribution_id"]:
             _invalid(event.id, f"contribution phase {item['phase']} : source_turn_ref incohérent")
-        if conversation_key != item["session_ref"] or user_id != event.user_id:
+        if turn.conversation_key != item["session_ref"] or turn.user_id != event.user_id:
             _invalid(event.id, f"contribution phase {item['phase']} : provenance de capture incohérente")
+        _check_external_support(db, event, item, turn, traces, linked)
         versions[item["contribution_id"]] = capture_version
     return versions
 
@@ -366,14 +421,21 @@ def _check_not_excluded(db, event: CognitiveEvent) -> None:
 def _check_education_provenance(db, event: CognitiveEvent, stimulus: dict, contributions: list, catalog: list) -> dict:
     """Preuve par les livraisons canoniques (voir le module). Lecture seule.
     Retourne contribution_id -> capture_version."""
-    def displayed(delivery_id: str, surface: str) -> AssistantDelivery:
-        delivery = db.get(AssistantDelivery, uuid.UUID(delivery_id))
-        if delivery is None or (delivery.user_id, delivery.surface, delivery.status) != (event.user_id, surface,
-                                                                                         "delivered"):
-            _invalid(event.id, "réponse affichée introuvable, étrangère ou non confirmée")
-        return delivery
+    rows = db.execute(select(AssistantDelivery).where(
+        AssistantDelivery.user_id == event.user_id, AssistantDelivery.surface == EDUCATION_SURFACE,
+        AssistantDelivery.private_metadata["input_event_id"].astext == str(event.id))).scalars().all()
+    turns = {str(row.source_user_turn_id): row for row in rows}
+    if len(turns) != len(rows) or set(turns) != {item["contribution_id"] for item in contributions}:
+        _invalid(event.id, "contributions différentes des messages rattachés à cet event")
+    if any(row.private_metadata.get("education_capture_version") != EDUCATION_CAPTURE_VERSION for row in rows):
+        raise UnsupportedEvaluationInputVersion(f"event {event.id} : runtime de capture Éducation non supporté")
+    # Chronologie causale : les phases suivent l'ordre de RÉCEPTION des messages.
+    received = [_received_at(event.id, turn.private_metadata.get("received_at"), turn)
+                for turn in (turns[item["contribution_id"]] for item in contributions)]
+    if received != sorted(received):
+        _invalid(event.id, "contributions hors ordre de réception")
 
-    opening = displayed(stimulus["assistant_turn_id"], EDUCATION_SURFACE)
+    opening = _displayed_before(db, event, stimulus["assistant_turn_id"], EDUCATION_SURFACE, received[0])
     metadata, text = opening.private_metadata, opening.response_payload["response"]
     offset = metadata.get("education_task_offset")
     if (metadata.get("education_capture_version") != EDUCATION_CAPTURE_VERSION
@@ -381,17 +443,8 @@ def _check_education_provenance(db, event: CognitiveEvent, stimulus: dict, contr
             or opening.conversation_key != event.conversation_key
             or text[offset:].strip() != stimulus["visible_content"]):
         _invalid(event.id, "tâche différente de celle posée par la réponse affichée")
-
-    rows = db.execute(select(AssistantDelivery).where(
-        AssistantDelivery.user_id == event.user_id, AssistantDelivery.surface == EDUCATION_SURFACE,
-        AssistantDelivery.private_metadata["input_event_id"].astext == str(event.id))).scalars().all()
-    turns = {str(row.source_user_turn_id): row for row in rows}
-    if len(turns) != len(rows) or set(turns) != {item["contribution_id"] for item in contributions}:
-        _invalid(event.id, "contributions différentes des messages rattachés à cet event")
     for item in contributions:
         turn = turns[item["contribution_id"]]
-        if turn.private_metadata.get("education_capture_version") != EDUCATION_CAPTURE_VERSION:
-            raise UnsupportedEvaluationInputVersion(f"event {event.id} : runtime de capture Éducation non supporté")
         if item["source_turn_ref"] != item["contribution_id"] \
                 or not turn.conversation_key == item["session_ref"] == event.conversation_key:
             _invalid(event.id, f"contribution phase {item['phase']} : provenance de capture incohérente")
@@ -402,7 +455,8 @@ def _check_education_provenance(db, event: CognitiveEvent, stimulus: dict, contr
         if type(surface) is not str or surface not in _VISIBLE_FIELD:
             _invalid(event.id, f"aide {trace.sequence_no} : surface inconnue")
         _uuid_text(event.id, payload["assistant_turn_id"], f"support[{trace.sequence_no}].assistant_turn_id")
-        delivery = displayed(payload["assistant_turn_id"], surface)
+        first_use = next(at for item, at in zip(contributions, received) if str(trace.id) in item["support_refs_before"])
+        delivery = _displayed_before(db, event, payload["assistant_turn_id"], surface, first_use)
         shown = delivery.response_payload[_VISIBLE_FIELD[surface]]
         if (shown[:offset].strip() if delivery.id == opening.id else shown) != payload["visible_content"]:
             _invalid(event.id, f"aide {trace.sequence_no} : texte différent de la réponse affichée")
@@ -446,7 +500,7 @@ def build_evaluation_input(db, *, event_id: uuid.UUID) -> EvaluationInputBundle:
         if sequence != sorted(sequence):
             _invalid(event.id, f"contribution phase {item['phase']} : aides hors ordre chronologique")
     if not education:
-        capture_versions = _check_capture_provenance(db, event, contributions)
+        capture_versions = _check_capture_provenance(db, event, contributions, traces)
 
     referenced = {ref for item in contributions for ref in item["support_refs_before"]}
     catalog = [trace for trace in traces.values() if str(trace.id) in referenced]
