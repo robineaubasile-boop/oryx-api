@@ -92,7 +92,14 @@ IMPORT_MATRIX = {
                                    # modules PURS déjà chargés par commands.
                                    "core.authz_f2.decryptage_candidate", "core.authz_f2.decryptage_market_data",
                                    # V0-T08 2B-2 PR 0 : contrat d'attestation interne (pur, sans import).
-                                   "core.authz_f2.attestations"},
+                                   "core.authz_f2.attestations",
+                                   # J3-D1 : vues fermées de la lecture pédagogique.
+                                   "core.authz_f2.pedagogical_context"},
+    # J3-D1 : vues fermées (types publics de l'étape 6) et raccordement
+    # FACULTATIF de l'adaptation pédagogique (inactif par défaut).
+    "core/authz_f2/pedagogical_context.py": {"core.adaptation_focus", "core.adaptation_state"},
+    "core/authz_f2/decryptage_guidance.py": {"core.adaptation_state", "core.authz_f2.commands",
+                                             "core.authz_f2.pedagogical_context", "core.pedagogical_guidance"},
     # V0-T08 2B-2 PR 0 : contrat d'attestation interne PUR, aucun import du projet.
     "core/authz_f2/attestations.py": set(),
     # R1 PR 9-C1-B : contrats communs PURS (aucun import), vues de finalisation
@@ -128,7 +135,8 @@ IMPORT_MATRIX = {
                                                "core.authz_f2.decryptage_reservation", "core.authz_f2.principal",
                                                "core.authz_f2.runner", "core.decryptage_engine",
                                                # R1 PR 9-C1-B : sélection de méthode extraite (module pur)
-                                               "core.authz_f2.decryptage_method_selection"},
+                                               "core.authz_f2.decryptage_method_selection",
+                                               "core.authz_f2.decryptage_guidance"},  # J3-D1
     # R1 PR 7 : modules purs du portefeuille (aucune base, aucun réseau).
     "core/authz_f2/portfolio_values.py": set(),
     "core/authz_f2/portfolio_fingerprint.py": set(),
@@ -156,6 +164,7 @@ IMPORT_MATRIX = {
                                          "core.authz_f2.decryptage_context", "core.authz_f2.decryptage_finalization",
                                          "core.authz_f2.decryptage_fingerprint",
                                          "core.authz_f2.decryptage_generation",
+                                         "core.authz_f2.decryptage_guidance",  # J3-D1 : type de la configuration
                                          "core.authz_f2.decryptage_reservation", "core.authz_f2.principal",
                                          "core.authz_f2.runner", "core.authz_f2_http.provenance",
                                          "core.authz_f2_http.routes"},
@@ -172,7 +181,10 @@ IMPORT_MATRIX = {
     # R1 PR 9-C1-B (F-01) : le pont N'IMPORTE PLUS _adapters (cycle supprimé),
     # mais les contrats communs purs ; + candidat, vues de finalisation et
     # sélecteur de méthode (purs) pour la revalidation complète.
-    "core/authz_f2/_decryptage_orm_bridge.py": {"core.assistant_delivery", "core.decryptage_cognitive_runtime",
+    "core/authz_f2/_decryptage_orm_bridge.py": {
+        # J3-D1 : lecteurs stricts de l'étape 6 (lecture seule) et vues fermées.
+        "core.adaptation_focus", "core.adaptation_state", "core.authz_f2.pedagogical_context",
+        "core.assistant_delivery", "core.decryptage_cognitive_runtime",
                                                 "core.decryptage_progress", "core.authz_f2._bridge_contracts",
                                                 "core.authz_f2.commands", "core.authz_f2.principal",
                                                 "core.authz_f2.decryptage_context", "core.authz_f2.decryptage_candidate",

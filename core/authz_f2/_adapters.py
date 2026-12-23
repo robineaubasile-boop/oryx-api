@@ -232,6 +232,11 @@ l'attestation (propriétaire serveur, nature, operation_id du reçu,
 qualification ; aucune valeur financière) n'enveloppe que la valeur rendue au
 runner, qui la retire avant ses contrôles. IDEMPOTENCY_CONFLICT, ABSENT,
 CONFLICT et toute exception : aucune attestation.
+
+J3-D1 (plan READ INCHANGÉ, sans trousseau, aucun verrou, aucune écriture) :
+ReadPedagogicalGuidanceContext, exécutée par le pont ORM (opération
+PedagogicalContextReading) avec la seule sonde de transaction. Le
+propriétaire est toujours le principal autorisé.
 """
 import json
 import math
@@ -253,6 +258,7 @@ from core.authz_f2 import decryptage_finalization as dfin
 from core.authz_f2 import decryptage_market_data as dm
 from core.authz_f2 import decryptage_fingerprint as dfp
 from core.authz_f2 import decryptage_reservation as dr
+from core.authz_f2 import pedagogical_context as pc
 from core.authz_f2 import portfolio_fingerprint as fp
 from core.authz_f2 import portfolio_results as results
 from core.authz_f2 import portfolio_values as pv
@@ -1681,7 +1687,8 @@ class _FinalizationReadPort(_TransactionProbe, contracts.FinalizationReadPort):
 def _transaction_probe(conn, ctx) -> _TransactionProbe:
     """Sonde SEULE pour une opération historique du pont (TurnFinalization,
     DeliveryAcknowledgement sur le chemin historique : bancs d'essai PR 9-A /
-    C1-A ; aucune commande de production — R1 PR 9-C2 : l'ACK de production
+    C1-A) et, depuis J3-D1, pour la seule commande de production
+    ReadPedagogicalGuidanceContext (lecture) — R1 PR 9-C2 : l'ACK de production
     reçoit TOUJOURS l'attestation _AckAdmissionPort, jamais cette sonde) :
     jamais de relecture B2."""
     return _TransactionProbe(_CAPABILITY, conn, ctx.principal.user_id)
@@ -2096,6 +2103,19 @@ def _acknowledge_delivery(conn, ctx, command, locked):
     return outcome
 
 
+def _read_pedagogical_context(conn, ctx, command, locked):
+    """J3-D1 : taxonomie active, ou état pédagogique validé du principal."""
+    probe = _transaction_probe(conn, ctx)
+    try:
+        view = bridge._execute(conn, ctx, bridge.PedagogicalContextReading(command.competency_codes), probe)
+    finally:
+        probe._close()
+    if type(view) not in (pc.PedagogicalContextView, pc.PedagogicalContextRefused) \
+            or view.owner_user_id != ctx.principal.user_id:
+        raise DecryptageUnavailable("contexte pédagogique hors contrat", "decryptage_pedagogy_incoherent")
+    return view
+
+
 class SpecError(TypeError):
     """Spécification de commande hors contrat (registre impossible à construire)."""
 
@@ -2153,4 +2173,6 @@ REGISTRY = MappingProxyType({
     # aucun verrou préparatoire, SANS trousseau (aucun HMAC B1 recalculé).
     c.ReadCanonicalDecryptageDelivery: Spec(c.READ, _no_business_lock, _read_canonical_delivery),
     c.AcknowledgeDecryptageDelivery: Spec(c.DECRYPTAGE_MUTATION, _no_business_lock, _acknowledge_delivery),
+    # J3-D1 : lecture pédagogique, plan READ inchangé, sans trousseau ni verrou métier.
+    c.ReadPedagogicalGuidanceContext: Spec(c.READ, _no_business_lock, _read_pedagogical_context),
 })

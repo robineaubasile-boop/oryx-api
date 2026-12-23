@@ -7,6 +7,9 @@
 #   tests/demo_f2/demo.sh pedagogy  # J3-B : deux profils pédagogiques inférés (serveur en marche, base fraîche)
 #   tests/demo_f2/demo.sh profiles  # J3-B : relit ces profils depuis la base (nouveau processus)
 #   tests/demo_f2/demo.sh guidance  # J3-C : consignes adaptées à ces profils (après pedagogy, serveur facultatif)
+#   tests/demo_f2/demo.sh decrypter # J3-D1 : même demande Décrypter pour ces deux profils (après pedagogy)
+#   tests/demo_f2/demo.sh decrypter-browser
+#                                   # J3-D1 : la même démonstration dans web-v2 (Chromium, après pedagogy)
 #   tests/demo_f2/demo.sh invitation alice|bruno
 #                                   # lien d'activation de l'interface (jeton dans le fragment, opérateur)
 #   tests/demo_f2/demo.sh otp EMAIL # dernier code OTP « envoyé » à EMAIL (boîte d'envoi simulée, opérateur)
@@ -34,7 +37,7 @@ run=(env -i "PATH=/usr/bin:/bin" "HOME=$HOME" "ORYX_DEMO_STATE=$state" "ORYX_DEM
 # Fichiers que la démonstration écrit dans son répertoire d'état (seuls supprimés).
 state_files=("$DEMO_STATE_MARKER" database_url keys.json invitations.json outbox.jsonl tls-cert.pem tls-key.pem
              server.pid server.log server_report.json smoke_report.json pedagogy_report.json pedagogy_profiles.md
-             guidance_report.json guidance_comparison.md)
+             guidance_report.json guidance_comparison.md decrypter_report.json decrypter_comparison.md)
 
 server_active() {
   # 0 : serveur actif ; 1 : aucun ; autre : indéterminé (traité comme actif).
@@ -71,12 +74,15 @@ case "${1:-}" in
   guidance)
     "${run[@]}" "$python" -m tests.demo_f2.guidance
     ;;
-  browser)
+  decrypter)
+    "${run[@]}" "$python" -m tests.demo_f2.decrypter
+    ;;
+  browser|decrypter-browser)
     # Outil local hors CI : Node et le module playwright de la machine.
     env -i "PATH=$PATH" "HOME=$HOME" "NODE_PATH=${NODE_PATH:-}" "ORYX_DEMO_STATE=$state" \
       "PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH:-}" "ORYX_DEMO_PORT=${ORYX_DEMO_PORT:-8443}" \
       "ORYX_DEMO_SHOTS=${ORYX_DEMO_SHOTS:-}" \
-      node tests/demo_f2/web/browser_check.js
+      node "tests/demo_f2/web/$([[ "$1" == browser ]] && echo browser_check || echo decrypter_check).js"
     ;;
   invitation)
     # Le jeton est placé dans le FRAGMENT (#invitation=...) : jamais transmis au
@@ -107,7 +113,7 @@ print('https://localhost:%s/demo-f2/#invitation=%s' % (os.environ['ORYX_DEMO_POR
     rmdir -- "$state" 2>/dev/null || echo "répertoire d'état non vide (fichiers étrangers à la démonstration) : laissé en place" >&2
     ;;
   *)
-    echo "usage: tests/demo_f2/demo.sh up|check|pedagogy|profiles|guidance|browser|invitation NAME|otp EMAIL|down|destroy" >&2
+    echo "usage: tests/demo_f2/demo.sh up|check|pedagogy|profiles|guidance|decrypter|browser|decrypter-browser|invitation NAME|otp EMAIL|down|destroy" >&2
     exit 2
     ;;
 esac

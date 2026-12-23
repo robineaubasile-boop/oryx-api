@@ -61,8 +61,8 @@ def _in_order(source, markers):
 # 1. Inventaires fermés et commandes
 # --------------------------------------------------------------------------
 
-def test_twenty_commands_three_operations_three_contracts():
-    assert len(_adapters.REGISTRY) == 20
+def test_twenty_one_commands_four_operations_three_contracts():
+    assert len(_adapters.REGISTRY) == 21  # J3-D1 : + lecture pédagogique
     replay, ack = (_adapters.REGISTRY[cmd] for cmd in C2_COMMANDS)
     assert (replay.plan, replay.lock, replay.execute, replay.keyed, replay.decryptage_keyed, replay.states) == (
         c.READ, _adapters._no_business_lock, _adapters._read_canonical_delivery, False, False, (type(None),))
@@ -71,7 +71,8 @@ def test_twenty_commands_three_operations_three_contracts():
         (type(None),))
     assert c.PLANS == (c.READ, c.PROFILE_MUTATION, c.PORTFOLIO_MUTATION, c.DECRYPTAGE_MUTATION)  # aucun plan nouveau
     assert set(bridge.OPERATIONS) == {bridge.TurnFinalization, bridge.DeliveryAcknowledgement,
-                                      bridge.CandidateFinalization}
+                                      bridge.CandidateFinalization,
+                                      bridge.PedagogicalContextReading}  # J3-D1
     assert contracts.CONTRACTS == (contracts.TransactionProbe, contracts.FinalizationReadPort,
                                    contracts.AckAdmissionPort)
     assert [contracts.implementation(k) for k in contracts.CONTRACTS] == [
@@ -149,7 +150,8 @@ def test_capabilities_selection_is_closed_and_exact():
     assert dict(bridge.CAPABILITIES) == {
         bridge.TurnFinalization: (contracts.TransactionProbe,),
         bridge.DeliveryAcknowledgement: (contracts.TransactionProbe, contracts.AckAdmissionPort),
-        bridge.CandidateFinalization: (contracts.FinalizationReadPort,)}
+        bridge.CandidateFinalization: (contracts.FinalizationReadPort,),
+        bridge.PedagogicalContextReading: (contracts.TransactionProbe,)}  # J3-D1
     execute = _source(BRIDGE, "_execute")
     assert "type(probe) not in _admitted_capabilities(operation)" in execute
     for name in ("_execute", "_admitted_capabilities", "_require_probe", "_acknowledge",

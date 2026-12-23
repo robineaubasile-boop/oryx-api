@@ -27,10 +27,15 @@ tests/demo_f2/demo.sh browser            # parcours web-v2 complet dans Chromium
 tests/demo_f2/demo.sh pedagogy           # J3-B : deux profils pédagogiques inférés, 20 contrôles (base fraîche)
 tests/demo_f2/demo.sh profiles           # J3-B : relit ces profils depuis la base
 tests/demo_f2/demo.sh guidance           # J3-C : consignes adaptées à ces profils, 15 contrôles (après pedagogy)
+tests/demo_f2/demo.sh decrypter-browser  # J3-D1 : même demande Décrypter, Alice puis Bruno, dans Chromium : 9 contrôles
+tests/demo_f2/demo.sh decrypter          # J3-D1 : même démonstration par HTTPS, 17 contrôles (après pedagogy)
 tests/demo_f2/demo.sh invitation alice   # lien d'activation à ouvrir dans le navigateur (opérateur)
 tests/demo_f2/demo.sh down               # arrêt normal + contrôle du compte rendu
 tests/demo_f2/demo.sh destroy            # suppression du cluster et de l'état
 ```
+
+`decrypter` n'est joué qu'une fois par base ; s'il faut les deux, lancer `decrypter-browser` d'abord sur une base
+et `decrypter` sur une autre (chaque connexion attend l'intervalle OTP de 60 s).
 
 `check`, `browser` et `pedagogy` consomment les invitations : relancer `up` après `down` réinitialise la base (destination vérifiée
 avant tout `DROP`). Tests du dispositif : `pytest tests/test_demo_f2.py` (le cycle complet tourne avec
@@ -121,7 +126,9 @@ que des routes `F2_AUTH` / `F2_PERSONAL` (vérifié par `tests/test_demo_f2.py`)
   identifie l'entreprise au premier tour Décrypter (ticker ou nom exact) ; aucun cours affiché.
 - Non raccordés (aucune route F2) : Éducation, Coach, Checklist, analyse de portefeuille, taux de change,
   suppression de thèse. Le moteur pédagogique n'est raccordé que par `demo.sh pedagogy` (J3-B,
-  `docs/j3_b_pedagogical_inference.md`) et `demo.sh guidance` (J3-C, `docs/j3_c_pedagogical_guidance.md`) : aucune route ne l'appelle, l'interface n'affiche aucun profil.
+  `docs/j3_b_pedagogical_inference.md`) et `demo.sh guidance` (J3-C, `docs/j3_c_pedagogical_guidance.md`). J3-D1 (`docs/j3_d1_decrypter_guidance.md`) :
+  dans ce serveur de démonstration seulement, Décrypter adapte sa réponse au profil validé ; l'interface
+  n'affiche aucun profil et aucune route n'est ajoutée.
 - Après rechargement, l'historique des messages Décrypter n'est pas réaffiché (la thèse et l'étape le sont).
 - Polices Google retirées (aucune ressource externe) : polices de repli du système.
 - `browser_check.js` est local (Playwright non ajouté aux dépendances ni à la CI).
@@ -163,4 +170,5 @@ invitations · `tls.py` certificat local · `server.py` enveloppe F2 réelle · 
 `smoke.py` contrôles · `frontend.py` interface web-v2 de la démonstration · `web/` adaptateur F2 et contrôle
 navigateur · `stop.py` arrêt normal · `demo.sh` orchestration · `guard.sh` ressources dédiées ·
 `pedagogy.py` démonstration J3-B · `pedagogy_evaluator.py` évaluateur simulé ·
-`guidance.py` démonstration J3-C · `guidance_classifiers.py` classificateurs simulés · `process.py` identité du serveur · `dblock.py` verrou serveur / réinitialisation · `serving.py` configuration Uvicorn.
+`guidance.py` démonstration J3-C · `decrypter.py` et `web/decrypter_check.js` démonstration J3-D1 ·
+`guidance_classifiers.py` classificateurs simulés · `process.py` identité du serveur · `dblock.py` verrou serveur / réinitialisation · `serving.py` configuration Uvicorn.

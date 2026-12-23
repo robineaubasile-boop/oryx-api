@@ -54,6 +54,7 @@ from core.f2_runtime import entrypoint as ep  # noqa: E402
 from core.f2_runtime.database import create_f2_engine  # noqa: E402
 from core.f2_runtime.resources import F2Resources, ResourceOwner  # noqa: E402
 from tests.demo_f2 import config, dblock, frontend, process, serving, simulators, tls  # noqa: E402
+from tests.demo_f2.guidance_classifiers import served_guidance  # noqa: E402
 from tests.demo_f2.seed import verify_destination  # noqa: E402
 
 log = logging.getLogger("oryx.demo_f2")
@@ -83,7 +84,9 @@ def resources_factory(f2_config):
                      "eodhd": simulators.DemoEodhd(), "fmp": simulators.DemoFmp(), "claude": simulators.DemoClaude()}
         for name in ("supabase", "mailer", "eodhd", "fmp", "claude"):
             owner.own("resend" if name == "mailer" else name, providers[name], None)
-        return F2Resources(owner, engine=engine, **providers)
+        # J3-D1 : accompagnement pédagogique activé ICI seulement ; la composition
+        # de production (build_f2_resources) n'en fournit jamais.
+        return F2Resources(owner, engine=engine, guidance=served_guidance(simulators.CALLS.hit), **providers)
     except BaseException:
         owner.close()
         raise

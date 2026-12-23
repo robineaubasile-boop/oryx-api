@@ -88,6 +88,13 @@ enveloppée avec cette attestation (core.authz_f2.attestations, fabrique
 totale : jamais une cause d'échec) ; le chemin historique rend toujours la
 vue nue. Aucun verrou, aucune lecture, aucune écriture supplémentaire.
 
+J3-D1 : quatrième opération, PedagogicalContextReading (LECTURE seule, sonde
+TransactionProbe) : taxonomie active ou état pédagogique validé du principal,
+par les lecteurs stricts de l'étape 6 (core.adaptation_focus,
+core.adaptation_state). Profil périmé ou incohérent : refus fermé
+(PedagogicalContextRefused), jamais un état partiel. Aucun verrou, aucun
+SAVEPOINT ; toute écriture ORM en attente est un invariant rompu.
+
 R1 PR 9-C1-B — capacités et contrats communs (F-01) : ce module n'importe
 plus core/authz_f2/_adapters.py (exceptions, sentinelles et contrats dans
 core/authz_f2/_bridge_contracts.py). Chaque opération reçoit une capacité
@@ -132,6 +139,8 @@ from types import MappingProxyType
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from core import adaptation_focus as focus
+from core import adaptation_state as adaptation
 from core import assistant_delivery as ad
 from core import decryptage_cognitive_runtime as dcr
 from core import decryptage_progress as dp
@@ -142,6 +151,7 @@ from core.authz_f2 import decryptage_candidate as dcand
 from core.authz_f2 import decryptage_context as dc
 from core.authz_f2 import decryptage_finalization as dfin
 from core.authz_f2 import decryptage_method_selection as dms
+from core.authz_f2 import pedagogical_context as pc
 from core.authz_f2.principal import AuthorizedContext
 from core.models import AnalysisSession, AssistantDelivery, CognitiveEvent, DecryptageCognitiveLink, SupportTrace
 
@@ -1028,11 +1038,46 @@ def _finalize_candidate(db, user_id: str, operation: CandidateFinalization, prob
     return applied
 
 
+# --------------------------------------------------------------------------
+# J3-D1 : lecture pédagogique
+# --------------------------------------------------------------------------
+
+class UnexpectedWrite(contracts.AdapterInvariantBroken):
+    """Une lecture pédagogique a laissé une écriture en attente."""
+
+    alert = "decryptage_bridge_unexpected_write"
+
+
+@dataclass(frozen=True, slots=True)
+class PedagogicalContextReading:
+    """() : taxonomie active ; sinon : état validé du principal."""
+    competency_codes: tuple
+
+    def __post_init__(self):
+        c.ReadPedagogicalGuidanceContext(self.competency_codes)  # même contrat fermé
+
+
+def _read_pedagogical_context(db, user_id: str, operation: PedagogicalContextReading, probe):
+    codes = operation.competency_codes
+    try:
+        if codes:
+            state = adaptation.load_adaptation_state(db, user_id=user_id, competency_codes=codes)
+            view = pc.PedagogicalContextView(user_id, state=state)
+        else:
+            view = pc.PedagogicalContextView(user_id, taxonomy=focus.load_current_focus_taxonomy(db))
+    except (adaptation.AdaptationStateError, focus.FocusError) as exc:
+        view = pc.PedagogicalContextRefused(user_id, type(exc).__name__)
+    if db.new or db.dirty or db.deleted:
+        raise UnexpectedWrite("écriture en attente après une lecture pédagogique")
+    return view
+
+
 # Inventaire FERMÉ : type exact d'opération -> point d'entrée privé.
 OPERATIONS = MappingProxyType({
     TurnFinalization: _finalize_turn,
     DeliveryAcknowledgement: _acknowledge,
     CandidateFinalization: _finalize_candidate,
+    PedagogicalContextReading: _read_pedagogical_context,  # J3-D1
 })
 # Contrats EXACTS admis par opération (tuple fermé ; la capacité doit être
 # l'implémentation exacte de l'un d'eux) : la finalisation historique n'a que
@@ -1043,6 +1088,7 @@ CAPABILITIES = MappingProxyType({
     TurnFinalization: (contracts.TransactionProbe,),
     DeliveryAcknowledgement: (contracts.TransactionProbe, contracts.AckAdmissionPort),
     CandidateFinalization: (contracts.FinalizationReadPort,),
+    PedagogicalContextReading: (contracts.TransactionProbe,),  # J3-D1
 })
 
 

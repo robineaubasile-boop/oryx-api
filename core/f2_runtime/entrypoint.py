@@ -162,7 +162,8 @@ def compose_f2(config, resources, submitter):
         engine=resources.engine, keyring=config.keyring, allowed_origins=config.allowed_origins,
         csrf_keyring=config.csrf_keyring, portfolio_keyring=config.portfolio_keyring,
         decryptage=DecryptageHttpConfig(decryptage_keyring=config.decryptage_keyring, eodhd=resources.eodhd,
-                                        fmp=resources.fmp, claude=resources.claude, model=config.decryptage_model),
+                                        fmp=resources.fmp, claude=resources.claude, model=config.decryptage_model,
+                                        guidance=resources.guidance),
         submitter=submitter)
     verify_composition(auth, registry.F2_AUTH, submitter, "auth")
     verify_composition(personal, registry.F2_PERSONAL, submitter, "personnel")

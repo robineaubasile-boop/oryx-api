@@ -22,7 +22,9 @@ finalisation C1-B, livraison C2) restent ceux du véritable backend.
   suit la séquence construction_these (business -> moat -> chiffres ->
   valorisation -> risques -> swot_final) d'après l'étape ouverte annoncée
   par le VRAI prompt système d'Oryx ; aucun texte n'est inventé pour
-  l'utilisateur.
+  l'utilisateur. J3-D1 : si ce prompt contient des consignes
+  d'accompagnement, la réponse est construite à partir d'ELLES seules
+  (guided_reply) : le simulateur ne reçoit et ne cherche aucune identité.
 
 Chaque appel est compté (nom de méthode seulement) pour les contrôles.
 """
@@ -225,8 +227,64 @@ HELP_ON_MOAT = ("Changer de logiciel de supervision obligerait chaque usine à m
                 "automatismes : ce coût de changement protège l'entreprise.")
 
 
+# J3-D1 : réponse suivant les consignes reçues. Pour chaque point, un rappel
+# court (point d'appui) ou une explication (point à expliciter) ; textes écrits
+# à la main, choisis par le LIBELLÉ présent dans les consignes. Un point sans
+# texte est rendu avec la définition que les consignes fournissent.
+GUIDANCE_MARK = "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE"
+POINTS = {
+    "Moteur de revenus": (
+        "Côté ventes, l'effet dépend du poids réel des clients perdus dans le chiffre d'affaires.",
+        "**D'où viennent les ventes.** Le chiffre d'affaires, c'est un nombre de clients, multiplié par ce que chacun "
+        "consomme, multiplié par un prix. Perdre une part des clients retire leurs volumes, pas forcément la même part "
+        "des ventes : un grand site compte plus qu'un petit. La part de chaque clientèle ne figure pas dans les "
+        "données fournies ; elle se cherche dans le rapport annuel."),
+    "Structure de coûts & levier opérationnel": (
+        "Côté marge, les coûts fixes restent quand les ventes reculent : la marge se réduit.",
+        "**Pourquoi la marge réagit davantage.** Une partie des coûts est fixe : réseau, maintenance, équipes. Ils ne "
+        "diminuent pas quand un client part. Les mêmes coûts pèsent alors sur moins de ventes, et le résultat recule "
+        "plus vite que le chiffre d'affaires : c'est le levier opérationnel. Il joue aussi dans l'autre sens, quand "
+        "les ventes progressent."),
+}
+FIGURES = (("marge opérationnelle", re.compile(r"^Marge opérationnelle : (.+)$", re.M)),
+           ("croissance annuelle du chiffre d'affaires", re.compile(r"^Croissance CA \(CAGR\) : (.+)$", re.M)))
+OPEN_STEPS = {"1": "business", "2": "moat", "3": "chiffres", "4": "valorisation", "5": "risques"}
+
+
+def _points(instructions: str, title: str) -> list:
+    """[(libellé, définition)] de la liste ouverte par `title`."""
+    found, reading = [], False
+    for line in instructions.splitlines():
+        if line.startswith("- "):
+            reading = line.startswith(f"- {title}")
+        elif reading and line.startswith("  - "):
+            label, _, definition = line[4:].partition(" — ")
+            found.append((label, definition))
+    return found
+
+
+def guided_reply(system: str, open_step) -> str:
+    """Réponse étiquetée, fonction des seules consignes et données reçues dans
+    le prompt système. L'étape ouverte est reproposée, jamais avancée."""
+    instructions = system.rpartition(GUIDANCE_MARK)[2]
+    explained = _points(instructions, "Points à expliciter")
+    relied = [p for p in _points(instructions, "Points d'appui") if p[0] not in dict(explained)]
+    blocks = [POINTS[label][0] for label, _ in relied if label in POINTS]
+    blocks += [POINTS[label][1] if label in POINTS else f"**{label}.** {definition}" for label, definition in explained]
+    figures = [f"{name} {m.group(1).strip()}" for name, m in ((n, r.search(system)) for n, r in FIGURES) if m]
+    if figures:
+        blocks.append(f"Données fournies : {' ; '.join(figures)}.")
+    if "À laisser à l'utilisateur" in instructions or "sans livrer la conclusion" in instructions:
+        blocks.append("À toi de relier ces repères : quelle conclusion en tires-tu ?")
+    step = OPEN_STEPS.get(open_step, "business")
+    blocks.append(f"Si tu veux poursuivre l'analyse : {QUESTIONS[step]}")
+    return f"{SIMULATED_PREFIX.strip()}\n\n" + "\n\n".join(blocks) + f"\n<!--ORYX_STEP:{step}-->"
+
+
 def simulated_reply(system: str, user: str = "") -> str:
     match = OPEN_STEP_RE.search(system or "")
+    if GUIDANCE_MARK in (system or ""):
+        return guided_reply(system, match.group(1) if match else None)
     if match and match.group(1) == "2" and user.rpartition("NOUVEAU MESSAGE UTILISATEUR :\n")[2].startswith(HELP_REQUEST):
         return f"{SIMULATED_PREFIX}{HELP_ON_MOAT}\n<!--ORYX_STEP:moat-->"
     step = NEXT_STEP[match.group(1) if match else None]

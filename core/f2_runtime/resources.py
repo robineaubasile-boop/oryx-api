@@ -157,14 +157,20 @@ class ResourceOwner:
 
 
 class F2Resources:
-    """Ressources construites par build_f2_resources (voir le module)."""
+    """Ressources construites par build_f2_resources (voir le module).
 
-    __slots__ = ("engine", "supabase", "mailer", "eodhd", "fmp", "claude", "_owner")
+    guidance (J3-D1) : accompagnement pédagogique de Décrypter, None par
+    défaut. build_f2_resources ne le fournit JAMAIS et aucune variable
+    d'environnement ne l'active : seule une fabrique injectée (démonstration
+    isolée, tests) peut le faire."""
+
+    __slots__ = ("engine", "supabase", "mailer", "eodhd", "fmp", "claude", "guidance", "_owner")
 
     def __init__(self, owner: ResourceOwner, **resources):
         self._owner = owner
         for name in ("engine", "supabase", "mailer", "eodhd", "fmp", "claude"):
             setattr(self, name, resources[name])
+        self.guidance = resources.get("guidance")
 
     def __repr__(self) -> str:
         return "F2Resources(<private>)"

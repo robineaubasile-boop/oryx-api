@@ -1197,7 +1197,9 @@ def test_module_is_not_wired_to_the_application():
         if (rel != "core/adaptation_focus.py" and rel not in step6_consumers
                 and "adaptation_focus" in path.read_text(encoding="utf-8", errors="replace")):
             users.append(rel)
-    assert users == []
+    # J3-D1 (nominatif) : lecture par la frontière F2, inactive par défaut
+    # (tests/test_decryptage_guidance.py, tests/test_authz_f2_dormancy.py).
+    assert sorted(users) == ["core/authz_f2/_decryptage_orm_bridge.py", "core/authz_f2/pedagogical_context.py"]
     api = _code_tokens((REPO_ROOT / "api.py").read_text(encoding="utf-8"))
     for name in ("load_current_focus_taxonomy", "validate_focus_proposal", "FocusProposal",
                  "InteractionCompetencyFocus"):

@@ -194,7 +194,8 @@ def test_the_configuration_is_closed_and_secret_free():
     with pytest.raises(TypeError):
         __import__("pickle").dumps(config)
     assert [f.name for f in dataclasses.fields(c3.DecryptageHttpConfig)] == [
-        "decryptage_keyring", "eodhd", "fmp", "claude", "model", "monotonic", "price_recent_max_age"]
+        "decryptage_keyring", "eodhd", "fmp", "claude", "model", "monotonic", "price_recent_max_age",
+        "guidance"]  # J3-D1 : None par défaut
     assert c3.valid_model("claude-opus-5-5") and c3.valid_model("us.anthropic.claude-x:0")
     assert _config(price_recent_max_age=timedelta(minutes=20)).price_recent_max_age == timedelta(minutes=20)
 
@@ -417,6 +418,7 @@ def test_c3_imports_are_closed():
     assert core == {"core.auth_f2.crypto", "core.auth_f2.service", "core.auth_f2_http.cookies",
                     "core.auth_f2_http.provenance", "core.auth_f2_http.routes", "core.authz_f2",
                     "core.authz_f2.decryptage_candidate", "core.authz_f2.decryptage_fingerprint",
+                    "core.authz_f2.decryptage_guidance",  # J3-D1 : type de la configuration
                     "core.authz_f2.principal", "core.authz_f2.runner", "core.authz_f2_http.provenance",
                     "core.authz_f2_http.routes"}
     tokens = set(_code_tokens(C3_MODULE.read_text(encoding="utf-8")).split("\n"))
@@ -587,9 +589,9 @@ def test_only_the_f04c_entrypoint_may_build_the_c3_configuration():
 
 
 def test_no_new_command_plan_operation_or_migration():
-    from tests.test_authz_f2_pr9c2_boundary import test_twenty_commands_three_operations_three_contracts
-    test_twenty_commands_three_operations_three_contracts()
-    assert len(_adapters.REGISTRY) == 20
+    from tests.test_authz_f2_pr9c2_boundary import test_twenty_one_commands_four_operations_three_contracts
+    test_twenty_one_commands_four_operations_three_contracts()
+    assert len(_adapters.REGISTRY) == 21  # J3-D1 : + lecture pédagogique
     assert c.PLANS == (c.READ, c.PROFILE_MUTATION, c.PORTFOLIO_MUTATION, c.DECRYPTAGE_MUTATION)
     versions = sorted(p.name for p in (REPO_ROOT / "alembic" / "versions").glob("*.py"))
     assert len(versions) == 24 and versions[-4:] == ["0021_decryptage_turn_reservations.py",

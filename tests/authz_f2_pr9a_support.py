@@ -80,12 +80,12 @@ BENCH_REGISTRY = MappingProxyType({
 @pytest.fixture
 def bench(monkeypatch):
     """Registre fermé de TEST pendant un test, puis registre de production
-    d'origine (même objet, vingt commandes depuis R1 PR 9-C2)."""
-    assert _adapters.REGISTRY is PRODUCTION_REGISTRY and len(PRODUCTION_REGISTRY) == 20
+    d'origine (même objet, vingt et une commandes depuis J3-D1)."""
+    assert _adapters.REGISTRY is PRODUCTION_REGISTRY and len(PRODUCTION_REGISTRY) == 21
     monkeypatch.setattr(_adapters, "REGISTRY", BENCH_REGISTRY)
     yield BENCH_REGISTRY
     monkeypatch.undo()
-    assert _adapters.REGISTRY is PRODUCTION_REGISTRY and len(_adapters.REGISTRY) == 20
+    assert _adapters.REGISTRY is PRODUCTION_REGISTRY and len(_adapters.REGISTRY) == 21
     assert BenchTurn not in _adapters.REGISTRY and BenchAck not in _adapters.REGISTRY
 
 

@@ -13,8 +13,10 @@ existants, chacun restant seul juge de ses contrats, puis met en mots leur
 sortie. Les trois classificateurs sont injectés par leurs interfaces
 existantes ; aucun fournisseur, aucun modèle ici.
 
-NON BRANCHÉ : aucune route, aucun worker ne l'appelle (démonstration isolée
-et tests seulement).
+Branchement (J3-D1) : decryptage_guidance, dans la frontière F2 de
+Décrypter, seul appelant applicatif, INACTIF par défaut (aucune composition de production ne le
+fournit). Il injecte ses propres lectures (prepare_guidance_from) : profil et
+taxonomie ne sont alors lus que par la frontière F2.
 
 - La demande prime. La posture vient de la seule tâche demandée, jamais du
   profil ; focus et tâche sont classés sans rien savoir de la personne.
@@ -37,8 +39,9 @@ et tests seulement).
   alors avec ses propres règles, sans consignes. Une erreur SQLAlchemy
   remonte telle quelle.
 
-- Lecture seule : transactions PostgreSQL READ ONLY, fermées avant tout
-  appel à un classificateur. Rien n'est persisté.
+- Lecture seule : transactions PostgreSQL READ ONLY (prepare_guidance) ou
+  lectures de l'appelant (prepare_guidance_from), fermées avant tout appel à
+  un classificateur. Rien n'est persisté.
 
 - Support PRÉVU, jamais fourni. planned_support et instructions disent ce
   qui est demandé au générateur, pas ce que la réponse contiendra : ni trace
@@ -219,21 +222,36 @@ def _read_only(sessions):
         yield db
 
 
-def _state(sessions, user_id: str, focus) -> tuple:
+class _SessionReads:
+    """Lectures sur une fabrique de Session : une transaction courte READ ONLY
+    par lecture."""
+
+    def __init__(self, sessions, user_id: str):
+        self._sessions, self._user_id = sessions, user_id
+
+    def taxonomy(self):
+        with _read_only(self._sessions) as db:
+            return load_current_focus_taxonomy(db)
+
+    def state(self, competency_codes: tuple[str, ...]) -> AdaptationStateSnapshot:
+        with _read_only(self._sessions) as db:
+            return load_adaptation_state(db, user_id=self._user_id, competency_codes=competency_codes)
+
+
+def _state(reads, user_id: str, focus) -> tuple:
     """(état utilisable, motif s'il est vide) pour les compétences du focus."""
     nothing = AdaptationStateSnapshot(user_id=user_id, competencies=())
     if focus.resolution_status != RESOLVED:
         return nothing, FOCUS_NOT_RESOLVED
     codes = tuple(part.competency_code for part in (focus.target, *focus.supporting))
     try:
-        with _read_only(sessions) as db:
-            state = load_adaptation_state(db, user_id=user_id, competency_codes=codes)
+        state = reads.state(codes)
     except StaleAdaptationState:
         return nothing, STALE_PROFILE
     return state, None if state.competencies else NO_RELEVANT_PROFILE
 
 
-def _prepare(sessions, user_id, message, context_turns, backends) -> GuidanceResult:
+def _prepare(reads, user_id, message, context_turns, backends) -> GuidanceResult:
     task = classify_interaction_task(InteractionTaskInput(
         current_message=message,
         context_turns=tuple(TaskContextTurn(role=role, content=content) for role, content in context_turns),
@@ -243,14 +261,13 @@ def _prepare(sessions, user_id, message, context_turns, backends) -> GuidanceRes
                               instructions="")
     posture = build_posture_baseline(task)
 
-    with _read_only(sessions) as db:
-        taxonomy = load_current_focus_taxonomy(db)
+    taxonomy = reads.taxonomy()
     focus = validate_focus_proposal(classify_focus_proposal(InteractionFocusInput(
         current_message=message,
         context_turns=tuple(SemanticContextTurn(role=role, content=content) for role, content in context_turns),
     ), taxonomy, backend=backends.focus), taxonomy)
 
-    state, empty_reason = _state(sessions, user_id, focus)
+    state, empty_reason = _state(reads, user_id, focus)
     plan = build_safe_assumption_plan(baseline=build_assumption_baseline(state=state, focus=focus), state=state)
     inputs = dict(task_profile=task, posture_baseline=posture, taxonomy=taxonomy,
                   context=build_pedagogical_response_context(focus=focus, plan=plan))
@@ -279,8 +296,24 @@ def prepare_guidance(
     fabrique de Session SQLAlchemy ; user_id : identité déjà authentifiée par
     l'appelant ; context_turns : (rôle, texte), du plus ancien au plus
     récent, dans les bornes de 6-1B et 6-2A. Lève GuidanceUnavailable."""
+    return prepare_guidance_from(_SessionReads(sessions, user_id), user_id=user_id, message=message,
+                                 context_turns=context_turns, backends=backends)
+
+
+def prepare_guidance_from(
+    reads,
+    *,
+    user_id: str,
+    message: str,
+    context_turns: tuple[tuple[str, str], ...] = (),
+    backends: GuidanceBackends,
+) -> GuidanceResult:
+    """Même enchaînement, lectures fournies par l'appelant : reads.taxonomy()
+    -> CurrentFocusTaxonomy et reads.state(codes) -> AdaptationStateSnapshot de
+    user_id. Chaque lecture doit être terminée (transaction fermée) à son
+    retour. Leurs refus sont les erreurs de l'étape 6, ou GuidanceUnavailable."""
     try:
-        return _prepare(sessions, user_id, message, context_turns, backends)
+        return _prepare(reads, user_id, message, context_turns, backends)
     except _STEP6_ERRORS as exc:
         raise GuidanceUnavailable(type(exc).__name__) from exc
 

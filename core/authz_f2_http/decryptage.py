@@ -132,6 +132,7 @@ from core.authz_f2 import decryptage_generation as dg
 from core.authz_f2 import decryptage_reservation as dr
 from core.authz_f2.decryptage_candidate import MODEL_MAX_CHARS
 from core.authz_f2.decryptage_fingerprint import DecryptageKeyring
+from core.authz_f2.decryptage_guidance import DecryptageGuidance
 from core.authz_f2.principal import AuthorizedPrincipal
 from core.authz_f2.runner import (
     AUTHORIZED,
@@ -209,7 +210,8 @@ class DecryptageHttpConfig:
     """Configuration COMPLÈTE de C3 : trousseau Décrypter DÉDIÉ, transports
     conformes aux interfaces B2, modèle explicite, horloge monotone (budget C3
     et budget B2) et seuil facultatif de fraîcheur du cours (B2, None par
-    défaut : comportement B2 inchangé). Toute pièce manquante ou invalide :
+    défaut : comportement B2 inchangé). guidance (J3-D1) : DecryptageGuidance
+    ou None (défaut : aucun accompagnement pédagogique). Toute pièce manquante ou invalide :
     refus à la construction. Jamais sérialisée, repr() sans contenu."""
     decryptage_keyring: DecryptageKeyring
     eodhd: object
@@ -218,6 +220,7 @@ class DecryptageHttpConfig:
     model: str
     monotonic: object = time.monotonic
     price_recent_max_age: object = None
+    guidance: object = None
 
     def __post_init__(self):
         if type(self.decryptage_keyring) is not DecryptageKeyring:
@@ -235,6 +238,8 @@ class DecryptageHttpConfig:
         if self.price_recent_max_age is not None and (type(self.price_recent_max_age) is not timedelta
                                                       or self.price_recent_max_age <= timedelta(0)):
             raise ValueError("C3 : seuil de fraîcheur du cours hors contrat")
+        if self.guidance is not None and type(self.guidance) is not DecryptageGuidance:
+            raise TypeError("C3 : accompagnement pédagogique hors contrat")
 
     def __repr__(self) -> str:
         return "DecryptageHttpConfig(<private>)"
@@ -756,7 +761,8 @@ def build_decryptage_router(deps: PersonalDependencies, config: DecryptageHttpCo
     generator = dg.DecryptageGenerationOrchestrator(deps.runner, eodhd=config.eodhd, fmp=config.fmp,
                                                     claude=config.claude, model=config.model,
                                                     clock=config.monotonic,
-                                                    price_recent_max_age=config.price_recent_max_age)
+                                                    price_recent_max_age=config.price_recent_max_age,
+                                                    guidance=config.guidance)
     flow = _Orchestration(deps.runner, generator, config.monotonic)
     capacity = _TurnCapacity(MAX_CONCURRENT_TURNS)
     router = APIRouter(prefix=NAMESPACE)

@@ -455,7 +455,9 @@ def test_closed_registry_and_lock_plans():
              # R1 PR 8
              c.ListAnalysisOverviewPage, c.ListThesesPage, c.ReadThesis,
              # R1 PR 9-C2 : replay canonique, sans trousseau
-             c.ReadCanonicalDecryptageDelivery}
+             c.ReadCanonicalDecryptageDelivery,
+             # J3-D1 : contexte pédagogique du principal, sans trousseau
+             c.ReadPedagogicalGuidanceContext}
     mutations = {c.UpdateProfileLevel: c.PROFILE_MUTATION, c.CreatePortfolioPosition: c.PORTFOLIO_MUTATION,
                  c.ReplacePortfolioPosition: c.PORTFOLIO_MUTATION, c.DeletePortfolioPosition: c.PORTFOLIO_MUTATION,
                  # R1 PR 9-B1
@@ -468,7 +470,7 @@ def test_closed_registry_and_lock_plans():
     # R1 PR 9-B2 : une lecture sous READ qui reçoit le trousseau Décrypter
     # (revérification de l'intention B1 par le dispatch existant).
     keyed_reads = {c.ReadDecryptagePreparationContext}
-    assert set(_adapters.REGISTRY) == reads | keyed_reads | set(mutations) and len(_adapters.REGISTRY) == 20
+    assert set(_adapters.REGISTRY) == reads | keyed_reads | set(mutations) and len(_adapters.REGISTRY) == 21
     # R1 PR 7 : la mutation de démonstration sans CAS n'est plus invocable.
     assert c.UpdatePositionQuantity not in _adapters.REGISTRY
     for command, spec in _adapters.REGISTRY.items():

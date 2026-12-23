@@ -64,7 +64,8 @@ ADAPTERS_BRIDGE_ATTRIBUTES = {
     # R1 PR 9-C2 : opération ACK INCHANGÉE et sa vue, constantes de provenance
     # V2 et empreinte visible historique (aucune primitive C1-A).
     "DeliveryAcknowledgement", "DeliveryAcknowledged", "DELIVERED", "COGNITIVE_RUNTIME_V2", "CANONICAL_COUPLES",
-    "RESPONSE_ACTIONS", "_visible_content_fingerprint"}
+    "RESPONSE_ACTIONS", "_visible_content_fingerprint",
+    "PedagogicalContextReading"}  # J3-D1 : opération de lecture
 C1A_SERVICE_ENTRIES = ("prepare_locked_cognitive_turn", "apply_prepared_cognitive_turn",
                        "apply_prepared_construction_these_progress")
 
@@ -120,13 +121,15 @@ def test_production_registry_and_bridge_inventory_are_unchanged():
     # sa définition et par les adaptateurs SQL ; jamais par une route.
     # R1 PR 9-C2 : 20 commandes (replay READ, ACK DECRYPTAGE_MUTATION) ; les 3
     # opérations du pont sont inchangées (l'ACK atteint DeliveryAcknowledgement).
-    assert len(_adapters.REGISTRY) == 20
+    # J3-D1 : 21 commandes et 4 opérations (lecture pédagogique).
+    assert len(_adapters.REGISTRY) == 21
     assert {cmd for cmd, spec in _adapters.REGISTRY.items() if spec.plan is c.DECRYPTAGE_MUTATION} == {
         c.ReserveDecryptageTurn, c.RecordDecryptageAttemptFailure, c.FinalizeDecryptageCandidate,
         c.AcknowledgeDecryptageDelivery}
     assert dict(bridge.OPERATIONS) == {bridge.TurnFinalization: bridge._finalize_turn,
                                        bridge.DeliveryAcknowledgement: bridge._acknowledge,
-                                       bridge.CandidateFinalization: bridge._finalize_candidate}
+                                       bridge.CandidateFinalization: bridge._finalize_candidate,
+                                       bridge.PedagogicalContextReading: bridge._read_pedagogical_context}
     naming = set()
     for root in (REPO_ROOT / "core", REPO_ROOT / "scripts", REPO_ROOT / "ci"):
         for path in root.rglob("*.py"):

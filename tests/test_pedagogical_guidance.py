@@ -1,6 +1,6 @@
 """J3-C : profil validé + demande -> consignes (core/pedagogical_guidance.py).
 
-- Sans base : module non branché, imports exacts, rendu complet et sobre.
+- Sans base : seul branchement nominatif (J3-D1), imports exacts, rendu complet et sobre.
 - Avec la base jetable : taxonomie, observations T3, dossiers T5 et états T6
   réels ; seuls les classificateurs IA sont simulés. Le parcours complet
   d'Alice et Bruno depuis Décrypter est joué par tests/test_demo_f2.py.
@@ -31,6 +31,7 @@ from tests.test_migration_0002_analysis_sessions import REPO_ROOT, pg_url  # noq
 from tests.test_pedagogical_orchestrator import _refresh, taxonomy  # noqa: F401 — fixture
 
 MODULE = "core/pedagogical_guidance.py"
+WIRING = "core/authz_f2/decryptage_guidance.py"  # J3-D1 : seul appelant applicatif, inactif par défaut
 STEP6 = {
     "core.adaptation_assumptions": {"AssumptionBaselineError", "build_assumption_baseline"},
     "core.adaptation_context": {"PedagogicalResponseContextError", "build_pedagogical_response_context"},
@@ -60,11 +61,11 @@ def test_imports_are_only_the_public_step6_contracts():
     assert imported == {**STEP6, "contextlib": {"contextmanager"}, "dataclasses": {"dataclass"}}
 
 
-def test_the_guidance_is_not_wired_to_the_application():
+def test_the_guidance_is_only_wired_through_the_f2_decrypter_module():
     scanned = 0
     for path in REPO_ROOT.rglob("*"):
         rel = path.relative_to(REPO_ROOT).as_posix()
-        if (not path.is_file() or rel == MODULE or rel.startswith(("tests/", ".git/", "docs/"))
+        if (not path.is_file() or rel in (MODULE, WIRING) or rel.startswith(("tests/", ".git/", "docs/"))
                 or "node_modules" in path.parts
                 or not (path.suffix in (".py", ".js", ".html", ".sh", ".toml", ".json", ".yml", ".yaml")
                         or path.name in ("Procfile", "Dockerfile"))):

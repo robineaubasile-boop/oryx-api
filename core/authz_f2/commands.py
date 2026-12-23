@@ -110,6 +110,16 @@ restituer une réponse finalisée) :
 - CanonicalDecryptageDelivery : vue fermée du replay (octets UTF-8 exacts du
   texte JSONB public validé, repr sans contenu). L'ACK rend la vue
   historique DeliveryAcknowledged du pont (type exact réutilisé).
+
+J3-D1 : UNE lecture pédagogique (vingt et une commandes au total), plan READ
+inchangé, sans trousseau, dormante (seul appelant :
+core/authz_f2/decryptage_guidance.py, inactif par défaut) :
+
+- ReadPedagogicalGuidanceContext : codes de compétence FERMÉS (C1..C12),
+  jamais un user_id. () : catalogue de la taxonomie active ; sinon : état
+  pédagogique VALIDÉ du principal, pour ces seules compétences. Résultat
+  fermé : PedagogicalContextView ou PedagogicalContextRefused
+  (core.authz_f2.pedagogical_context).
 """
 import re
 import uuid
@@ -960,3 +970,23 @@ class CanonicalDecryptageDelivery:
                 "payload_json=<private>)")
 
     __str__ = __repr__
+
+
+# --------------------------------------------------------------------------
+# J3-D1 : contexte pédagogique du principal (plan READ, sans trousseau)
+# --------------------------------------------------------------------------
+
+COMPETENCY_CODES = tuple(f"C{n}" for n in range(1, 13))
+
+
+@dataclass(frozen=True, slots=True)
+class ReadPedagogicalGuidanceContext(Command):
+    """() : taxonomie active ; sinon : état validé du principal pour ces
+    compétences (codes fermés, distincts). Aucun propriétaire."""
+    competency_codes: tuple = ()
+
+    def __post_init__(self):
+        codes = self.competency_codes
+        if type(codes) is not tuple or any(type(code) is not str or code not in COMPETENCY_CODES for code in codes) \
+                or len(set(codes)) != len(codes):
+            raise ValueError("competency_codes : tuple de codes C1..C12 distincts attendu")

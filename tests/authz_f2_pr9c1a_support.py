@@ -166,9 +166,9 @@ C1A_CAPABILITIES = MappingProxyType({**PRODUCTION_CAPABILITIES, Rehearsal: (cont
 @pytest.fixture
 def c1a(monkeypatch, bench):
     """Registre et inventaire de TEST le temps d'un test, puis objets de
-    production d'origine (18 commandes, 3 opérations)."""
-    # R1 PR 9-C1-B : trois opérations de production dans l'inventaire du pont.
-    assert bridge.OPERATIONS is PRODUCTION_OPERATIONS and len(PRODUCTION_OPERATIONS) == 3
+    production d'origine (21 commandes, 4 opérations depuis J3-D1)."""
+    # R1 PR 9-C1-B, J3-D1 : quatre opérations de production dans l'inventaire du pont.
+    assert bridge.OPERATIONS is PRODUCTION_OPERATIONS and len(PRODUCTION_OPERATIONS) == 4
     assert bridge.CAPABILITIES is PRODUCTION_CAPABILITIES
     script = Script()
     monkeypatch.setattr(_adapters, "REGISTRY", C1A_REGISTRY)
@@ -177,8 +177,8 @@ def c1a(monkeypatch, bench):
     monkeypatch.setattr(sys.modules[__name__], "SCRIPT", script)
     yield script
     monkeypatch.undo()
-    assert _adapters.REGISTRY is PRODUCTION_REGISTRY and len(_adapters.REGISTRY) == 20  # R1 PR 9-C2
-    assert bridge.OPERATIONS is PRODUCTION_OPERATIONS and len(bridge.OPERATIONS) == 3
+    assert _adapters.REGISTRY is PRODUCTION_REGISTRY and len(_adapters.REGISTRY) == 21  # J3-D1
+    assert bridge.OPERATIONS is PRODUCTION_OPERATIONS and len(bridge.OPERATIONS) == 4
     assert bridge.CAPABILITIES is PRODUCTION_CAPABILITIES
     assert BenchRehearsal not in _adapters.REGISTRY and Rehearsal not in bridge.OPERATIONS
 

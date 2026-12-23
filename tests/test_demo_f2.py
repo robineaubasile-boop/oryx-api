@@ -192,10 +192,39 @@ def test_simulated_help_stays_on_the_moat_step_and_never_changes_another_reply()
         assert answer == simulators.simulated_reply(system) and simulators.HELP_ON_MOAT not in answer
 
 
+def test_the_decrypter_browser_demo_uses_the_texts_of_the_simulators():
+    """decrypter_check.js (J3-D1) : mêmes demandes, mêmes explications attendues."""
+    from tests.demo_f2 import guidance_classifiers
+
+    with open(os.path.join(REPO_ROOT, "tests", "demo_f2", "web", "decrypter_check.js"), encoding="utf-8") as handle:
+        script = handle.read()
+    for text in (guidance_classifiers.VELUNOR, guidance_classifiers.VELUNOR_NEXT):
+        assert f"'{text}'" in script or f'"{text}"' in script
+    for constant, label in (("REVENUE", "Moteur de revenus"), ("COSTS", "Structure de coûts & levier opérationnel")):
+        title = simulators.POINTS[label][1].split("**")[1]
+        assert f"const {constant} = \"{title}\"" in script or f"const {constant} = '{title}'" in script
+
+
+def test_the_guided_simulator_only_follows_the_instructions_it_receives():
+    """J3-D1 : sans consignes, réponse J2 inchangée ; avec, points reçus seulement."""
+    from tests.demo_f2.simulators import GUIDANCE_MARK, POINTS, QUESTIONS, SIMULATED_PREFIX, simulated_reply
+
+    base = "Marge opérationnelle : 9.0%\n"
+    assert simulated_reply(base) == f"{SIMULATED_PREFIX}{QUESTIONS['business']}\n<!--ORYX_STEP:business-->"
+    revenue, costs = POINTS
+    guided = simulated_reply(f"{base}{GUIDANCE_MARK}\n- Points d'appui :\n  - {revenue} — a (b)\n"
+                             f"- Points à expliciter :\n  - {costs} — c\n  - Autre notion — sa définition")
+    assert POINTS[revenue][0] in guided and POINTS[revenue][1] not in guided and POINTS[costs][1] in guided
+    assert "**Autre notion.** sa définition" in guided and "marge opérationnelle 9.0%" in guided
+    reserved = simulated_reply(f"{base}{GUIDANCE_MARK}\n- donne des repères sans livrer la conclusion.")
+    assert "quelle conclusion en tires-tu ?" in reserved and guided.startswith(SIMULATED_PREFIX.strip())
+
+
 def test_the_pedagogical_demo_infers_two_distinct_profiles_from_decrypter(pg_url, tmp_path):  # noqa: F811
     """J3-B : Décrypter (HTTPS F2) -> worker (fournisseur simulé) -> T5 -> T6
     -> lecture validée, puis relecture dans un nouveau processus. J3-C :
-    ces mêmes profils persistés donnent des consignes distinctes."""
+    ces mêmes profils persistés donnent des consignes distinctes. J3-D1 :
+    ces consignes atteignent le générateur de Décrypter, sans nouvelle preuve."""
     state = tmp_path / "state"
     state.mkdir(mode=0o700)
     fd = os.open(state / "database_url", os.O_WRONLY | os.O_CREAT, 0o600)
@@ -208,7 +237,7 @@ def test_the_pedagogical_demo_infers_two_distinct_profiles_from_decrypter(pg_url
            "ORYX_DEMO_PORT": str(port)}
     seed = _run("tests.demo_f2.seed", env)
     assert seed.returncode == 0, seed.stderr[-3000:]
-    server_log = tmp_path / "server.log"
+    server_log = state / "server.log"  # lu par la démonstration J3-D1, comme sous demo.sh
     with open(server_log, "w") as log:
         server = subprocess.Popen([sys.executable, "-m", "tests.demo_f2.server"], cwd=REPO_ROOT, env=env,
                                   stdout=log, stderr=subprocess.STDOUT)
@@ -221,6 +250,9 @@ def test_the_pedagogical_demo_infers_two_distinct_profiles_from_decrypter(pg_url
             assert demo.returncode == 0, demo.stdout[-6000:] + demo.stderr[-3000:]
             again = _run("tests.demo_f2.pedagogy", env)
             assert again.returncode == 3, again.stdout[-3000:]  # base déjà utilisée : jamais complétée
+            # J3-D1 : la même demande Décrypter, par HTTPS, adaptée à ces profils.
+            decrypter = _run("tests.demo_f2.decrypter", env)
+            assert decrypter.returncode == 0, decrypter.stdout[-6000:] + decrypter.stderr[-3000:]
             stop = _run("tests.demo_f2.stop", env, timeout=120)
             assert stop.returncode == 0, stop.stdout[-3000:] + stop.stderr[-3000:]
             server.wait(timeout=30)
@@ -242,6 +274,11 @@ def test_the_pedagogical_demo_infers_two_distinct_profiles_from_decrypter(pg_url
     assert guidance.returncode == 0, guidance.stdout[-6000:] + guidance.stderr[-3000:]
     report = json.loads((state / "guidance_report.json").read_text())
     assert len(report["results"]) == 15 and all(r["ok"] for r in report["results"])
+    report = json.loads((state / "decrypter_report.json").read_text())
+    assert len(report["results"]) == 17 and all(r["ok"] for r in report["results"])
+    calls = json.loads((state / "server_report.json").read_text())["provider_simulator_calls"]
+    # 7 tours J3-B par personne sans tâche connue, 6 demandes J3-D1 : 3 appels au plus par demande.
+    assert calls["pedagogy.focus"] == calls["pedagogy.support"] == 4
 
 
 # ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-"""Classificateurs SIMULÉS de la démonstration J3-C, derrière les interfaces
+"""Classificateurs SIMULÉS des démonstrations J3-C et J3-D1, derrière les interfaces
 existantes de l'étape 6 (complete(system_prompt=, user_message=) -> JSON).
 
 Prompts, bornes, parsing strict et validateurs restent les vrais. Ces sorties
@@ -10,12 +10,16 @@ sont écrites à la main : elles ne prouvent RIEN sur la qualité d'un modèle.
   prompt 6-2C2 (application ou maîtrise : point d'appui ; compréhension :
   appui et pont ; découverte ou rien : pont). Elle ne connaît que les
   safe_stages fournis par le moteur : ni nom, ni identifiant.
+- served_guidance (J3-D1) : les mêmes, pour le serveur de démonstration ;
+  respectent la signature attendue par core/authz_f2/decryptage_guidance.py
+  (timeout_s), comptent les appels et ne conservent aucune entrée.
 """
 import json
 
 from core.adaptation_focus import FOCUS_POLICY_VERSION, FOCUS_SCHEMA_VERSION
 from core.adaptation_support import SUPPORT_PLAN_SCHEMA_VERSION, SUPPORT_POLICY_VERSION
 from core.adaptation_task import TASK_POLICY_VERSION, TASK_SCHEMA_VERSION
+from core.authz_f2.decryptage_guidance import DecryptageGuidance
 from core.pedagogical_guidance import GuidanceBackends
 
 SHOCK = "Si Orexia perdait un cinquième de ses usines clientes, que deviendraient son chiffre d'affaires et sa marge ?"
@@ -23,6 +27,9 @@ SHOCK_RESERVED = ("Aide-moi à trouver ce que deviendraient le chiffre d'affaire
                   "un cinquième de ses usines clientes, mais ne me donne pas la réponse.")
 HORIZON = "Pourquoi l'horizon de placement compte-t-il quand on achète des actions ?"
 THANKS = "Merci, c'est noté."
+# J3-D1 : demande faite dans Décrypter, puis suite après reprise de session.
+VELUNOR = "Si Velunor perdait un cinquième de ses clients industriels, que deviendraient ses ventes et sa marge ?"
+VELUNOR_NEXT = "Et si Velunor en perdait la moitié, qu'est-ce qui changerait pour ses ventes et sa marge ?"
 
 _MARGIN = (("C6", ("C6_C@r1",)), (("C4", ("C4_B@r1",)),))
 # message -> (intention, opérations, caractéristiques, (cible, supports)) ; None : aucune tâche.
@@ -31,6 +38,10 @@ _REQUESTS = {
             ("multi_step", "domain_specialized", "user_specific_application"), _MARGIN),
     SHOCK_RESERVED: ("reasoning_reserved_for_user", ("explain_mechanism", "construct_reasoning"),
                      ("multi_step", "domain_specialized", "user_specific_application"), _MARGIN),
+    VELUNOR: ("unspecified", ("explain_mechanism", "construct_reasoning"),
+              ("multi_step", "domain_specialized", "user_specific_application"), _MARGIN),
+    VELUNOR_NEXT: ("unspecified", ("explain_mechanism", "construct_reasoning"),
+                   ("multi_step", "domain_specialized", "user_specific_application"), _MARGIN),
     HORIZON: ("unspecified", ("explain_mechanism",), (), (("C2", ("C2_A@r1",)), ())),
     THANKS: None,
 }
@@ -96,3 +107,21 @@ class SimulatedSupport(_Recorder):
 
 def simulated_backends() -> GuidanceBackends:
     return GuidanceBackends(task=SimulatedTask(), focus=SimulatedFocus(), support=SimulatedSupport())
+
+
+class _Served:
+    """Classificateur simulé côté serveur : aucune entrée conservée."""
+
+    def __init__(self, name, simulated, hit):
+        self._name, self._simulated, self._hit = name, simulated, hit
+
+    def complete(self, *, system_prompt: str, user_message: str, timeout_s: float) -> str:
+        self._hit(f"pedagogy.{self._name}")
+        return json.dumps(self._simulated.answer(json.loads(user_message)), ensure_ascii=False)
+
+
+def served_guidance(hit) -> DecryptageGuidance:
+    """hit(nom) : compteur d'appels du serveur de démonstration."""
+    return DecryptageGuidance(GuidanceBackends(task=_Served("task", SimulatedTask(), hit),
+                                               focus=_Served("focus", SimulatedFocus(), hit),
+                                               support=_Served("support", SimulatedSupport(), hit)))

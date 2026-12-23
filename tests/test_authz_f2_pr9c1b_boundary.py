@@ -87,15 +87,16 @@ def _in_order(source, markers):
 # 1. Inventaires fermés
 # --------------------------------------------------------------------------
 
-def test_twenty_commands_three_operations_exact_capabilities():
+def test_twenty_one_commands_four_operations_exact_capabilities():
     # R1 PR 9-C2 (nominatif) : 20 commandes (replay, ACK) ; opérations et
     # contrat de la finalisation inchangés (tuple fermé d'UN contrat exact).
-    assert len(_adapters.REGISTRY) == 20
+    # J3-D1 : 21 commandes, 4 opérations (lecture pédagogique, sonde seule).
+    assert len(_adapters.REGISTRY) == 21
     spec = _adapters.REGISTRY[c.FinalizeDecryptageCandidate]
     assert (spec.plan, spec.lock, spec.execute, spec.decryptage_keyed, spec.keyed, spec.states) == (
         c.DECRYPTAGE_MUTATION, _adapters._no_business_lock, _adapters._finalize_candidate, True, False, (type(None),))
     assert c.PLANS == (c.READ, c.PROFILE_MUTATION, c.PORTFOLIO_MUTATION, c.DECRYPTAGE_MUTATION)  # aucun plan nouveau
-    assert len(bridge.OPERATIONS) == 3 and set(bridge.OPERATIONS) == set(bridge.CAPABILITIES)
+    assert len(bridge.OPERATIONS) == 4 and set(bridge.OPERATIONS) == set(bridge.CAPABILITIES)
     assert bridge.CAPABILITIES[bridge.CandidateFinalization] == (contracts.FinalizationReadPort,)
     assert bridge._admitted_capabilities(bridge.CandidateFinalization.__new__(bridge.CandidateFinalization)) == {
         _adapters._FinalizationReadPort}

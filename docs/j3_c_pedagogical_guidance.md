@@ -1,7 +1,8 @@
 # J3-C — Raccordement de l'adaptation pédagogique
 
-Démonstration isolée, données exclusivement synthétiques. Rien n'est branché : ni route, ni worker, ni prompt
-de production.
+Démonstration isolée, données exclusivement synthétiques. Rien n'est branché en production : ni route, ni
+worker, ni prompt. Depuis J3-D1, un raccordement à Décrypter F2 existe, inactif par défaut et activé dans la
+seule démonstration (`docs/j3_d1_decrypter_guidance.md`).
 
 ## Chaîne raccordée
 
