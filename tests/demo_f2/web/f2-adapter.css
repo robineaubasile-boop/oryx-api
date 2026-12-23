@@ -21,4 +21,8 @@
 	color: #7a271a; border: 1px solid #fda29b; border-radius: 10px; padding: 8px 12px; font-size: 13px; }
 #oryx-demo-f2-notice:empty { display: none; }
 /* Fonctions sans route F2 dans la démonstration : masquées. */
-body.oryx-demo-f2 .thesis-delete, body.oryx-demo-f2 #pf-analyze-btn { display: none; }
+body.oryx-demo-f2 .thesis-delete { display: none; }
+/* J3-F : réponse facultative sous le rapport Portefeuille. */
+#oryx-demo-f2-exchange { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+#oryx-demo-f2-exchange form { display: flex; flex-direction: column; gap: 8px; }
+#oryx-demo-f2-exchange textarea { padding: 10px 12px; border: 1px solid #d0d5dd; border-radius: 10px; font: inherit; resize: vertical; }

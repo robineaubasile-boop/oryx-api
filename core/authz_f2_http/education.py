@@ -1,4 +1,4 @@
-"""Routes Éducation F2 (J3-D2, J3-D3) et Coach F2 (J3-E) — FACULTATIVES, jamais
+"""Routes Éducation F2 (J3-D2, J3-D3), Coach F2 (J3-E) et Portefeuille F2 (J3-F) — FACULTATIVES, jamais
 montées en production.
 
     POST /api/v2/me/education/turns  {"question", "context"} -> 200 {"response"}
@@ -19,9 +19,16 @@ J3-E — Coach : POST /api/v2/me/coach/turns et /ack, EXACTEMENT le même contra
 La surface vient de la route, jamais du client ; l'ACK d'une surface ne trouve
 pas la livraison de l'autre (404). Places comptées par surface.
 
+J3-F — Portefeuille : POST /api/v2/me/portfolio-analysis/turns et /ack, même
+contrat encore. Le client n'envoie AUCUN résumé de portefeuille : positions et
+thèses sont lues sous l'autorisation du principal, les cours par
+EducationHttpConfig.market (facultatif). contexte vide : la réponse commence
+par les faits relevés.
+
 Montée seulement par build_isolated_personal_app(education=EducationHttpConfig),
-que compose_f2 ne fournit que si F2Resources.education (Coach : coach) vaut
-True ; la fabrique de production ne le fait jamais. Sans elle : 404, comme tout chemin inconnu.
+que compose_f2 ne fournit que si F2Resources.education (Coach : coach ;
+Portefeuille : portfolio_analysis) vaut True ; la fabrique de production ne le
+fait jamais. Sans elle : 404, comme tout chemin inconnu.
 
 Admission : EXACTEMENT celle des mutations C3 (decryptage.admit : provenance,
 cookies, CSRF, génération, corps borné, justificatif). Le client ne transmet
@@ -57,6 +64,7 @@ from core.authz_f2.education_generation import (
     ConversationSurface,
     EducationOrchestrator,
 )
+from core.authz_f2.portfolio_generation import valid_market
 from core.authz_f2.principal import AuthorizedPrincipal
 from core.authz_f2.runner import (
     AUTHORIZED,
@@ -74,7 +82,8 @@ logger = logging.getLogger("oryx.authz_f2.http")
 
 TURNS = "/me/education/turns"
 ACK = "/me/education/ack"
-PATHS = MappingProxyType({"education": (TURNS, ACK), "coach": ("/me/coach/turns", "/me/coach/ack")})
+PATHS = MappingProxyType({"education": (TURNS, ACK), "coach": ("/me/coach/turns", "/me/coach/ack"),
+                          "portfolio": ("/me/portfolio-analysis/turns", "/me/portfolio-analysis/ack")})
 TURN_KEYS = frozenset({"question", "context"})
 CAPTURED_TURN_KEYS = TURN_KEYS | {"conversation_key", "client_turn_id"}
 ACK_KEYS = frozenset({"conversation_key", "assistant_turn_id"})
@@ -91,12 +100,15 @@ REFUSALS = MappingProxyType({SESSION_INVALID: c3._error(401, "session_invalid"),
 class EducationHttpConfig:
     """claude : transport du générateur ; model : nom explicite (jamais
     client) ; guidance : raccordement pédagogique commun ou None ; capture
-    (J3-D3) : livraisons canoniques et capture cognitive, False par défaut."""
+    (J3-D3) : livraisons canoniques et capture cognitive, False par défaut ;
+    market (J3-F) : source de cours, Portefeuille seulement
+    (core/authz_f2/portfolio_generation.py), None par défaut."""
     claude: object
     model: str
     monotonic: object = time.monotonic
     guidance: object = None
     capture: bool = False
+    market: object = None
 
     def __post_init__(self):
         if not callable(getattr(self.claude, "create_message", None)):
@@ -109,6 +121,8 @@ class EducationHttpConfig:
             raise TypeError("Éducation : accompagnement pédagogique hors contrat")
         if type(self.capture) is not bool:
             raise TypeError("Éducation : capture booléenne attendue")
+        if self.market is not None and not valid_market(self.market):
+            raise TypeError("Éducation : source de cours hors contrat")
 
     def __repr__(self) -> str:
         return "EducationHttpConfig(<private>)"
@@ -135,7 +149,7 @@ def turn_texts(body: bytes, received_at: datetime, surface: str) -> tuple:
 
 
 def captured_turn(body: bytes, received_at: datetime, surface: str) -> tuple:
-    """(question, contexte, TaskReply -> commande d'enregistrement)."""
+    """(question, contexte, (TaskReply, faits) -> commande d'enregistrement)."""
     data = c3._json_object(body, CAPTURED_TURN_KEYS)
     turn_id, conversation = c3._uuid(data["client_turn_id"]), data["conversation_key"]
     question, context = _texts(data)
@@ -144,9 +158,9 @@ def captured_turn(body: bytes, received_at: datetime, surface: str) -> tuple:
     except TurnRejected:
         raise Refusal(400, "invalid_request") from None
 
-    def record(reply) -> c.RecordEducationTurn:
+    def record(reply, facts) -> c.RecordEducationTurn:
         return c.RecordEducationTurn(conversation, turn_id, received_at, question, context, reply.text, reply.state,
-                                     reply.offset, surface)
+                                     reply.offset, surface, facts)
 
     return question, context, record
 

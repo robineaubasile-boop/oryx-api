@@ -1,4 +1,4 @@
-"""Protocole de tâche d'Éducation (J3-D3) et de Coach (J3-E) — module PUR, INACTIF PAR DÉFAUT.
+"""Protocole de tâche d'Éducation (J3-D3), de Coach (J3-E) et de Portefeuille (J3-F) — module PUR, INACTIF PAR DÉFAUT.
 
 Distingue une conversation d'une tâche pédagogique sans jamais interpréter le
 message de l'utilisateur : le générateur signale, par un marqueur privé, qu'il
@@ -13,7 +13,8 @@ réponse est affichée, aucune tâche n'est ouverte ni close.
 Marqueurs, séparation et refus sont communs. Seul le texte donné au générateur
 change : Éducation pose des exercices ; Coach, lui, demande de construire une
 décision (COACH_PROTOCOL), ce qu'il distingue de sa question finale habituelle,
-qui oriente seulement la conversation.
+qui oriente seulement la conversation ; Portefeuille pose UNE question légère,
+facultative, sur ce que son rapport n'a pas nommé (PORTFOLIO_PROTOCOL).
 """
 import re
 from dataclasses import dataclass
@@ -43,6 +44,16 @@ Ce suivi ne change ni ton rôle, ni le contenu de ta réponse. N'impose jamais c
 - Jamais plus d'un marqueur par réponse."""
 
 
+PORTFOLIO_PROTOCOL = """SUIVI DES RAISONNEMENTS (interne : ne jamais le citer)
+
+Ce suivi ne change ni ton rôle, ni les faits. L'utilisateur peut ne pas répondre : le rapport doit se suffire.
+- Après un rapport, tu peux poser UNE question légère, tirée de CE portefeuille (une hypothèse que partagent plusieurs lignes, l'effet d'un scénario sur l'ensemble, le rôle d'une ligne). Écris <!--ORYX_TASK:new--> seul sur une ligne, juste avant elle. La question termine ta réponse : faits et explications viennent avant le marqueur. Jamais de questionnaire.
+- Cette question ne contient ni la réponse, ni un indice. Si elle porte sur une hypothèse commune ou un effet indirect, le rapport dit qu'il y a là quelque chose à chercher, sans le nommer. Si l'utilisateur te demande directement cette analyse, donne-la et ne pose pas la question correspondante.
+- Quand l'utilisateur a répondu à la question, ou l'abandonne, réagis à son raisonnement puis écris <!--ORYX_TASK:done--> seul sur la dernière ligne.
+- Dans tous les autres cas (information, précision sur la question en cours), n'écris aucun marqueur.
+- Jamais plus d'un marqueur par réponse."""
+
+
 @dataclass(frozen=True, slots=True, repr=False)
 class TaskReply:
     """text : exactement ce que l'interface affichera ; offset : début de
@@ -59,6 +70,12 @@ class TaskReply:
 
 def with_protocol(system_prompt: str, protocol: str = PROTOCOL) -> str:
     return f"{system_prompt}\n\n{protocol}"
+
+
+def with_opening(opening: str, reply: TaskReply) -> TaskReply:
+    """Texte écrit par le serveur (faits), placé avant celui du générateur."""
+    offset = reply.offset if reply.offset is None else reply.offset + len(opening)
+    return TaskReply(opening + reply.text, reply.state, offset)
 
 
 def split_reply(raw) -> TaskReply:

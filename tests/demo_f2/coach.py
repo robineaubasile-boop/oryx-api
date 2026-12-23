@@ -81,14 +81,15 @@ LOST = "Je garde parce que mes contrats de départ courent encore, et je regarde
 
 
 class Talk:
-    """Conversation Coach ou Éducation d'une personne, comme le navigateur la tient."""
+    """Conversation Coach, Éducation ou Portefeuille d'une personne, comme le navigateur la tient."""
 
     def __init__(self, browser, surface: str, name: str):
         self.browser, self.surface = browser, surface
         self.key, self.history = f"conv-j3e-{browser.label}-{surface}-{name}", []
 
     def post(self, kind: str, body: dict) -> tuple:
-        return self.browser.request("POST", f"{V2}/me/{self.surface}/{kind}", body=body)
+        route = "portfolio-analysis" if self.surface == "portfolio" else self.surface
+        return self.browser.request("POST", f"{V2}/me/{route}/{kind}", body=body)
 
     def ack(self, data: dict | None = None) -> tuple:
         return self.post("ack", {"conversation_key": self.key,

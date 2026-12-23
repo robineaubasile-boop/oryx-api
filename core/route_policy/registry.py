@@ -1,4 +1,4 @@
-"""Registre de routage FERMÉ F-02A V0.5 (données pures, figées).
+"""Registre de routage FERMÉ F-02A V0.6 (données pures, figées).
 
 Chaque entrée est un couple (méthode HTTP, gabarit de chemin) et une
 catégorie. Le registre couvre exactement :
@@ -12,7 +12,9 @@ catégorie. Le registre couvre exactement :
   Éducation, ACK Éducation), absentes de la composition de production ;
 - V0.5 (J3-E) : deux routes personnelles facultatives de plus (tour Coach, ACK
   Coach), activées séparément d'Éducation et absentes elles aussi de la
-  composition de production.
+  composition de production ;
+- V0.6 (J3-F) : deux routes personnelles facultatives de plus (analyse du
+  portefeuille, ACK), activation propre, absentes de la composition de production.
 
 Catégories (fermées) et décision de la porte (gate.py) :
 
@@ -30,6 +32,8 @@ Catégories (fermées) et décision de la porte (gate.py) :
   F2_PERSONAL_OPTIONAL D  2  transmis à l'application personnelle F2, qui ne
                              l'expose que si la composition l'active (sinon 404)
   F2_PERSONAL_COACH   D   2  même décision, activation propre à Coach
+  F2_PERSONAL_PORTFOLIO_ANALYSIS D 2  même décision, activation propre à
+                             l'analyse du portefeuille
   FRAMEWORK_DOCS      —   8  404 (documentation jamais exposée)
 
 Toute modification de ce registre est une révision de la politique : elle
@@ -38,7 +42,7 @@ correspondance (tests/test_route_policy.py).
 """
 from dataclasses import dataclass
 
-POLICY_VERSION = "F-02A-V0.5"
+POLICY_VERSION = "F-02A-V0.6"
 
 # Catégories fermées.
 LEGACY_RETIRED = "legacy_personal_retired"
@@ -50,10 +54,11 @@ F2_AUTH = "f2_auth"
 F2_PERSONAL = "f2_personal"
 F2_PERSONAL_OPTIONAL = "f2_personal_optional"
 F2_PERSONAL_COACH = "f2_personal_coach"
+F2_PERSONAL_PORTFOLIO_ANALYSIS = "f2_personal_portfolio_analysis"
 FRAMEWORK_DOCS = "framework_documentation"
 
 CATEGORIES = (LEGACY_RETIRED, DISABLED, PUBLIC_MAINTAINED, PUBLIC_PENDING_F05, PUBLIC_PENDING_AUDIT, F2_AUTH,
-              F2_PERSONAL, F2_PERSONAL_OPTIONAL, F2_PERSONAL_COACH, FRAMEWORK_DOCS)
+              F2_PERSONAL, F2_PERSONAL_OPTIONAL, F2_PERSONAL_COACH, F2_PERSONAL_PORTFOLIO_ANALYSIS, FRAMEWORK_DOCS)
 
 # Origine de chaque entrée (inventaire).
 SOURCE_API = "legacy-entrypoint"         # déclarée par api.py
@@ -164,12 +169,18 @@ _F2_PERSONAL_COACH = _rules(F2_PERSONAL_COACH, SOURCE_F2_PERSONAL, (
     ("POST", PERSONAL_NAMESPACE + "/me/coach/ack"),
 ))
 
+# D — J3-F : analyse du portefeuille, montée seulement si la composition l'active.
+_F2_PERSONAL_PORTFOLIO_ANALYSIS = _rules(F2_PERSONAL_PORTFOLIO_ANALYSIS, SOURCE_F2_PERSONAL, (
+    ("POST", PERSONAL_NAMESPACE + "/me/portfolio-analysis/turns"),
+    ("POST", PERSONAL_NAMESPACE + "/me/portfolio-analysis/ack"),
+))
+
 RULES = (_LEGACY_RETIRED + _DISABLED + _PUBLIC + _FRAMEWORK_DOCS + _F2_AUTH + _F2_PERSONAL
-         + _F2_PERSONAL_OPTIONAL + _F2_PERSONAL_COACH)
+         + _F2_PERSONAL_OPTIONAL + _F2_PERSONAL_COACH + _F2_PERSONAL_PORTFOLIO_ANALYSIS)
 
 EXPECTED_COUNTS = {LEGACY_RETIRED: 15, DISABLED: 4, PUBLIC_MAINTAINED: 1, PUBLIC_PENDING_F05: 1,
                    PUBLIC_PENDING_AUDIT: 2, F2_AUTH: 14, F2_PERSONAL: 13, F2_PERSONAL_OPTIONAL: 2, F2_PERSONAL_COACH: 2,
-                   FRAMEWORK_DOCS: 8}
+                   F2_PERSONAL_PORTFOLIO_ANALYSIS: 2, FRAMEWORK_DOCS: 8}
 
 
 def rules_of(*categories) -> tuple:

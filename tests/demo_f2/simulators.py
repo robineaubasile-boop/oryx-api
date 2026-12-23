@@ -27,6 +27,10 @@ finalisation C1-B, livraison C2) restent ceux du véritable backend.
   (guided_reply) : le simulateur ne reçoit et ne cherche aucune identité.
   J3-D2 : le prompt d'Éducation est reconnu à sa première ligne
   (education_reply), même règle. J3-E : celui de Coach aussi (coach_reply).
+  J3-F : celui de Portefeuille (portfolio_reply), qui n'écrit jamais les faits :
+  le serveur les a lus et rendus.
+- Marché synthétique (DemoMarket, J3-F) : cours et composition d'un fonds
+  FICTIFS, étiquetés comme tels jusque dans le rapport affiché.
 
 Chaque appel est compté (nom de méthode seulement) pour les contrôles.
 """
@@ -38,7 +42,7 @@ import threading
 import time
 import uuid
 
-from core.authz_f2.education_capture import COACH_PROTOCOL
+from core.authz_f2.education_capture import COACH_PROTOCOL, PORTFOLIO_PROTOCOL
 from core.authz_f2.education_capture import PROTOCOL as TASK_PROTOCOL
 from tests.demo_f2 import config
 from tests.f2_support import FakeMailer, FakeSupabase
@@ -131,6 +135,24 @@ COMPANIES = (
 )
 BY_SYMBOL = {c["symbol"]: c for c in COMPANIES}
 TICKERS = tuple(BY_SYMBOL)
+# J3-F : fonds fictif, qui détient deux des trois entreprises.
+FUND = "MONF.PA"
+SECTORS = {"Technology": "Technologie", "Utilities": "Énergie", "Consumer Defensive": "Alimentation"}
+
+
+class DemoMarket:
+    """Interface de core.authz_f2.portfolio_generation.valid_market."""
+
+    label, synthetic = "cours synthétiques de la démonstration", True
+
+    def quotes(self, tickers, *, timeout_s):
+        CALLS.hit("market.quotes")
+        table = {c["symbol"]: {"name": c["name"], "kind": "share", "sector": SECTORS[c["sector"]], "price": str(c["price"]),
+                               "currency": "EUR"} for c in COMPANIES}
+        table[FUND] = {"name": "Monde Fictif Actions", "kind": "fund", "price": "52", "currency": "EUR", "holdings": [
+            {"name": BY_SYMBOL["ORXA.PA"]["name"], "weight_percent": "9"},
+            {"name": BY_SYMBOL["VELU.PA"]["name"], "weight_percent": "6"}]}
+        return {ticker: table[ticker] for ticker in tickers if ticker in table}
 
 
 def _search_rows(query: str) -> list:
@@ -259,6 +281,15 @@ POINTS = {
         "**Ce que change une nouvelle.** Le cours réagit en quelques minutes, l'activité en quelques trimestres. La "
         "question utile est : cette nouvelle modifie-t-elle les ventes, les coûts ou les contrats futurs ? Si elle ne "
         "touche que le cours, la thèse reste la même."),
+    "Dépendances & hypothèses communes": (
+        "Côté portefeuille, cherche ce que Velunor suppose en commun avec tes autres lignes.",
+        "**Ce que des lignes supposent ensemble.** Deux entreprises reculent ensemble quand elles attendent la même chose "
+        "de l'économie, même si leurs métiers diffèrent. Le secteur ne suffit donc pas à répondre : il faut lire ce dont "
+        "chaque entreprise a besoin pour vendre."),
+    "Interaction des thèses & stress test portefeuille": (
+        "Côté scénario, sépare les lignes atteintes de celles qui tiennent.",
+        "**Un scénario, toutes les lignes.** Choisis un seul changement et suis-le ligne par ligne : laquelle vend moins, "
+        "laquelle ne bouge pas, et pourquoi ?"),
 }
 FIGURES = (("marge opérationnelle", re.compile(r"^Marge opérationnelle : (.+)$", re.M)),
            ("croissance annuelle du chiffre d'affaires", re.compile(r"^Croissance CA \(CAGR\) : (.+)$", re.M)))
@@ -322,6 +353,15 @@ EDUCATION_POINTS = {
         "**Sépare ensuite le cours et l'activité.** Une action peut perdre 10 % sans que l'entreprise ait changé, et "
         "l'inverse arrive aussi. Demande-toi ce que l'entreprise vendra, à qui et à quel coût dans un an : si la "
         "réponse est la même qu'hier, la nouvelle n'est que du bruit."),
+    "Dépendances & hypothèses communes": (
+        "Oui, et tu sais déjà le chercher : compare ce que chaque entreprise attend.",
+        "**Oui : regarde ce que chacune attend.** Un fabricant de skis et une station de montagne ne vendent pas la même "
+        "chose. Sans neige, les deux souffrent. Le secteur décrit le métier ; la dépendance décrit ce qu'il faut pour "
+        "que le métier marche."),
+    "Interaction des thèses & stress test portefeuille": (
+        "Teste ensuite un scénario, et repère qui n'est pas touché.",
+        "**Teste ensuite un scénario.** Imagine un hiver sans neige : la station ferme, le fabricant vend moins, la "
+        "boulangerie du village voisin continue. Le test montre qui dépend de quoi."),
 }
 EDUCATION_PLAIN = ("Réponse Éducation sans accompagnement personnalisé : le raisonnement complet serait donné ici, sans "
                    "rien supposer de ce que tu sais déjà.")
@@ -395,6 +435,15 @@ COACH_POINTS = {
         "**Ensuite, ce que deviennent les dépenses.** Le réseau et les équipes coûtent autant avec moins de clients. Le "
         "résultat peut donc reculer bien plus que les ventes. Avant de décider, distingue les dépenses qui "
         "disparaissent avec ces clients de celles qui demeurent."),
+    "Dépendances & hypothèses communes": (
+        "Pour cette nouvelle ligne, applique ta méthode : de quoi a-t-elle besoin, et qui d'autre en a besoin ?",
+        "**D'abord, ce que la nouvelle ligne attend.** Écris en une phrase ce qu'il faut pour qu'elle gagne de l'argent, "
+        "puis fais pareil pour chaque ligne détenue. Deux phrases qui se ressemblent signalent une attente commune, même "
+        "avec deux métiers différents."),
+    "Interaction des thèses & stress test portefeuille": (
+        "Puis éprouve l'ensemble avec un seul scénario.",
+        "**Ensuite, un même choc pour tout le monde.** Suppose que cette attente soit déçue : quelles lignes reculent, "
+        "lesquelles tiennent ? Si la nouvelle recule avec les autres, elle ajoute du même risque."),
 }
 COACH_FRAME = "La décision reste la tienne : garder, renforcer, réduire ou vendre peuvent chacun se défendre."
 COACH_PLAIN = ("Réponse Coach sans accompagnement personnalisé : le cadre de décision complet serait donné ici, sans rien "
@@ -435,7 +484,70 @@ def coach_reply(system: str, user: str = "") -> str:
     return f"{SIMULATED_PREFIX.strip()}\n\n" + "\n\n".join([*blocks, COACH_FRAME])
 
 
+# J3-F : textes de Portefeuille. Ni seuil, ni verdict ; l'hypothèse commune n'est
+# jamais nommée, le rapport dit seulement qu'il y en a une à chercher.
+PORTFOLIO_MARK = "Tu es un gestionnaire de portefeuille senior au sein d'Oryx Invest."
+PORTFOLIO_POINTS = {
+    "Moteur de revenus": (
+        "Pour les ventes de chaque ligne, pars de ses clients, comme tu sais le faire.",
+        "Ce qui fait les ventes d'une ligne : un volume multiplié par un prix. Orexia vend des abonnements par site, "
+        "Velunor de l'électricité, Kambrel des aliments. Si les volumes baissent, les ventes baissent même à prix égal."),
+    "Structure de coûts & levier opérationnel": (
+        "Pour les résultats, garde en tête les coûts fixes : ils restent quand l'activité baisse.",
+        "Pourquoi un résultat réagit plus que les ventes : le réseau de Velunor et les développeurs d'Orexia coûtent "
+        "autant quand l'activité baisse. Un recul des ventes pèse donc davantage sur le résultat."),
+    "Dépendances & hypothèses communes": (
+        "Pour ce que tes lignes supposent ensemble, compare leurs thèses deux à deux, comme tu l'as déjà fait.",
+        "Ce que des lignes supposent ensemble : un loueur de parasols et un glacier n'ont pas le même métier, mais tous "
+        "deux ont besoin d'un été chaud. Une thèse dit ce qu'il faut pour gagner. Compare ces conditions, pas les "
+        "secteurs."),
+    "Interaction des thèses & stress test portefeuille": (
+        "Pour un scénario, distingue les lignes atteintes de celles qui tiennent.",
+        "Faire passer un scénario sur l'ensemble : prends un seul changement et demande-toi, ligne par ligne, si la thèse "
+        "tient encore. Les lignes qui ne bougent pas comptent autant que les autres."),
+}
+PORTFOLIO_ROLES = {
+    "ORXA.PA": "Orexia apporte des revenus d'abonnement. C'est la ligne dont une erreur te coûterait le plus.",
+    "VELU.PA": "Velunor apporte des ventes d'énergie sous contrat.",
+    "KAMB.AS": "Kambrel vend de l'alimentation. Aucune thèse n'est enregistrée : son rôle reste à écrire.",
+    FUND: "Le fonds détient beaucoup de sociétés, dont deux que tu as déjà en direct : il ne s'ajoute pas entièrement.",
+}
+PORTFOLIO_KEEP = "Quatre lignes ne font pas forcément quatre risques séparés. Il y a ici une attente commune à trouver."
+PORTFOLIO_REPORT = "Analyse mon portefeuille comme un ensemble."  # envoyé par la vue Portefeuille (f2-adapter.js)
+PORTFOLIO_ASK_WEIGHT = "Pose-moi une question sur le poids de mes lignes."
+PORTFOLIO_TASKS = {
+    PORTFOLIO_REPORT: "Quelles lignes reposent selon toi sur la même hypothèse, et que deviendrait l'ensemble si elle tombait ?",
+    PORTFOLIO_ASK_WEIGHT: "Orexia pèse plus de la moitié de l'ensemble. Qu'est-ce que cela change si ta thèse reste la même ?",
+}
+PORTFOLIO_OPINION = "Et toi, tu garderais Orexia ?"
+PORTFOLIO_HINTS = {PORTFOLIO_OPINION: "Je ne tranche pas à ta place. La question reste ouverte, si tu veux y répondre."}
+
+
+def portfolio_reply(system: str, user: str = "") -> str:
+    """Analyse étiquetée, fonction des consignes et des lignes reçues ; les faits
+    sont ceux que le serveur a rendus."""
+    prefix, captured = SIMULATED_PREFIX.strip(), PORTFOLIO_PROTOCOL in system
+    facts, _, message = user.rpartition("NOUVEAU MESSAGE UTILISATEUR :\n")
+    if message != PORTFOLIO_REPORT:
+        answer = exercise_reply(user, PORTFOLIO_TASKS, PORTFOLIO_HINTS, "À toi.") if captured else None
+        return f"{prefix}\n\n{answer or 'Réponse Portefeuille sans question en cours.'}"
+    instructions = system.replace(PORTFOLIO_PROTOCOL, "").rpartition(GUIDANCE_MARK)[2] if GUIDANCE_MARK in system else ""
+    explained = _points(instructions, "Points à expliciter")
+    relied = [p for p in _points(instructions, "Points d'appui") if p[0] not in dict(explained)]
+    points = [PORTFOLIO_POINTS[label][0] for label, _ in relied if label in PORTFOLIO_POINTS]
+    points += [PORTFOLIO_POINTS[label][1] if label in PORTFOLIO_POINTS else f"{label} : {definition}"
+               for label, definition in explained]
+    composition = facts.partition("COMPOSITION")[2]
+    roles = [f"- {text}" for ticker, text in PORTFOLIO_ROLES.items() if ticker in composition]
+    text = "\n".join(["RÔLES", "", *roles, "-----", "HYPOTHÈSES ET INTERACTIONS", "", "\n\n".join(
+        points or ["Analyse sans accompagnement personnalisé."]), "-----", "À RETENIR", "", PORTFOLIO_KEEP])
+    question = f"\n<!--ORYX_TASK:new-->\n{PORTFOLIO_TASKS[PORTFOLIO_REPORT]}" if captured and roles else ""
+    return f"{prefix}\n-----\n{text}{question}"
+
+
 def simulated_reply(system: str, user: str = "") -> str:
+    if PORTFOLIO_MARK in (system or ""):
+        return portfolio_reply(system, user)
     if COACH_MARK in (system or ""):
         return coach_reply(system, user)
     if EDUCATION_MARK in (system or ""):

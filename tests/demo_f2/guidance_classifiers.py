@@ -21,6 +21,7 @@ from core.adaptation_support import SUPPORT_PLAN_SCHEMA_VERSION, SUPPORT_POLICY_
 from core.adaptation_task import TASK_POLICY_VERSION, TASK_SCHEMA_VERSION
 from core.authz_f2.decryptage_guidance import DecryptageGuidance
 from core.pedagogical_guidance import GuidanceBackends
+from tests.demo_f2.simulators import PORTFOLIO_REPORT
 
 SHOCK = "Si Orexia perdait un cinquième de ses usines clientes, que deviendraient son chiffre d'affaires et sa marge ?"
 SHOCK_RESERVED = ("Aide-moi à trouver ce que deviendraient le chiffre d'affaires et la marge d'Orexia si elle perdait "
@@ -42,6 +43,13 @@ COACH_HOLD = ("Velunor a perdu un cinquième de ses clients industriels. Comment
 VELUNOR_THESIS = "Velunor a perdu un cinquième de ses clients industriels : qu'est-ce que cela change pour une thèse d'achat ?"
 NEWS_THESIS = "Comment savoir si une mauvaise nouvelle change vraiment la thèse que j'avais sur une entreprise ?"
 
+# J3-F : demandes comparables, avant et après un raisonnement construit dans Portefeuille.
+COMMON_COACH = ("J'envisage d'ajouter une ligne à mon portefeuille. Comment savoir si elle dépend de la même chose que les "
+                "autres ?")
+COMMON_EDUCATION = "Deux entreprises de secteurs différents peuvent-elles dépendre de la même chose ?"
+COMMON_DECRYPTER = "Velunor peut-elle reculer en même temps que mes autres lignes, même dans un autre secteur ?"
+
+_COMMON = (("C12", ("C12_B@r1", "C12_C@r1")), ())
 _MARGIN = (("C6", ("C6_C@r1",)), (("C4", ("C4_B@r1",)),))
 _THESIS = (("C11", ("C11_B@r1", "C11_C@r1")), ())
 # message -> (intention, opérations, caractéristiques, (cible, supports)) ; None : aucune tâche.
@@ -62,6 +70,14 @@ _REQUESTS = {
     VELUNOR_THESIS: ("unspecified", ("explain_mechanism", "construct_reasoning"),
                      ("multi_step", "domain_specialized", "user_specific_application"), _THESIS),
     NEWS_THESIS: ("unspecified", ("explain_mechanism",), ("multi_step", "domain_specialized"), _THESIS),
+    PORTFOLIO_REPORT: ("unspecified", ("explain_mechanism", "construct_reasoning"),
+                       ("multi_step", "domain_specialized", "user_specific_application"),
+                       (_COMMON[0], (("C4", ("C4_B@r1",)), ("C6", ("C6_C@r1",))))),
+    COMMON_COACH: ("unspecified", ("explain_mechanism", "construct_reasoning"),
+                   ("multi_step", "domain_specialized", "user_specific_application"), _COMMON),
+    COMMON_EDUCATION: ("unspecified", ("explain_mechanism",), ("multi_step", "domain_specialized"), _COMMON),
+    COMMON_DECRYPTER: ("unspecified", ("explain_mechanism", "construct_reasoning"),
+                       ("multi_step", "domain_specialized", "user_specific_application"), _COMMON),
     HORIZON: ("unspecified", ("explain_mechanism",), (), (("C2", ("C2_A@r1",)), ())),
     THANKS: None,
 }

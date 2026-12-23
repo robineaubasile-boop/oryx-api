@@ -1,4 +1,4 @@
-"""Capture cognitive d'Éducation (J3-D3) et de Coach (J3-E) — INACTIVE PAR DÉFAUT.
+"""Capture cognitive d'Éducation (J3-D3), de Coach (J3-E) et de Portefeuille (J3-F) — INACTIVE PAR DÉFAUT.
 
 Équivalent, pour Éducation, de core/decryptage_cognitive_runtime.py : mêmes
 primitives (core/cognitive_capture.py), même livraison canonique
@@ -6,11 +6,16 @@ primitives (core/cognitive_capture.py), même livraison canonique
 Aucune table nouvelle : la provenance vit dans private_metadata (immuable) de
 la livraison et dans les charges des aides.
 
-Deux surfaces, une seule mécanique. ConversationCapture porte ce qui distingue
-Coach d'Éducation : surface, origine des événements, versions et clés de
+Trois surfaces, une seule mécanique. ConversationCapture porte ce qui les
+distingue : surface, origine des événements, versions et clés de
 provenance. Un événement Coach n'est jamais lisible comme un événement
 Éducation, ni l'inverse ; une conversation, une tâche ou un ACK de l'une n'a
-aucun effet sur celles de l'autre. Tout ce qui suit vaut pour les deux.
+aucun effet sur celles de l'autre. Tout ce qui suit vaut pour toutes.
+
+Portefeuille (J3-F) : chaque livraison porte en plus le contexte factuel que le
+serveur a lu et donné au générateur. L'événement ouvert recopie celui de la
+réponse qui a POSÉ la question : modifier le portefeuille ensuite ne le change
+pas. Ces faits ne sont ni une aide, ni une production.
 
 Ce qui compte comme production pédagogique. Éducation est une conversation
 libre : une question de l'utilisateur ne démontre rien. Un événement ne
@@ -33,7 +38,7 @@ ne clôt que la tâche à laquelle son message a été rattaché. Un message
 enregistré après un autre, reçu plus tard que lui, est exclu de l'évaluation.
 
 Aides. Pour chaque contribution, toutes les réponses affichées avant received_at
-(core/cross_surface_support.py : les trois surfaces) deviennent des
+(core/cross_surface_support.py : toutes les surfaces) deviennent des
 SupportTrace de l'événement ; la partie explicative de la réponse qui pose la
 tâche aussi. Inventaire incertain : exclusion de l'évaluation, jamais une
 autonomie supposée.
@@ -51,7 +56,7 @@ from types import MappingProxyType
 from sqlalchemy import select
 
 from core import cognitive_capture
-from core.assistant_delivery import COACH_SURFACE, EDUCATION_SURFACE, PENDING
+from core.assistant_delivery import COACH_SURFACE, EDUCATION_SURFACE, PENDING, PORTFOLIO_SURFACE
 from core.cross_surface_support import (
     ALL_SURFACES,
     EXCLUSION_KEY,
@@ -69,6 +74,7 @@ SEGMENTATION_ORDINAL = 1
 SUPPORT_KIND = "assistant_response"
 INPUT_EVENT_KEY = "input_event_id"
 RECEIVED_KEY = "received_at"
+FACTS_KEY = "portfolio_context"  # private_metadata et stimulus_snapshot, Portefeuille seulement
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +86,7 @@ class ConversationCapture:
     capture_version: str
     event_builder_version: str
     admission_version: str
+    factual: bool = False  # la livraison et la tâche portent un contexte factuel (FACTS_KEY)
 
     @property
     def version_key(self) -> str:
@@ -98,7 +105,9 @@ EDUCATION = ConversationCapture(EDUCATION_SURFACE, "education", "education-cogni
                                 "education-event-builder-v1", "education-event-admission-v1")
 COACH = ConversationCapture(COACH_SURFACE, "coach", "coach-cognitive-runtime-v1",
                             "coach-event-builder-v1", "coach-event-admission-v1")
-CAPTURES = MappingProxyType({capture.surface: capture for capture in (EDUCATION, COACH)})
+PORTFOLIO = ConversationCapture(PORTFOLIO_SURFACE, "portfolio", "portfolio-cognitive-runtime-v1",
+                                "portfolio-event-builder-v1", "portfolio-event-admission-v1", factual=True)
+CAPTURES = MappingProxyType({capture.surface: capture for capture in (EDUCATION, COACH, PORTFOLIO)})
 
 # Effet de l'ACK (journaux et tests).
 OPENED, CLOSED, UNCHANGED, STALE = "opened", "closed", "unchanged", "stale"
@@ -138,12 +147,16 @@ class PreparedTurn:
     help: HelpReading = HelpReading()
     unordered: bool = False  # un message reçu plus tard est déjà une contribution de la tâche
 
-    def private_metadata(self, task_state: str, task_offset) -> dict:
+    def private_metadata(self, task_state: str, task_offset, facts: dict | None = None) -> dict:
         capture = self.capture
         metadata = {capture.version_key: capture.capture_version, capture.task_state_key: task_state,
                     capture.task_offset_key: task_offset,
                     INPUT_EVENT_KEY: None if self.event_id is None else str(self.event_id),
                     RECEIVED_KEY: self.received_at.isoformat()}
+        if (facts is not None) is not capture.factual:
+            raise EducationCaptureError("contexte factuel absent ou inattendu")
+        if capture.factual:
+            metadata[FACTS_KEY] = facts
         exclusions = ([self.help.exclusion] if self.help.exclusion is not None else []) \
             + ([UNORDERED_TURN] if self.unordered else [])
         if exclusions:
@@ -245,10 +258,13 @@ def capture_delivered_response(db, *, delivery: AssistantDelivery) -> str:
         return CLOSED
     offset = delivery.private_metadata[capture.task_offset_key]
     statement = delivery.response_payload["response"][offset:].strip()
+    stimulus = {"visible_content": statement, "assistant_turn_id": str(delivery.id)}
+    if capture.factual:
+        stimulus[FACTS_KEY] = delivery.private_metadata[FACTS_KEY]
     event = cognitive_capture.open_event_idempotent(
         db, user_id=delivery.user_id, conversation_key=delivery.conversation_key, source_turn_refs=(delivery.id,),
         segmentation_ordinal=SEGMENTATION_ORDINAL, event_origin=capture.event_origin,
-        stimulus_snapshot={"visible_content": statement, "assistant_turn_id": str(delivery.id)},
+        stimulus_snapshot=stimulus,
         event_builder_version=capture.event_builder_version, admission_version=capture.admission_version)
     explanation = delivery.response_payload["response"][:offset].strip()
     if explanation:

@@ -151,9 +151,15 @@ IMPORT_MATRIX = {
     # J3-E : ce qui distingue Coach d'Éducation (pur) ; moteur Coach historique inchangé.
     "core/authz_f2/coach_generation.py": {"core.authz_f2.education_capture", "core.authz_f2.education_generation",
                                           "core.coach_engine"},
+    # J3-F : contexte factuel (pur) et surface Portefeuille ; ni base, ni réseau.
+    "core/authz_f2/portfolio_context.py": {"core.authz_f2.commands"},
+    "core/authz_f2/portfolio_generation.py": {"core.authz_f2.commands", "core.authz_f2.portfolio_context",
+                                              "core.authz_f2.education_capture", "core.authz_f2.education_generation",
+                                              "core.portfolio_analysis_engine"},
     "core/authz_f2_http/education.py": {"core.auth_f2_http.routes", "core.authz_f2.decryptage_fingerprint",
                                         "core.authz_f2.commands", "core.authz_f2.decryptage_guidance",  # J3-D3 : + commandes, principal
                                         "core.authz_f2.education_generation", "core.authz_f2.principal",
+                                        "core.authz_f2.portfolio_generation",  # J3-F : contrat de la source de cours
                                         "core.authz_f2.runner", "core.authz_f2_http.decryptage",
                                         "core.authz_f2_http.routes"},
     # R1 PR 7 : modules purs du portefeuille (aucune base, aucun réseau).
@@ -174,7 +180,8 @@ IMPORT_MATRIX = {
                                        "core.authz_f2_http.portfolio", "core.authz_f2_http.consultation",
                                        "core.authz_f2_http.decryptage",
                                        "core.authz_f2_http.education",  # J3-D2
-                                       "core.authz_f2.coach_generation", "core.authz_f2.education_generation"},  # J3-E
+                                       "core.authz_f2.coach_generation", "core.authz_f2.education_generation",  # J3-E
+                                       "core.authz_f2.portfolio_generation"},  # J3-F
     # R1 PR 9-C3 : orchestration HTTP Décrypter isolée — mêmes primitives HTTP
     # F2 que les routes personnelles, commandes et vues fermées B1 / C1-B / C2,
     # orchestrateur B2 (construit avec le runner de la composition) ; ni

@@ -35,6 +35,8 @@ tests/demo_f2/demo.sh bidirectional      # J3-D3 : apprendre dans Éducation, en
 tests/demo_f2/demo.sh bidirectional-browser  # J3-D3 : Alice et Chloé dans Chromium, 11 + 4 contrôles (après pedagogy)
 tests/demo_f2/demo.sh coach              # J3-E : Coach et le profil commun, cas A, B et C, 31 contrôles (après pedagogy)
 tests/demo_f2/demo.sh coach-browser      # J3-E : Alice, Bruno et Chloé dans Chromium, 18 + 6 contrôles (après pedagogy)
+tests/demo_f2/demo.sh portfolio          # J3-F : Portefeuille et le profil commun, cas A, B et C, 41 contrôles (après pedagogy)
+tests/demo_f2/demo.sh portfolio-browser  # J3-F : Alice, Bruno et Chloé dans Chromium, 23 + 14 contrôles (après pedagogy)
 tests/demo_f2/demo.sh invitation alice   # lien d'activation à ouvrir dans le navigateur (opérateur)
 tests/demo_f2/demo.sh down               # arrêt normal + contrôle du compte rendu
 tests/demo_f2/demo.sh destroy            # suppression du cluster et de l'état
@@ -43,7 +45,7 @@ tests/demo_f2/demo.sh destroy            # suppression du cluster et de l'état
 `decrypter` n'est joué qu'une fois par base ; s'il faut les deux, lancer `decrypter-browser` d'abord sur une base
 et `decrypter` sur une autre (chaque connexion attend l'intervalle OTP de 60 s).
 Les démonstrations `education*` se connectent deux fois par personne ; F2 accorde cinq codes par heure et par adresse.
-`bidirectional*` et `coach*` créent Chloé et de nouvelles preuves : une seule de ces démonstrations par base, après
+`bidirectional*`, `coach*` et `portfolio*` créent Chloé et de nouvelles preuves : une seule de ces démonstrations par base, après
 `pedagogy` ; `decrypter`, `education` et `guidance`, qui supposent les profils J3-B intacts, refusent ensuite.
 
 `check`, `browser` et `pedagogy` consomment les invitations : relancer `up` après `down` réinitialise la base (destination vérifiée
@@ -116,7 +118,7 @@ Règles de l'adaptateur (audit J2-B) :
   ni ne retire rien à l'écran et affiche « Position non enregistrée ».
 
 Le registre F2 n'est pas modifié : `/web-v2` reste 404, les routes historiques 410 ; l'adaptateur n'appelle
-que des routes `F2_AUTH` / `F2_PERSONAL` (vérifié par `tests/test_demo_f2.py`).
+que des routes `F2_AUTH`, `F2_PERSONAL` et, pour Éducation, Coach et Portefeuille, leurs routes facultatives (vérifié par `tests/test_demo_f2.py`).
 
 | Appel historique de web-v2 | Traduction |
 |---|---|
@@ -127,7 +129,8 @@ que des routes `F2_AUTH` / `F2_PERSONAL` (vérifié par `tests/test_demo_f2.py`)
 | `POST /decryptage` | `POST /api/v2/me/decryptage/turns` (202 : même intention renvoyée) |
 | `POST /api/runtime/assistant-deliveries/{id}/ack` | `POST /api/v2/me/decryptage/ack` (`reservation_id` conservé du tour) |
 | `GET /web-v2/search` | catalogue fictif local (aucune requête, aucun cours) |
-| fx-rate, portfolio-analyze, checklist, suppression de thèse | refus local |
+| `POST /web-v2/portfolio-analyze` | `POST /api/v2/me/portfolio-analysis/turns` ; le résumé calculé par web-v2 est ignoré, F2 relit tout ; ACK après affichage, réponse facultative sous le rapport (J3-F) |
+| fx-rate, checklist, suppression de thèse | refus local |
 | `POST /web-chat` (session de la vue Éducation) | `POST /api/v2/me/education/turns` ; historique en mémoire dans la page (J3-D2) ; ACK lié à l'élément réellement inséré (J3-D3) |
 | `POST /web-chat` (session de la vue Coach) | `POST /api/v2/me/coach/turns`, mêmes règles ; ACK de la vue Coach seulement (J3-E) |
 
@@ -135,14 +138,15 @@ que des routes `F2_AUTH` / `F2_PERSONAL` (vérifié par `tests/test_demo_f2.py`)
 
 - Aucune route F2 de recherche ni de cotation : la recherche porte sur le catalogue fictif local ; F2
   identifie l'entreprise au premier tour Décrypter (ticker ou nom exact) ; aucun cours affiché.
-- Non raccordés (aucune route F2) : Checklist, analyse de portefeuille, taux de change,
+- Non raccordés (aucune route F2) : Checklist, taux de change,
   suppression de thèse. Le moteur pédagogique n'est raccordé que par `demo.sh pedagogy` (J3-B,
   `docs/j3_b_pedagogical_inference.md`) et `demo.sh guidance` (J3-C, `docs/j3_c_pedagogical_guidance.md`). J3-D1 (`docs/j3_d1_decrypter_guidance.md`) :
   dans ce serveur de démonstration seulement, Décrypter adapte sa réponse au profil validé ; l'interface
   n'affiche aucun profil et aucune route n'est ajoutée. J3-D2 (`docs/j3_d2_education_guidance.md`) : de même pour
   Éducation, par une route facultative montée dans ce seul serveur. J3-D3 (`docs/j3_d3_bidirectional_learning.md`) :
   ce serveur enregistre aussi les tours Éducation, que l'opérateur fait évaluer. J3-E (`docs/j3_e_coach_guidance.md`) :
-  de même pour Coach, par ses deux routes facultatives.
+  de même pour Coach, par ses deux routes facultatives. J3-F (`docs/j3_f_portfolio_guidance.md`) : de même pour l'analyse
+  de portefeuille, avec des cours synthétiques étiquetés dans le rapport.
 - Après rechargement, l'historique des messages Décrypter n'est pas réaffiché (la thèse et l'étape le sont).
 - Polices Google retirées (aucune ressource externe) : polices de repli du système.
 - `browser_check.js` est local (Playwright non ajouté aux dépendances ni à la CI).
@@ -188,4 +192,5 @@ navigateur · `stop.py` arrêt normal · `demo.sh` orchestration · `guard.sh` r
 `education.py` et `web/education_check.js` démonstration J3-D2 ·
 `bidirectional.py` et `web/bidirectional_check.js` démonstration J3-D3 ·
 `coach.py` et `web/coach_check.js` démonstration J3-E ·
+`portfolio.py` et `web/portfolio_check.js` démonstration J3-F ·
 `guidance_classifiers.py` classificateurs simulés · `process.py` identité du serveur · `dblock.py` verrou serveur / réinitialisation · `serving.py` configuration Uvicorn.

@@ -132,7 +132,7 @@ def test_versions_and_constants_are_explicit():
     assert ad.ASSISTANT_DELIVERY_SCHEMA_VERSION == "assistant-delivery-v1"
     assert ad.DECRYPTAGE_REQUEST_FINGERPRINT_SCHEMA_VERSION == "decryptage-request-fingerprint-v2"
     assert ad.DECRYPTAGE_SURFACE == "decryptage"
-    assert ad.SUPPORTED_SURFACES == ("decryptage", "education", "coach")  # J3-D3, J3-E
+    assert ad.SUPPORTED_SURFACES == ("decryptage", "education", "coach", "portfolio")  # J3-D3, J3-E, J3-F
     assert (ad.PENDING, ad.DELIVERED) == ("pending", "delivered")
     assert ad.TURN_UNIQUE_CONSTRAINT == "uq_assistant_deliveries_turn_ordinal"
     assert dp.DECRYPTAGE_STEP_MARKERS == STEPS

@@ -48,6 +48,10 @@ J3-E : paramètre facultatif coach, mêmes règles : exactement POST
 /api/v2/me/coach/turns et /ack. Si les deux sont présents, leur capture doit
 être la même : une surface qui répond sans enregistrer ses réponses donnerait
 des aides inconnues aux productions évaluées de l'autre.
+
+J3-F : paramètre facultatif portfolio_analysis, mêmes règles : exactement POST
+/api/v2/me/portfolio-analysis/turns et /ack. Capture identique pour toutes les
+surfaces présentes. Une source de cours n'est acceptée que là.
 """
 import time
 
@@ -60,6 +64,7 @@ from core.auth_f2_http.provenance import validate_allowed_origins
 from core.authz_f2.coach_generation import COACH
 from core.authz_f2.education_generation import EDUCATION
 from core.authz_f2.portfolio_fingerprint import PortfolioKeyring
+from core.authz_f2.portfolio_generation import portfolio_surface
 from core.authz_f2.runner import AuthorizationConfigError, AuthorizedTransactionRunner
 from core.authz_f2_http.consultation import build_consultation_router
 from core.authz_f2_http.decryptage import DecryptageHttpConfig, build_decryptage_router
@@ -74,7 +79,7 @@ class PersonalHttpConfigError(ValueError):
 
 def build_isolated_personal_app(*, engine, keyring, allowed_origins, csrf_keyring, clock=None, fault_hook=None,
                                 wall_clock=time.time, portfolio_keyring=None, submitter=None,
-                                decryptage=None, education=None, coach=None) -> FastAPI:
+                                decryptage=None, education=None, coach=None, portfolio_analysis=None) -> FastAPI:
     try:
         origins = validate_allowed_origins(allowed_origins)
     except ValueError as exc:
@@ -91,8 +96,12 @@ def build_isolated_personal_app(*, engine, keyring, allowed_origins, csrf_keyrin
         raise PersonalHttpConfigError("configuration Éducation attendue")
     if coach is not None and type(coach) is not EducationHttpConfig:
         raise PersonalHttpConfigError("configuration Coach attendue")
-    if education is not None and coach is not None and education.capture is not coach.capture:
-        raise PersonalHttpConfigError("capture identique attendue pour Éducation et Coach")
+    if portfolio_analysis is not None and type(portfolio_analysis) is not EducationHttpConfig:
+        raise PersonalHttpConfigError("configuration Portefeuille attendue")
+    if len({config.capture for config in (education, coach, portfolio_analysis) if config is not None}) > 1:
+        raise PersonalHttpConfigError("capture identique attendue pour toutes les surfaces conversationnelles")
+    if any(config is not None and config.market is not None for config in (education, coach)):
+        raise PersonalHttpConfigError("source de cours réservée à Portefeuille")
     if submitter is not None and not callable(submitter):
         raise PersonalHttpConfigError("soumetteur appelable attendu")
     kwargs = {"fault_hook": fault_hook, "portfolio_keyring": portfolio_keyring}
@@ -123,9 +132,12 @@ def build_isolated_personal_app(*, engine, keyring, allowed_origins, csrf_keyrin
             if csrf_keyring.has_key_value(portfolio_keyring.key(version)):
                 raise PersonalHttpConfigError("clé portefeuille identique à une clé CSRF")
     deps = PersonalDependencies(runner, origins, csrf_keyring, wall_clock, submitter)
-    try:  # J3-D2, J3-E : même runner
+    try:  # J3-D2, J3-E, J3-F : même runner
+        surfaces = [(education, EDUCATION), (coach, COACH)]
+        if portfolio_analysis is not None:
+            surfaces.append((portfolio_analysis, portfolio_surface(portfolio_analysis.market)))
         optional = tuple(build_education_router(deps, config, surface)
-                         for config, surface in ((education, EDUCATION), (coach, COACH)) if config is not None)
+                         for config, surface in surfaces if config is not None)
     except (TypeError, ValueError) as exc:
         raise PersonalHttpConfigError(str(exc)) from None
     if decryptage is None:

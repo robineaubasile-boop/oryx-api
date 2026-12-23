@@ -2,12 +2,15 @@
 Moteur d'analyse pour la route /web-v2/portfolio-analyze.
 Un seul appel Claude, pas de conversation — un rapport à la demande,
 pas un chat.
+
+COMMON_RULES (interdits, identité, style) sert aussi au nouveau rapport
+facultatif (J3-F). La logique d'analyse et la structure ci-dessous (seuils de
+20 % et 30 %, « ETF = Diversifié », bloc sectoriel = corrélation) restent
+PROPRES à la route historique : dette documentée dans
+docs/j3_f_portfolio_guidance.md, jamais reprise par le nouveau rapport.
 """
 
-
-def build_system_prompt() -> str:
-    """Construit le system prompt pour l'analyse de portefeuille."""
-    return """RÈGLES ABSOLUES
+COMMON_RULES = """RÈGLES ABSOLUES
 
 - Ne jamais inventer de données. Utiliser uniquement les chiffres fournis.
 - Ne jamais donner de conseil d'achat ou de vente explicite.
@@ -34,7 +37,9 @@ STYLE & FORMAT
 
 -----
 
-LOGIQUE D'ANALYSE
+"""
+
+_HISTORICAL_ANALYSIS = """LOGIQUE D'ANALYSE
 
 Tu dois :
 - Utiliser le poids de chaque ligne en % du patrimoine total (déjà fourni, ne recalcule pas)
@@ -87,6 +92,11 @@ PISTES DE RÉFLEXION
 
 Une phrase qui résume l'état du portefeuille.
 """
+
+
+def build_system_prompt() -> str:
+    """Construit le system prompt pour l'analyse de portefeuille."""
+    return COMMON_RULES + _HISTORICAL_ANALYSIS
 
 
 def build_user_message(portfolio_summary: str) -> str:

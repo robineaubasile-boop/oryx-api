@@ -33,7 +33,7 @@ from tests.test_migration_0002_analysis_sessions import REPO_ROOT
 # --------------------------------------------------------------------------
 
 A = "A"; B = "B"; C_KEEP = "C-health"; C_F05 = "C-web-v2"; C_AUDIT = "C-audit"; D_AUTH = "D-auth"  # noqa: E702
-D_ME = "D-me"; D_OPT = "D-me-optional"; D_COACH = "D-me-coach"; DOCS = "docs"  # noqa: E702
+D_ME = "D-me"; D_OPT = "D-me-optional"; D_COACH = "D-me-coach"; D_PF = "D-me-portfolio-analysis"; DOCS = "docs"  # noqa: E702
 FROZEN = {
     ("GET", "/api/user/{user_id}"): A, ("PUT", "/api/user/{user_id}/level"): A,
     ("GET", "/api/user/{user_id}/portfolio"): A, ("POST", "/api/user/{user_id}/portfolio"): A,
@@ -62,10 +62,12 @@ FROZEN = {
     ("POST", "/api/v2/me/education/turns"): D_OPT, ("POST", "/api/v2/me/education/ack"): D_OPT,
     # V0.5 (J3-E) : routes Coach, activées séparément.
     ("POST", "/api/v2/me/coach/turns"): D_COACH, ("POST", "/api/v2/me/coach/ack"): D_COACH,
+    # V0.6 (J3-F) : analyse du portefeuille, activée séparément.
+    ("POST", "/api/v2/me/portfolio-analysis/turns"): D_PF, ("POST", "/api/v2/me/portfolio-analysis/ack"): D_PF,
 }
 CATEGORY_OF = {A: reg.LEGACY_RETIRED, B: reg.DISABLED, C_KEEP: reg.PUBLIC_MAINTAINED, C_F05: reg.PUBLIC_PENDING_F05,
                C_AUDIT: reg.PUBLIC_PENDING_AUDIT, D_AUTH: reg.F2_AUTH, D_ME: reg.F2_PERSONAL, D_OPT: reg.F2_PERSONAL_OPTIONAL,
-               D_COACH: reg.F2_PERSONAL_COACH,
+               D_COACH: reg.F2_PERSONAL_COACH, D_PF: reg.F2_PERSONAL_PORTFOLIO_ANALYSIS,
                DOCS: reg.FRAMEWORK_DOCS}
 METHODS = ("GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "TRACE", "CONNECT", "PROPFIND", "get", "Post",
            "FOO", "", None)
@@ -92,7 +94,8 @@ def expected_action(category, method, methods):
     if method not in methods:
         return g.METHOD_NOT_ALLOWED
     return {C_KEEP: g.HEALTH, D_AUTH: g.FORWARD_F2_AUTH, D_ME: g.FORWARD_F2_PERSONAL,
-            D_OPT: g.FORWARD_F2_PERSONAL, D_COACH: g.FORWARD_F2_PERSONAL}[category]
+            D_OPT: g.FORWARD_F2_PERSONAL, D_COACH: g.FORWARD_F2_PERSONAL,
+            D_PF: g.FORWARD_F2_PERSONAL}[category]
 
 
 # --------------------------------------------------------------------------
@@ -218,11 +221,12 @@ def test_the_real_api_inventory_is_exactly_the_legacy_registry():
 def test_the_registry_is_exactly_the_frozen_policy():
     actual = {(r.method, r.template): r.category for r in reg.RULES}
     assert actual == {key: CATEGORY_OF[c] for key, c in FROZEN.items()}
-    assert len(reg.RULES) == len(FROZEN) == 62
+    assert len(reg.RULES) == len(FROZEN) == 64
     counts = {c: sum(1 for v in FROZEN.values() if v == c) for c in set(FROZEN.values())}
-    assert counts == {A: 15, B: 4, C_KEEP: 1, C_F05: 1, C_AUDIT: 2, D_AUTH: 14, D_ME: 13, D_OPT: 2, D_COACH: 2, DOCS: 8}
+    assert counts == {A: 15, B: 4, C_KEEP: 1, C_F05: 1, C_AUDIT: 2, D_AUTH: 14, D_ME: 13, D_OPT: 2, D_COACH: 2, D_PF: 2,
+                      DOCS: 8}
     assert sum(1 for (m, p) in reg.legacy_inventory() if not p.startswith(("/docs", "/redoc", "/openapi"))) == 23
-    assert reg.POLICY_VERSION == "F-02A-V0.5"
+    assert reg.POLICY_VERSION == "F-02A-V0.6"
     assert len([p for (_, p), c in FROZEN.items() if c == A and p.startswith("/api/user/")]) == 8
 
 
@@ -231,7 +235,7 @@ def test_registry_sources_are_exact():
         expected = {A: reg.SOURCE_API, B: reg.SOURCE_API, C_KEEP: reg.SOURCE_API, C_F05: reg.SOURCE_API,
                     C_AUDIT: reg.SOURCE_API, DOCS: reg.SOURCE_FRAMEWORK, D_AUTH: reg.SOURCE_F2_AUTH,
                     D_ME: reg.SOURCE_F2_PERSONAL, D_OPT: reg.SOURCE_F2_PERSONAL,
-                    D_COACH: reg.SOURCE_F2_PERSONAL}[FROZEN[(rule.method, rule.template)]]
+                    D_COACH: reg.SOURCE_F2_PERSONAL, D_PF: reg.SOURCE_F2_PERSONAL}[FROZEN[(rule.method, rule.template)]]
         assert rule.source == expected, rule
 
 
@@ -631,12 +635,12 @@ def test_the_policy_package_loads_no_application_framework_database_or_provider(
     statuses = {}
     for method, path, status in result["out"]:
         statuses.setdefault(path, set()).add(status)
-    assert len(result["out"]) == 7 * 62
+    assert len(result["out"]) == 7 * 64
     for (method, template), category in FROZEN.items():
         path = template.replace("{", "").replace("}", "")
         allowed = {A: {410}, B: {404}, C_F05: {404}, C_AUDIT: {404}, DOCS: {404}, C_KEEP: {200, 405},
                    D_AUTH: {404, 405}, D_ME: {404, 405}, D_OPT: {404, 405},
-                   D_COACH: {404, 405}}[category]
+                   D_COACH: {404, 405}, D_PF: {404, 405}}[category]
         assert statuses[path] <= allowed, (path, statuses[path])
 
 

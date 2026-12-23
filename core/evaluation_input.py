@@ -1,5 +1,6 @@
 """R1-D1A — Evaluation Input Contract : provenance exacte et projection
-évaluateur d'UN CognitiveEvent finalized (Décrypter ; Éducation : J3-D3 ; Coach : J3-E).
+évaluateur d'UN CognitiveEvent finalized (Décrypter ; Éducation : J3-D3 ;
+Coach : J3-E ; Portefeuille : J3-F).
 
 Point d'entrée : build_evaluation_input(db, event_id=...) ->
 EvaluationInputBundle. Module 100 % LECTURE : aucun INSERT, UPDATE, DELETE,
@@ -57,10 +58,10 @@ J3-D3 — une provenance PAR SURFACE, choisie par event_origin, jamais une
 restriction levée :
 
 - Décrypter : contrat ci-dessus inchangé ; mêmes snapshots, mêmes empreintes.
-  Une aide venue d'Éducation ou de Coach doit être le texte exact d'une réponse
+  Une aide venue d'une surface conversationnelle doit être le texte exact d'une réponse
   nommée par la livraison du tour, affichée au même utilisateur AVANT la
-  réception du message (external_support v3 ; v2, antérieure à Coach :
-  Éducation seulement) ; toute autre aide, liée à cet event.
+  réception du message (external_support v4 ; v3, antérieure à
+  Portefeuille : Éducation et Coach ; v2, antérieure à Coach : Éducation seulement) ; toute autre aide, liée à cet event.
 - Éducation (education-event-builder-v1 / education-event-admission-v1) :
   aucune table de liens ; la preuve est la livraison canonique elle-même. La
   tâche doit être la fin exacte d'une réponse Éducation affichée qui l'a
@@ -73,6 +74,10 @@ restriction levée :
 - Coach (coach-event-builder-v1 / coach-event-admission-v1, J3-E) : exactement
   le contrat d'Éducation, sur ses seules livraisons, sous ses versions et ses
   clés. Aucune livraison d'une surface ne prouve un event de l'autre.
+- Portefeuille (portfolio-event-builder-v1 / portfolio-event-admission-v1,
+  J3-F) : même contrat, plus le contexte factuel. Celui de la tâche doit être
+  EXACTEMENT celui que porte la livraison qui l'a posée ; il est relu là, jamais
+  recalculé. L'évaluateur le reçoit dans "stimulus" sans identifiant ni date.
 - Exclusion (ExcludedFromEvaluation) : une livraison du tour, du stimulus ou
   d'une aide capturée qui porte private_metadata.evaluation_exclusion
   (réponse Décrypter personnalisée, aide à l'affichage non confirmé) rend
@@ -117,16 +122,28 @@ COACH_EVENT_BUILDER_VERSION = "coach-event-builder-v1"
 COACH_ADMISSION_VERSION = "coach-event-admission-v1"
 COACH_CAPTURE_VERSION = "coach-cognitive-runtime-v1"
 COACH_SURFACE = "coach"
+# Portefeuille (J3-F) : même contrat, plus un contexte factuel figé.
+PORTFOLIO_EVENT_ORIGIN = "portfolio"
+PORTFOLIO_EVENT_BUILDER_VERSION = "portfolio-event-builder-v1"
+PORTFOLIO_ADMISSION_VERSION = "portfolio-event-admission-v1"
+PORTFOLIO_CAPTURE_VERSION = "portfolio-cognitive-runtime-v1"
+PORTFOLIO_SURFACE = "portfolio"
+PORTFOLIO_CONTEXT_VERSION = "portfolio-context-v1"
+FACTS_KEY = "portfolio_context"
 # event_origin -> (surface, version de capture) des surfaces conversationnelles.
 CONVERSATIONS = MappingProxyType({EDUCATION_EVENT_ORIGIN: (EDUCATION_SURFACE, EDUCATION_CAPTURE_VERSION),
-                                  COACH_EVENT_ORIGIN: (COACH_SURFACE, COACH_CAPTURE_VERSION)})
-SUPPORT_ATTRIBUTION_VERSION = "cross-surface-support-v3"
+                                  COACH_EVENT_ORIGIN: (COACH_SURFACE, COACH_CAPTURE_VERSION),
+                                  PORTFOLIO_EVENT_ORIGIN: (PORTFOLIO_SURFACE, PORTFOLIO_CAPTURE_VERSION)})
+SUPPORT_ATTRIBUTION_VERSION = "cross-surface-support-v4"
 # Version d'attribution -> surfaces dont une aide peut soutenir un tour Décrypter.
 EXTERNAL_SUPPORT_SURFACES = MappingProxyType({"cross-surface-support-v2": (EDUCATION_SURFACE,),
-                                              SUPPORT_ATTRIBUTION_VERSION: (EDUCATION_SURFACE, COACH_SURFACE)})
+                                              "cross-surface-support-v3": (EDUCATION_SURFACE, COACH_SURFACE),
+                                              SUPPORT_ATTRIBUTION_VERSION: (EDUCATION_SURFACE, COACH_SURFACE,
+                                                                            PORTFOLIO_SURFACE)})
 EXCLUSION_KEY = "evaluation_exclusion"
 GUIDED_EXCLUSION = "guided_response"
-_VISIBLE_FIELD = MappingProxyType({SUPPORTED_SURFACE: "analysis", EDUCATION_SURFACE: "response", COACH_SURFACE: "response"})
+_VISIBLE_FIELD = MappingProxyType({SUPPORTED_SURFACE: "analysis", EDUCATION_SURFACE: "response", COACH_SURFACE: "response",
+                                   PORTFOLIO_SURFACE: "response"})
 
 # event_origin -> (builder, admission, schéma) : seules combinaisons évaluables.
 SUPPORTED_EVENT_VERSIONS = MappingProxyType({
@@ -135,6 +152,8 @@ SUPPORTED_EVENT_VERSIONS = MappingProxyType({
     EDUCATION_EVENT_ORIGIN: (EDUCATION_EVENT_BUILDER_VERSION, EDUCATION_ADMISSION_VERSION,
                              SUPPORTED_EVENT_SCHEMA_VERSION),
     COACH_EVENT_ORIGIN: (COACH_EVENT_BUILDER_VERSION, COACH_ADMISSION_VERSION, SUPPORTED_EVENT_SCHEMA_VERSION),
+    PORTFOLIO_EVENT_ORIGIN: (PORTFOLIO_EVENT_BUILDER_VERSION, PORTFOLIO_ADMISSION_VERSION,
+                             SUPPORTED_EVENT_SCHEMA_VERSION),
 })
 
 FINALIZED = "finalized"
@@ -259,12 +278,30 @@ def _validate_stimulus(event_id, stimulus) -> dict:
     return dict(stimulus)
 
 
-def _validate_conversation_stimulus(event_id, stimulus) -> dict:
-    if type(stimulus) is not dict or set(stimulus) != CONVERSATION_STIMULUS_KEYS:
+def _validate_conversation_stimulus(event_id, stimulus, keys: frozenset = CONVERSATION_STIMULUS_KEYS) -> dict:
+    if type(stimulus) is not dict or set(stimulus) != keys:
         _invalid(event_id, "stimulus_snapshot : structure non supportée")
     _text(event_id, stimulus["visible_content"], "stimulus_snapshot.visible_content")
     _uuid_text(event_id, stimulus["assistant_turn_id"], "stimulus_snapshot.assistant_turn_id")
+    if FACTS_KEY in keys:
+        facts = stimulus[FACTS_KEY]
+        if type(facts) is not dict or type(facts.get("positions")) is not list or type(facts.get("theses")) is not list:
+            _invalid(event_id, f"stimulus_snapshot.{FACTS_KEY} : structure non supportée")
+        if facts.get("version") != PORTFOLIO_CONTEXT_VERSION:
+            raise UnsupportedEvaluationInputVersion(f"event {event_id} : contexte de portefeuille non supporté")
     return dict(stimulus)
+
+
+def _evaluator_stimulus(stimulus: dict) -> dict:
+    """Projection de la tâche : aucun identifiant interne, aucun horodatage."""
+    projection = {key: value for key, value in stimulus.items() if key != "assistant_turn_id"}
+    if FACTS_KEY in projection:
+        facts = {k: v for k, v in projection[FACTS_KEY].items() if k not in ("version", "read_at")}
+        facts["positions"] = [{k: v for k, v in p.items() if k not in ("position_id", "position_revision")}
+                              for p in facts["positions"]]
+        facts["theses"] = [{k: v for k, v in t.items() if k != "thesis_id"} for t in facts["theses"]]
+        projection[FACTS_KEY] = facts
+    return projection
 
 
 def _validate_contribution(event_id, index: int, item, surface: str = SUPPORTED_SURFACE) -> dict:
@@ -441,7 +478,7 @@ def _check_not_excluded(db, event: CognitiveEvent) -> None:
 
 def _check_conversation_provenance(db, event: CognitiveEvent, stimulus: dict, contributions: list,
                                    catalog: list) -> dict:
-    """Éducation ou Coach : preuve par les livraisons canoniques de LEUR surface
+    """Éducation, Coach ou Portefeuille : preuve par les livraisons canoniques de LEUR surface
     (voir le module). Lecture seule. Retourne contribution_id -> capture_version."""
     own_surface, capture_version = CONVERSATIONS[event.event_origin]
     version_key = f"{own_surface}_capture_version"
@@ -465,7 +502,8 @@ def _check_conversation_provenance(db, event: CognitiveEvent, stimulus: dict, co
     if (metadata.get(version_key) != capture_version
             or metadata.get(f"{own_surface}_task_state") != "new" or type(offset) is not int
             or opening.conversation_key != event.conversation_key
-            or text[offset:].strip() != stimulus["visible_content"]):
+            or text[offset:].strip() != stimulus["visible_content"]
+            or metadata.get(FACTS_KEY) != stimulus.get(FACTS_KEY)):
         _invalid(event.id, "tâche différente de celle posée par la réponse affichée")
     for item in contributions:
         turn = turns[item["contribution_id"]]
@@ -504,7 +542,11 @@ def build_evaluation_input(db, *, event_id: uuid.UUID) -> EvaluationInputBundle:
     conversation = CONVERSATIONS.get(event.event_origin)  # None : Décrypter
     surface = SUPPORTED_SURFACE if conversation is None else conversation[0]
     _check_not_excluded(db, event)
-    stimulus = (_validate_conversation_stimulus if conversation else _validate_stimulus)(event.id, event.stimulus_snapshot)
+    if conversation is None:
+        stimulus = _validate_stimulus(event.id, event.stimulus_snapshot)
+    else:
+        stimulus = _validate_conversation_stimulus(event.id, event.stimulus_snapshot, CONVERSATION_STIMULUS_KEYS | (
+            {FACTS_KEY} if surface == PORTFOLIO_SURFACE else frozenset()))
     contributions = [_validate_contribution(event.id, index, item, surface)
                      for index, item in enumerate(event.user_work_snapshot)]
     if len({item["contribution_id"] for item in contributions}) != len(contributions):
@@ -580,7 +622,7 @@ def build_evaluation_input(db, *, event_id: uuid.UUID) -> EvaluationInputBundle:
     }
     evaluator_payload = {
         "event_token": EVENT_TOKEN,
-        "stimulus": {key: value for key, value in stimulus.items() if key != "assistant_turn_id"},
+        "stimulus": _evaluator_stimulus(stimulus),
         "contributions": [
             {
                 "contribution_token": contribution_tokens[item["contribution_id"]],

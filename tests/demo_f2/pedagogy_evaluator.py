@@ -23,9 +23,9 @@ import json
 
 from core.capability_mapper import SYSTEM_PROMPT_V3 as D1D_SYSTEM
 from core.evaluation_runtime import ProviderError
-from core.local_evaluator import COACH_SYSTEM_PROMPT, EvaluatorRequest
+from core.local_evaluator import COACH_SYSTEM_PROMPT, PORTFOLIO_SYSTEM_PROMPT, EvaluatorRequest
 from core.local_evaluator import SYSTEM_PROMPT_V2 as D1B_SYSTEM
-from tests.demo_f2.simulators import COACH_POINTS, HELP_ON_MOAT, POINTS
+from tests.demo_f2.simulators import COACH_POINTS, HELP_ON_MOAT, POINTS, PORTFOLIO_POINTS
 
 MODEL_ID = "oryx-demo-simulated-evaluator"
 
@@ -94,6 +94,22 @@ BRUNO_FROM_COACH = ("Ça dépend de ce que ce client achetait. S'il commandait d
                     "dixième de ses ventes ; s'il venait une fois par mois, presque rien. Je multiplierais ses passages par son "
                     "tarif avant de répondre.")
 THESIS_HELP, COACH_VOLUME_HELP = "la raison d'acheter n'existe plus", "Ce qui compte pour ta décision est ce qu'ils achetaient"
+
+# J3-F : réponses aux questions de Portefeuille (simulators.PORTFOLIO_TASKS).
+ALICE_LINKS = ("Orexia et Velunor n'ont pas le même secteur, mais je les ai achetées avec la même attente : que les usines tournent. "
+               "Si elles ralentissent deux ans, Orexia perd des abonnements et Velunor vend moins d'électricité. Le fonds ne "
+               "me protège pas vraiment, il détient les deux. Kambrel, elle, vend à des gens qui mangent de toute façon : "
+               "c'est la ligne qui tiendrait.")
+ALICE_SECTORS = ("Velunor est dans l'énergie et Kambrel dans l'alimentation : ce sont deux secteurs différents, donc rien ne peut "
+                 "les toucher en même temps.")
+BRUNO_LINKS = ("J'ai écrit une phrase par ligne, comme pour choisir un nouvel achat. Orexia a besoin d'usines équipées, Velunor "
+               "d'usines qui consomment : les deux phrases disent presque la même chose. Si cette attente est déçue, elles "
+               "reculent ensemble, et Kambrel non.")
+BRUNO_WEIGHT = ("Si Orexia perd 30 %, je perds environ 16 % du total à cause d'elle seule. Son poids ne rend pas ma thèse fausse, "
+                "mais une erreur sur elle me coûte bien plus qu'une erreur sur Kambrel. Je l'accepte, en le sachant.")
+CHLOE_FUND = "J'ai un fonds et trois secteurs, donc je suis diversifiée."
+CHLOE_REPORT_COPY = "Les lignes qui ne bougent pas comptent autant que les autres."
+PHRASE_HELP = "Deux phrases qui se ressemblent signalent une attente commune"
 FIXED_COSTS_HELP, BIG_CLIENT_HELP = "les coûts fixes restent", "un grand site compte plus qu'un petit"
 
 
@@ -176,6 +192,28 @@ JUDGEMENTS = {
         "C4", "interpret", contextualized=True, substantive=True, mechanism=True,
         text="Estime la perte de ventes par ce que le client achetait plutôt que par le nombre de clients.",
         capabilities={"C4_B": [0, 1]}, support=("guided", COACH_VOLUME_HELP)),
+    ALICE_LINKS: _supportive(
+        "C12", "connect", contextualized=True, substantive=True, mechanism=True, strength="strong",
+        text="Relie deux lignes de secteurs différents à une même attente et suit un scénario sur les quatre lignes.",
+        capabilities={"C12_A": [1], "C12_B": [0, 1], "C12_C": [0, 1]}),
+    ALICE_SECTORS: {
+        "competency_code": "C12", "action": "interpret", "elicitation_mode": "prompted", "polarity": "contradictory",
+        "evidence_strength": "medium", "contradiction_scope": "application", "error_type": "conceptual",
+        "stage_basis": None, "capabilities": {"C12_B": [1]},
+        "observation_text": "Conclut de secteurs différents à l'absence de tout risque commun."},
+    BRUNO_LINKS: _supportive(
+        "C12", "connect", contextualized=True, substantive=True, mechanism=True,
+        text="Applique une méthode reçue à ses propres lignes et en tire celles qui reculeraient ensemble.",
+        capabilities={"C12_B": [0, 1], "C12_C": [0, 1]}, support=("guided", PHRASE_HELP)),
+    BRUNO_WEIGHT: _supportive(
+        "C3", "interpret", contextualized=True, substantive=True, mechanism=True,
+        text="Chiffre ce qu'un poids dominant fait subir à l'ensemble sans le confondre avec la solidité de la thèse.",
+        capabilities={"C3_A": [0, 1], "C3_C": [0]}),
+    CHLOE_FUND: {
+        "competency_code": "C3", "action": "interpret", "elicitation_mode": "prompted", "polarity": "contradictory",
+        "evidence_strength": "medium", "contradiction_scope": "comprehension", "error_type": "conceptual",
+        "stage_basis": None, "capabilities": {"C3_B": [0]},
+        "observation_text": "Tient un fonds et le nombre de secteurs pour une diversification."},
     BRUNO_UNCONFIRMED: _supportive(  # jamais atteint : l'événement est exclu avant l'évaluateur
         "C6", "interpret", contextualized=True, substantive=True, mechanism=True, strength="strong",
         text="Applique l'effet des coûts fixes à la salle de sport.", capabilities={"C6_C": [0, 1]}),
@@ -190,6 +228,8 @@ def _holding(text, contribution, supports) -> str | None:
 
 
 def _copied_competency(text) -> str:
+    if any(text in explained for _, explained in list(PORTFOLIO_POINTS.values())[2:]):
+        return "C12"
     if text in HELP_ON_MOAT or text in COACH_POINTS["Moteur de revenus"][1]:
         return "C4"
     return "C11" if text in POINTS["Risques, hypothèses critiques & falsifiabilité"][1] else "C6"
@@ -256,7 +296,8 @@ class SimulatedEvaluator:
 
     def complete(self, request: EvaluatorRequest) -> str:
         self.calls += 1
-        answer = {D1B_SYSTEM: _d1b, COACH_SYSTEM_PROMPT: _d1b, D1D_SYSTEM: _d1d}.get(request.system)
+        answer = {D1B_SYSTEM: _d1b, COACH_SYSTEM_PROMPT: _d1b, PORTFOLIO_SYSTEM_PROMPT: _d1b,
+                  D1D_SYSTEM: _d1d}.get(request.system)
         if answer is None:
             raise ProviderError("prompt inconnu du fournisseur simulé")
         return json.dumps(answer(json.loads(request.user)), ensure_ascii=False)

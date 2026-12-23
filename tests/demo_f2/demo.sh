@@ -52,7 +52,7 @@ state_files=("$DEMO_STATE_MARKER" database_url keys.json invitations.json outbox
              guidance_report.json guidance_comparison.md decrypter_report.json decrypter_comparison.md
              education_report.json education_comparison.md
              bidirectional_state.json bidirectional_report.json bidirectional_comparison.md
-             coach_report.json coach_comparison.md)
+             coach_report.json coach_comparison.md portfolio_report.json portfolio_comparison.md)
 
 server_active() {
   # 0 : serveur actif ; 1 : aucun ; autre : indéterminé (traité comme actif).
@@ -101,14 +101,18 @@ case "${1:-}" in
   coach)
     "${run[@]}" "$python" -m tests.demo_f2.coach
     ;;
-  bidirectional-browser|coach-browser)
+  portfolio)
+    "${run[@]}" "$python" -m tests.demo_f2.portfolio
+    ;;
+  bidirectional-browser|coach-browser|portfolio-browser)
     # Opérateur (préparation, puis évaluation) et navigateur alternent.
     "${run[@]}" "$python" -m tests.demo_f2.bidirectional prepare
+    [[ "$1" != portfolio-browser ]] || "${run[@]}" "$python" -m tests.demo_f2.portfolio theses
     "$0" "${1%-browser}-page" avant
     "${run[@]}" "$python" -m tests.demo_f2.bidirectional evaluate
     "$0" "${1%-browser}-page" apres
     ;;
-  browser|bidirectional-page|coach-page|decrypter-browser|education-browser)
+  browser|bidirectional-page|coach-page|portfolio-page|decrypter-browser|education-browser)
     script="${1%-browser}"  # browser, decrypter ou education
     script="${script%-page}"
     # Outil local hors CI : Node et le module playwright de la machine.
@@ -146,7 +150,7 @@ print('https://localhost:%s/demo-f2/#invitation=%s' % (os.environ['ORYX_DEMO_POR
     rmdir -- "$state" 2>/dev/null || echo "répertoire d'état non vide (fichiers étrangers à la démonstration) : laissé en place" >&2
     ;;
   *)
-    echo "usage: tests/demo_f2/demo.sh up|check|pedagogy|profiles|guidance|decrypter|education|browser|decrypter-browser|education-browser|bidirectional|bidirectional-browser|coach|coach-browser|invitation NAME|otp EMAIL|down|destroy" >&2
+    echo "usage: tests/demo_f2/demo.sh up|check|pedagogy|profiles|guidance|decrypter|education|browser|decrypter-browser|education-browser|bidirectional|bidirectional-browser|coach|coach-browser|portfolio|portfolio-browser|invitation NAME|otp EMAIL|down|destroy" >&2
     exit 2
     ;;
 esac

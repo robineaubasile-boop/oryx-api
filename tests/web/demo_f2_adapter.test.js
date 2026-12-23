@@ -101,6 +101,10 @@ function fakeF2(script = {}) {
 			assistant_turn_id: call.body.client_turn_id, delivery_status: 'pending' });
 		if (p === '/api/v2/me/coach/turns') return jsonResponse(200, { response: 'Réponse Coach à : ' + call.body.question,
 			assistant_turn_id: call.body.client_turn_id, delivery_status: 'pending' });
+		if (p === '/api/v2/me/portfolio-analysis/turns') return jsonResponse(200, { assistant_turn_id: call.body.client_turn_id,
+			delivery_status: 'pending', response: call.body.context ? 'Réponse Portefeuille à : ' + call.body.question
+				: 'SITUATION\n\nFaits lus par F2.\n-----\nÀ RETENIR\n\nUne <question> ?' });
+		if (p === '/api/v2/me/portfolio-analysis/ack') return jsonResponse(200, { assistant_turn_id: call.body.assistant_turn_id, delivery_status: 'delivered' });
 		if (p === '/api/v2/me/coach/ack') return jsonResponse(200, { assistant_turn_id: call.body.assistant_turn_id, delivery_status: 'delivered' });
 		if (p === '/api/v2/me/education/ack') return jsonResponse(200, { assistant_turn_id: call.body.assistant_turn_id, delivery_status: 'delivered' });
 		if (p === '/api/v2/me/decryptage/ack') return jsonResponse(200, { assistant_turn_id: call.body.assistant_turn_id, delivery_status: 'delivered' });
@@ -310,7 +314,7 @@ test('fonctions sans route F2 : refus local, AUCUNE requête réseau, aucun repl
 	const refusedBefore = t.demo().refused.length;
 	const attempts = [
 		['POST', '/web-chat'], ['POST', '/checklist'], ['GET', '/web-v2/fx-rate?from=USD&to=EUR'],
-		['POST', '/web-v2/portfolio-analyze'], ['DELETE', `/api/user/${LEGACY_USER}/theses/ORXA.PA`],
+		['DELETE', `/api/user/${LEGACY_USER}/theses/ORXA.PA`],
 		['GET', `/api/user/${LEGACY_USER}?x=1`], ['GET', 'https://example.invalid/data'], ['GET', '/health'],
 	];
 	for (const [method, url] of attempts) {
@@ -509,6 +513,56 @@ test('Coach : même texte inséré dans la vue Éducation -> jamais un affichage
 	t.window.eval(`addMessage('msgs-education', ${JSON.stringify(reply.response)}, 'assistant', 'coach')`);
 	await new Promise(resolve => setTimeout(resolve, 2300));
 	assert.ok(!t.calls.some(c => c.path.endsWith('/coach/ack') || c.path.endsWith('/education/ack')));
+});
+
+test('Portefeuille : rapport F2 sans le résumé du navigateur, ACK après affichage, réponse facultative', async () => {
+	const t = mount();
+	await waitFor(() => t.demo() && t.demo().isReady());
+	await settle();
+	const sent = () => t.calls.filter(c => c.path.startsWith('/api/v2/me/portfolio-analysis/'));
+	const kinds = () => sent().map(c => c.path.split('/').pop()).join();
+	// Aucun cours dans la vue : le total n'est jamais présenté comme nul.
+	assert.match(await waitFor(() => /indisponible/.test(t.document.querySelector('.portfolio-summary-value').textContent)
+		&& t.document.querySelector('.portfolio-summary-value').textContent), /^indisponible/);
+	t.document.getElementById('pf-analyze-btn').click();
+	await waitFor(() => kinds() === 'turns,ack');
+	const [report, ack] = sent();
+	assert.deepStrictEqual(Object.keys(report.body).sort(), ['client_turn_id', 'context', 'conversation_key', 'question']);
+	assert.strictEqual(report.body.context, '');
+	assert.ok(!JSON.stringify(report.body).includes('ORXA'));  // résumé calculé par web-v2 : jamais transmis
+	assert.deepStrictEqual(ack.body, { conversation_key: report.body.conversation_key, assistant_turn_id: report.body.client_turn_id });
+	const reply = async (text, expected) => {
+		t.document.querySelector('#oryx-demo-f2-exchange textarea').value = text;
+		t.document.querySelector('#oryx-demo-f2-exchange button').click();
+		await waitFor(() => kinds() === expected);
+	};
+	assert.strictEqual(t.document.querySelectorAll('#oryx-demo-f2-exchange').length, 1);
+	await reply('   ', 'turns,ack');  // message vide : rien n'est envoyé
+	await reply('Mon <b>idée</b>', 'turns,ack,turns,ack');
+	assert.strictEqual(sent()[2].body.question, 'Mon <b>idée</b>');
+	assert.strictEqual(sent()[2].body.conversation_key, report.body.conversation_key);
+	assert.ok(sent()[2].body.context.endsWith('[USER] Analyse mon portefeuille comme un ensemble.'));
+	assert.deepStrictEqual([...t.document.querySelectorAll('#oryx-demo-f2-exchange .msg')].map(n => n.textContent),
+		['Mon <b>idée</b>', 'Réponse Portefeuille à : Mon <b>idée</b>']);  // texte échappé
+	assert.ok(!t.document.querySelector('#oryx-demo-f2-exchange .msg b'));
+	// Nouveau rapport : nouvelle conversation, sans historique.
+	t.document.getElementById('pf-analyze-btn').click();
+	await waitFor(() => kinds() === 'turns,ack,turns,ack,turns,ack');
+	assert.notStrictEqual(sent()[4].body.conversation_key, report.body.conversation_key);
+	assert.strictEqual(sent()[4].body.context, '');
+	assert.ok(!JSON.stringify(t.storage()).includes('idée'));
+	assertOnlyF2(t.calls);
+});
+
+test('Portefeuille : réponse F2 en échec -> message, aucun ACK, aucune zone de réponse', async () => {
+	const t = mount({ script: { 'POST /api/v2/me/portfolio-analysis/turns': () => jsonResponse(503, { error: 'provider_unavailable' }) } });
+	await waitFor(() => t.demo() && t.demo().isReady());
+	await settle();
+	t.document.getElementById('pf-analyze-btn').click();
+	await waitFor(() => /réessaie/.test(t.document.getElementById('pf-analysis-zone').textContent));
+	assert.ok(!t.document.querySelector('.portfolio-analysis') && !t.document.getElementById('oryx-demo-f2-exchange'));
+	assert.ok(!t.calls.some(c => c.path.endsWith('/portfolio-analysis/ack')));
+	assertOnlyF2(t.calls);
 });
 
 test('/web-chat : une session d\u2019aucune vue connue reste refusée localement', async () => {

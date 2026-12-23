@@ -971,7 +971,7 @@ def _delivery_request_fingerprint(candidate) -> str:
 
 
 def _help_at_reception(db, user_id: str, operation) -> css.HelpReading:
-    """J3-D3, J3-E : aides Éducation et Coach affichées quand le message a été REÇU. Une
+    """J3-D3 à J3-F : aides Éducation, Coach et Portefeuille affichées quand le message a été REÇU. Une
     réponse Décrypter de la conversation confirmée depuis (reprise d'un tour,
     autre onglet) rend le contexte propre du message incertain."""
     conversation_key = operation.candidate.turn.conversation_key
@@ -984,7 +984,7 @@ def _help_at_reception(db, user_id: str, operation) -> css.HelpReading:
 
 def _attributed_metadata(metadata, operation, help_reading) -> dict:
     """private_metadata historique, plus (J3-D3) la provenance des aides
-    Éducation et Coach et les motifs d'exclusion. Rien de cela : dict historique."""
+    Éducation, Coach et Portefeuille et les motifs d'exclusion. Rien de cela : dict historique."""
     exclusions = ([css.GUIDED_RESPONSE] if operation.candidate.guided else []) \
         + ([help_reading.exclusion] if help_reading.exclusion is not None else []) \
         + ([css.UNORDERED_TURN] if operation.overtaken else [])
@@ -1127,7 +1127,7 @@ def _read_pedagogical_context(db, user_id: str, operation: PedagogicalContextRea
 
 
 # --------------------------------------------------------------------------
-# J3-D3, J3-E : tour Éducation ou Coach
+# J3-D3, J3-E, J3-F : tour Éducation, Coach ou Portefeuille
 # --------------------------------------------------------------------------
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -1173,7 +1173,8 @@ def _record_education_turn(db, user_id: str, operation: EducationTurnRecording, 
                 question=turn.question, context=turn.context, surface=turn.surface),
             visible_content_fingerprint=ad.visible_content_fingerprint(turn.response),
             response_payload={"response": turn.response},
-            private_metadata=prepared.private_metadata(turn.task_state, turn.task_offset),
+            private_metadata=prepared.private_metadata(turn.task_state, turn.task_offset,
+                                                        None if turn.facts is None else json.loads(turn.facts)),
             delivery_schema_version=ad.ASSISTANT_DELIVERY_SCHEMA_VERSION)
     except ad.AssistantDeliveryOwnershipConflict:
         return contracts.ABSENT

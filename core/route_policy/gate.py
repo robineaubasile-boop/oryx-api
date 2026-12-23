@@ -70,7 +70,8 @@ NO_STORE_HEADERS = (
 _CLOSED_CATEGORIES = frozenset({registry.DISABLED, registry.PUBLIC_PENDING_F05, registry.PUBLIC_PENDING_AUDIT,
                                 registry.FRAMEWORK_DOCS})
 _FORWARD = {registry.F2_AUTH: FORWARD_F2_AUTH, registry.F2_PERSONAL: FORWARD_F2_PERSONAL,
-            registry.F2_PERSONAL_OPTIONAL: FORWARD_F2_PERSONAL, registry.F2_PERSONAL_COACH: FORWARD_F2_PERSONAL}
+            registry.F2_PERSONAL_OPTIONAL: FORWARD_F2_PERSONAL, registry.F2_PERSONAL_COACH: FORWARD_F2_PERSONAL,
+            registry.F2_PERSONAL_PORTFOLIO_ANALYSIS: FORWARD_F2_PERSONAL}
 
 
 class RouteGateConfigError(ValueError):
@@ -177,7 +178,8 @@ class RoutePolicyGate:
         self._downstream = {
             FORWARD_F2_AUTH: _validate_downstream(f2_auth_app, (registry.F2_AUTH,), "f2_auth_app"),
             FORWARD_F2_PERSONAL: _validate_downstream(
-                f2_personal_app, (registry.F2_PERSONAL, registry.F2_PERSONAL_OPTIONAL, registry.F2_PERSONAL_COACH),
+                f2_personal_app, (registry.F2_PERSONAL, registry.F2_PERSONAL_OPTIONAL, registry.F2_PERSONAL_COACH,
+                                  registry.F2_PERSONAL_PORTFOLIO_ANALYSIS),
                 "f2_personal_app"),
         }
 

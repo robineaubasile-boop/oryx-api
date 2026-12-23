@@ -214,10 +214,10 @@ def test_one_primary_competency_and_at_most_one_secondary(found, accepted):
     common = le.validate_local_evaluation_result_v3(raw, payload)
     assert len(common) == len(found)  # contrat commun : inchangé, toujours plus large
     if accepted:
-        assert le.validate_coach_evaluation_result(raw, payload) == common
+        assert le.validate_single_primary_evaluation_result(raw, payload) == common
     else:
         with pytest.raises(le.EvaluationOutputInvalid):
-            le.validate_coach_evaluation_result(raw, payload)
+            le.validate_single_primary_evaluation_result(raw, payload)
 
 
 def test_the_coach_request_carries_its_doctrine_and_the_common_data():

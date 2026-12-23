@@ -172,10 +172,15 @@ class F2Resources:
 
     coach (J3-E) : True monte les routes Coach facultatives ; False par défaut,
     mêmes règles. education_capture vaut alors pour les deux surfaces : une aide
-    affichée par l'une ne peut pas rester inconnue de l'autre."""
+    affichée par l'une ne peut pas rester inconnue de l'autre.
+
+    portfolio_analysis (J3-F) : True monte les routes facultatives d'analyse du
+    portefeuille ; False par défaut, mêmes règles, même capture. portfolio_market :
+    source de cours de ces seules routes, None par défaut (valeurs indisponibles) ;
+    aucun fournisseur réel n'existe."""
 
     __slots__ = ("engine", "supabase", "mailer", "eodhd", "fmp", "claude", "guidance", "education",
-                 "education_capture", "coach", "_owner")
+                 "education_capture", "coach", "portfolio_analysis", "portfolio_market", "_owner")
 
     def __init__(self, owner: ResourceOwner, **resources):
         self._owner = owner
@@ -185,6 +190,8 @@ class F2Resources:
         self.education = resources.get("education") is True
         self.education_capture = resources.get("education_capture") is True
         self.coach = resources.get("coach") is True
+        self.portfolio_analysis = resources.get("portfolio_analysis") is True
+        self.portfolio_market = resources.get("portfolio_market")
 
     def __repr__(self) -> str:
         return "F2Resources(<private>)"

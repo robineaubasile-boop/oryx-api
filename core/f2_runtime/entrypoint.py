@@ -163,22 +163,25 @@ def compose_f2(config, resources, submitter):
         allowed_origins=config.allowed_origins, submitter=submitter)
     # J3-D2 : route Éducation facultative, jamais activée par build_f2_resources ;
     # même transport, même modèle configuré et même accompagnement que Décrypter.
-    # J3-E : Coach, mêmes règles, même capture.
-    education, coach = (EducationHttpConfig(claude=resources.claude, model=config.decryptage_model,
-                                            guidance=resources.guidance,
-                                            capture=resources.education_capture) if enabled else None
-                        for enabled in (resources.education, resources.coach))
+    # J3-E : Coach, mêmes règles, même capture. J3-F : Portefeuille, de même, avec sa source de cours.
+    education, coach, portfolio_analysis = (
+        EducationHttpConfig(claude=resources.claude, model=config.decryptage_model, guidance=resources.guidance,
+                            capture=resources.education_capture, market=market) if enabled else None
+        for enabled, market in ((resources.education, None), (resources.coach, None),
+                                (resources.portfolio_analysis, resources.portfolio_market)))
     personal = build_isolated_personal_app(
         engine=resources.engine, keyring=config.keyring, allowed_origins=config.allowed_origins,
         csrf_keyring=config.csrf_keyring, portfolio_keyring=config.portfolio_keyring,
         decryptage=DecryptageHttpConfig(decryptage_keyring=config.decryptage_keyring, eodhd=resources.eodhd,
                                         fmp=resources.fmp, claude=resources.claude, model=config.decryptage_model,
                                         guidance=resources.guidance),
-        education=education, coach=coach, submitter=submitter)
+        education=education, coach=coach, portfolio_analysis=portfolio_analysis, submitter=submitter)
     verify_composition(auth, registry.F2_AUTH, submitter, "auth")
     verify_composition(personal, registry.F2_PERSONAL, submitter, "personnel",
                        optional=tuple(category for category, mounted in ((registry.F2_PERSONAL_OPTIONAL, education),
-                                                                         (registry.F2_PERSONAL_COACH, coach))
+                                                                         (registry.F2_PERSONAL_COACH, coach),
+                                                                         (registry.F2_PERSONAL_PORTFOLIO_ANALYSIS,
+                                                                          portfolio_analysis))
                                       if mounted is not None))
     return RoutePolicyGate(f2_auth_app=auth, f2_personal_app=personal), auth, personal
 

@@ -30,8 +30,12 @@ n'est montée que si la composition fournit un EducationHttpConfig
   n'est pas structuré en tours : il n'est pas transmis aux classificateurs.
 - Surface (J3-E). ConversationSurface réunit ce qui distingue Coach d'Éducation
   dans un tour : prompt et message de la surface, articulation, protocole de
-  tâche, nom journalisé. Coach : core/authz_f2/coach_generation.py. Le
-  déroulement, les budgets, les refus et les relectures F2 sont les mêmes.
+  tâche, nom journalisé. Coach : core/authz_f2/coach_generation.py ;
+  Portefeuille (J3-F) : core/authz_f2/portfolio_generation.py. Le déroulement, les budgets, les refus et les relectures F2 sont les mêmes.
+- Faits (J3-F). Une surface peut lire un contexte factuel sous l'autorisation du
+  principal (load_facts), une seule fois, juste avant le générateur. Le même
+  texte est donné au générateur, affiché et enregistré : ce qui change ensuite
+  dans la base ne le change pas.
 """
 import logging
 import time
@@ -63,12 +67,18 @@ En cas de tension entre les règles d'Éducation ci-dessus et les consignes d'ac
 @dataclass(frozen=True, slots=True)
 class ConversationSurface:
     """name : surface de livraison ; build_system : (méthode canonique ou None,
-    niveau du profil) -> prompt ; build_user : (question, contexte) -> message."""
+    niveau du profil) -> prompt ; build_user : (question, contexte) -> message.
+
+    J3-F : load_facts : (lecture F2, appel borné du marché) -> texte des faits ;
+    build_user reçoit alors aussi ces faits, et opening : (faits, contexte) ->
+    texte du serveur placé avant la réponse. None : surface sans faits."""
     name: str
     build_system: object
     build_user: object
     articulation: str
     protocol: str
+    load_facts: object = None
+    opening: object = None
 
 
 EDUCATION = ConversationSurface("education", build_system_prompt, build_user_message, ARTICULATION, ecap.PROTOCOL)
@@ -136,7 +146,7 @@ class EducationOrchestrator:
 
     def answer(self, credential, generation_id, question: str, context: str, record=None) -> EducationOutcome:
         """question et context : déjà bornés (normalize_texts) par la couche
-        HTTP. record (J3-D3) : TaskReply -> commande d'enregistrement ; text
+        HTTP. record (J3-D3) : (TaskReply, faits ou None) -> commande d'enregistrement ; text
         est alors la vue enregistrée, sinon le texte de la réponse."""
         try:
             outcome = EducationOutcome(ANSWERED, text=_Run(self, credential, generation_id).perform(
@@ -246,10 +256,15 @@ class _Run:
         level = self._profile().level  # session revalidée après les classificateurs
         method = lookup_method(question, context=context, allow_these_lock=False, log=False)
         system = dguid.guided_prompt(surface.build_system(method, level), guidance, surface.articulation)
-        user = surface.build_user(question, context)
+        facts, opening = None, ""
+        if surface.load_facts is None:
+            user = surface.build_user(question, context)
+        else:
+            facts = surface.load_facts(self._f2, lambda operation: self._budget.call(dg.MARKET_DATA, operation))
+            user, opening = surface.build_user(question, context, facts), surface.opening(facts, context)
         if record is not None:  # l'enregistrement revalide lui-même la session, dans sa transaction
-            return self._f2(record(self._generate(ecap.with_protocol(system, surface.protocol), user,
-                                                   ecap.split_reply)))
-        text = self._generate(system, user, validate_response).visible_text
+            reply = self._generate(ecap.with_protocol(system, surface.protocol), user, ecap.split_reply)
+            return self._f2(record(ecap.with_opening(opening, reply), facts))
+        text = opening + self._generate(system, user, validate_response).visible_text
         self._profile()  # session révoquée pendant la génération : rien n'est remis
         return text

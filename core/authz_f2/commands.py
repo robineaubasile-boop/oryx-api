@@ -121,6 +121,7 @@ core/authz_f2/decryptage_guidance.py, inactif par défaut) :
   fermé : PedagogicalContextView ou PedagogicalContextRefused
   (core.authz_f2.pedagogical_context).
 """
+import json
 import re
 import uuid
 from dataclasses import dataclass
@@ -994,11 +995,15 @@ class ReadPedagogicalGuidanceContext(Command):
 
 
 # --------------------------------------------------------------------------
-# J3-D3, J3-E : livraison et ACK d'un tour Éducation ou Coach (plan DECRYPTAGE_MUTATION)
+# J3-D3, J3-E, J3-F : livraison et ACK d'un tour Éducation, Coach ou Portefeuille (plan DECRYPTAGE_MUTATION)
 # --------------------------------------------------------------------------
 
 # Égal à core.assistant_delivery.CONVERSATION_SURFACES (vérifié par les tests).
-CONVERSATION_SURFACES = ("education", "coach")
+CONVERSATION_SURFACES = ("education", "coach", "portfolio")
+# J3-F : seule surface dont chaque tour porte un contexte factuel.
+PORTFOLIO_SURFACE = "portfolio"
+PORTFOLIO_CONTEXT_VERSION = "portfolio-context-v1"
+PORTFOLIO_CONTEXT_MAX_BYTES = 512 * 1024
 
 
 def _require_conversation_surface(surface) -> None:
@@ -1006,13 +1011,32 @@ def _require_conversation_surface(surface) -> None:
         raise ValueError("surface conversationnelle hors contrat")
 
 
+def _require_facts(surface: str, facts) -> None:
+    """Contexte factuel (J3-F) : JSON construit par le serveur
+    (portfolio_context.build_context), obligatoire pour Portefeuille, interdit
+    ailleurs."""
+    if surface != PORTFOLIO_SURFACE:
+        if facts is not None:
+            raise ValueError("contexte factuel réservé à Portefeuille")
+        return
+    try:
+        data = json.loads(facts) if type(facts) is str and len(facts.encode()) <= PORTFOLIO_CONTEXT_MAX_BYTES else None
+    except ValueError:
+        data = None
+    if type(data) is not dict or data.get("version") != PORTFOLIO_CONTEXT_VERSION \
+            or type(data.get("positions")) is not list or type(data.get("theses")) is not list:
+        raise ValueError("contexte factuel de portefeuille hors contrat")
+
+
 @dataclass(frozen=True, slots=True, repr=False)
 class RecordEducationTurn(Command):
     """Enregistre la réponse canonique d'un tour Éducation (pending) et, si
     une tâche était affichée à la réception du message, celui-ci comme
     contribution. received_at : instant SERVEUR de réception, avant toute
-    génération, jamais transmis par le client. surface (J3-E) : « education » ou
-    « coach », fixée par la route, jamais par le client. Aucun propriétaire.
+    génération, jamais transmis par le client. surface (J3-E) : « education »,
+    « coach » ou « portfolio », fixée par la route, jamais par le client. facts
+    (J3-F) : contexte factuel lu par le serveur et donné au générateur, texte
+    immuable ; Portefeuille seulement. Aucun propriétaire.
     repr() ne révèle aucun texte."""
     conversation_key: str
     client_turn_id: uuid.UUID
@@ -1023,6 +1047,7 @@ class RecordEducationTurn(Command):
     task_state: str
     task_offset: object = None
     surface: str = CONVERSATION_SURFACES[0]
+    facts: object = None
 
     def __post_init__(self):
         try:
@@ -1033,6 +1058,7 @@ class RecordEducationTurn(Command):
         if type(self.client_turn_id) is not uuid.UUID or texts != (self.question, self.context) or not self.question:
             raise ValueError("tour Éducation hors contrat")
         _require_conversation_surface(self.surface)
+        _require_facts(self.surface, self.facts)
         if type(self.received_at) is not datetime or self.received_at.utcoffset() is None:
             raise ValueError("received_at : datetime avec fuseau attendu")
         if type(self.response) is not str or not self.response.strip() or "\x00" in self.response \

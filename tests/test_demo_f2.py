@@ -260,6 +260,60 @@ def test_the_coach_browser_demo_uses_the_texts_of_the_python_demo():
     assert pedagogy_evaluator.CHLOE_COPY in simulators.POINTS[thesis][1]
 
 
+def test_the_portfolio_browser_demo_uses_the_texts_of_the_python_demo():
+    """portfolio_check.js (J3-F) : mêmes demandes, mêmes lignes, mêmes repères."""
+    import re
+
+    from tests.demo_f2 import guidance_classifiers, pedagogy_evaluator, portfolio
+
+    with open(os.path.join(REPO_ROOT, "tests", "demo_f2", "web", "portfolio_check.js"), encoding="utf-8") as handle:
+        script = handle.read()
+    for text in (guidance_classifiers.COMMON_DECRYPTER, guidance_classifiers.COMMON_EDUCATION, guidance_classifiers.COMMON_COACH,
+                 simulators.PORTFOLIO_TASKS[simulators.PORTFOLIO_REPORT], pedagogy_evaluator.ALICE_LINKS,
+                 pedagogy_evaluator.CHLOE_REPORT_COPY):
+        assert f'"{text}"' in script, text
+    assert f"'{simulators.PORTFOLIO_REPORT}'" in _adapter_source()
+    assert re.findall(r"\['([A-Z.]+)', '(\d+)'\]", script) == list(portfolio.HOLDINGS)
+    common = "Dépendances & hypothèses communes"
+    for start, points, label in (("const REVENUE", simulators.PORTFOLIO_POINTS, "Moteur de revenus"),
+                                 ("const COSTS", simulators.PORTFOLIO_POINTS, "Structure de coûts & levier opérationnel"),
+                                 ("\treport:", simulators.PORTFOLIO_POINTS, common),
+                                 ("\tdecrypter: [", simulators.POINTS, common),
+                                 ("\teducation: [", simulators.EDUCATION_POINTS, common),
+                                 ("\tcoach: [", simulators.COACH_POINTS, common)):
+        (line,) = [line for line in script.splitlines() if line.startswith(start)]
+        marks = [a or b for a, b in re.findall(r"""'([^']+)'|"([^"]+)["]""", line)]
+        assert len(marks) == 2 and all(mark in text for mark, text in zip(marks, points[label])), start
+    # Une copie est un extrait EXACT du rapport d'Oryx, jamais une paraphrase.
+    assert pedagogy_evaluator.CHLOE_REPORT_COPY in simulators.PORTFOLIO_POINTS[portfolio.SCENARIO][1]
+
+
+def test_the_portfolio_simulator_never_invents_facts_nor_names_the_common_assumption():
+    """J3-F : question sous protocole seulement ; rien sans ligne ; aucun seuil, aucun verdict."""
+    import re
+
+    from core.authz_f2.education_capture import split_reply, with_protocol
+    from core.authz_f2.portfolio_generation import portfolio_surface
+
+    surface = portfolio_surface()
+    base = surface.build_system(None, "debutant")
+
+    def reply(user, protocol=True):
+        system = with_protocol(base, surface.protocol) if protocol else base
+        return split_reply(simulators.DemoClaude().create_message(
+            model="simulé", system=system, user=user, max_tokens=1, timeout_s=1))
+
+    message = f"NOUVEAU MESSAGE UTILISATEUR :\n{simulators.PORTFOLIO_REPORT}"
+    held = f"COMPOSITION\n- ORXA.PA\n\n{message}"
+    posed = reply(held)
+    assert posed.state == "new" and posed.text[posed.offset:].strip() == simulators.PORTFOLIO_TASKS[simulators.PORTFOLIO_REPORT]
+    assert "Velunor apporte" not in posed.text  # ligne absente : jamais commentée
+    assert reply(message).state == "none" and simulators.PORTFOLIO_TASKS[simulators.PORTFOLIO_REPORT] not in reply(held, False).text
+    texts = " ".join([*(t for pair in simulators.PORTFOLIO_POINTS.values() for t in pair), *simulators.PORTFOLIO_ROLES.values(),
+                      simulators.PORTFOLIO_KEEP, *simulators.PORTFOLIO_TASKS.values()])
+    assert not re.search(r"usine|industri|\d ?%|diversifié|tu devrais|trop ", texts, re.I)
+
+
 def test_the_coach_simulator_follows_its_instructions_and_never_decides():
     """J3-E : question de construction sous protocole seulement ; aucun verdict."""
     from core.authz_f2.coach_generation import COACH
@@ -455,6 +509,15 @@ def test_the_coach_demo_shares_the_profile_in_both_directions(pg_url, tmp_path):
     results = _demo_after_pedagogy("tests.demo_f2.coach", "coach", pg_url, tmp_path, state)
     assert len(results) == 31 and all(r["ok"] for r in results)
     assert (state / "coach_comparison.md").read_text().strip()
+
+
+def test_the_portfolio_demo_shares_the_profile_in_both_directions(pg_url, tmp_path):  # noqa: F811
+    """J3-F : mêmes faits, explications selon le profil ; un raisonnement construit
+    dans Portefeuille change ensuite les trois autres surfaces ; les contre-épreuves, non."""
+    state = tmp_path / "state"
+    results = _demo_after_pedagogy("tests.demo_f2.portfolio", "portfolio", pg_url, tmp_path, state)
+    assert len(results) == 41 and all(r["ok"] for r in results)
+    assert (state / "portfolio_comparison.md").read_text().strip()
 
 
 # ---------------------------------------------------------------------------
@@ -904,13 +967,16 @@ def test_adapter_calls_only_registered_f2_routes_and_never_a_legacy_one():
                        source)
     assert len(calls) == 20  # J3-D2 : + tour Éducation ; J3-D3 : + son ACK ; J3-E : ces deux appels servent Coach
     views = re.search(r"const CONVERSATION_VIEWS = \[([^\]]+)\];", source).group(1).replace("'", "").split(", ")
-    assert views == ["education", "coach"]  # seules valeurs de view, et surfaces des deux routes
+    assert views == ["education", "coach"]  # vues de /web-chat, et surfaces des deux routes
+    report = re.search(r"const REPORT_VIEW = '([^']+)';", source).group(1)  # J3-F : même appel, route de Portefeuille
+    assert set(re.findall(r"converse\(([A-Za-z_]+),", source)) == {"view", "REPORT_VIEW"}
+    views.append(report)
     shared = [call for call in calls if "${view}" in call[3] or "${shown.view}" in call[3]]
     assert len(shared) == 2
     calls = [c for c in calls if c not in shared] + [
         (m, b, x, t.replace("${view}", view).replace("${shown.view}", view)) for m, b, x, t in shared for view in views]
     allowed = registry.pairs_of(registry.F2_AUTH, registry.F2_PERSONAL, registry.F2_PERSONAL_OPTIONAL,
-                                registry.F2_PERSONAL_COACH)
+                                registry.F2_PERSONAL_COACH, registry.F2_PERSONAL_PORTFOLIO_ANALYSIS)
     for method, base, suffix, template in calls:
         if base:
             path = (registry.AUTH_NAMESPACE if base == "AUTH" else registry.PERSONAL_NAMESPACE) + suffix

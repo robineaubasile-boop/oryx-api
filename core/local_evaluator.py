@@ -71,6 +71,9 @@ versions persistées du run, jamais mélangés) :
 - Coach V1 (coach-evaluation-schema-v1, J3-E) : même prompt, plus COACH_RULES ;
   mêmes clés, même dérivation, mêmes refus que V3 ; refuse en plus plus d'une
   compétence principale ou plus d'une secondaire par démonstration.
+- Portefeuille V1 (portfolio-evaluation-schema-v1, J3-F) : même prompt, plus
+  PORTFOLIO_RULES ; mêmes refus que Coach. "stimulus" porte en plus
+  portfolio_context, des faits, jamais une aide.
 """
 import json
 import re
@@ -339,10 +342,44 @@ compétence C1..C12, jamais une observation.
 - Une compétence principale, et au plus UNE compétence secondaire, pour tout l'événement : toutes les observations \
 "primary" portent sur la même compétence, toutes les "secondary" sur une même autre compétence."""
 
+PORTFOLIO_RULES = """RÈGLES PROPRES À PORTEFEUILLE
+"stimulus" contient la question posée et "portfolio_context" : positions, poids, données de marché et thèses \
+enregistrées par l'utilisateur, tels que lus quand la question a été posée. Tu évalues SON raisonnement sur ce \
+portefeuille, jamais le portefeuille.
+- Composition, nombre de lignes, enveloppes, concentration, présence d'un fonds, ajout ou retrait d'une position, \
+gain ou perte ne démontrent rien et ne contredisent rien : aucune observation. Un portefeuille concentré n'est pas \
+une erreur ; un fonds n'est pas une preuve de diversification.
+- Les données fournies (chiffres, poids, composition d'un fonds, sections SITUATION et COMPOSITION d'une réponse) ne \
+sont pas une aide au raisonnement : les utiliser laisse support_level à "none". Une réponse, un indice, une structure \
+ou un mécanisme déjà nommé par Oryx est une aide.
+- Une donnée null est inconnue, jamais nulle. Si l'utilisateur cite un fait absent de "portfolio_context", ne le \
+tiens ni pour vrai ni pour faux.
+- Une thèse enregistrée est un travail antérieur, d'origine inconnue ici : la recopier ne démontre rien. Seul compte \
+ce que la réponse en fait (relier deux thèses, en tirer une dépendance ou une conséquence).
+- Reprendre l'analyse d'Oryx, mot pour mot ou presque, n'est pas un travail propre. Une hypothèse commune absente des \
+aides n'est pas pour autant démontrée comme trouvée seul : seules les aides connues d'Oryx y figurent. N'en déduis pas \
+d'autonomie, et ne suppose pas non plus une aide cachée ; crédite ce qui est visible (relier, justifier, distinguer, \
+tirer une conséquence).
+- C3 ou C12 : C3 porte sur les poids, la concentration, les expositions réelles et la mécanique d'allocation. C12 \
+porte sur le rôle des lignes, les hypothèses communes, l'interaction des thèses, les scénarios touchant plusieurs \
+lignes et l'effet d'un changement sur l'ensemble. Une même démonstration n'est pas créditée deux fois : garde C12 en \
+compétence principale si plusieurs thèses ou lignes sont reliées par un mécanisme, C3 si le raisonnement s'arrête aux \
+poids et aux recouvrements. C11 seulement si la thèse d'UNE ligne est travaillée pour elle-même.
+- Une réponse courte peut suffire : juge le lien établi, pas la longueur. Une conclusion différente de celle que tu \
+préférerais n'est pas une erreur, et aucune décision n'est attendue.
+- "contradictory" exige une idée fausse réellement affirmée ET utilisée pour conclure (« douze lignes, donc je suis \
+diversifié » ; « secteurs différents, donc risques indépendants »). Un oubli, une réponse incomplète, une question, \
+« je ne sais pas » ou une demande d'aide ne contredit rien.
+- Émotion, urgence, fréquence de consultation ou transactions sont des signaux de comportement : jamais une \
+compétence C1..C12, jamais une observation.
+- Une compétence principale, et au plus UNE compétence secondaire, pour tout l'événement : toutes les observations \
+"primary" portent sur la même compétence, toutes les "secondary" sur une même autre compétence."""
+
 _OUTPUT_SECTION = "\n\nSORTIE\n"
 if SYSTEM_PROMPT_V2.count(_OUTPUT_SECTION) != 1:
     raise AssertionError("section SORTIE introuvable dans le prompt commun")
 COACH_SYSTEM_PROMPT = SYSTEM_PROMPT_V2.replace(_OUTPUT_SECTION, f"\n\n{COACH_RULES}{_OUTPUT_SECTION}")
+PORTFOLIO_SYSTEM_PROMPT = SYSTEM_PROMPT_V2.replace(_OUTPUT_SECTION, f"\n\n{PORTFOLIO_RULES}{_OUTPUT_SECTION}")
 
 
 def _request(system: str, evaluator_payload: dict, competency_reference: list) -> EvaluatorRequest:
@@ -365,6 +402,11 @@ def build_evaluator_request_v2(evaluator_payload: dict, competency_reference: li
 def build_coach_evaluator_request(evaluator_payload: dict, competency_reference: list) -> EvaluatorRequest:
     """Requête D1B Coach (J3-E) : mêmes données que V2, prompt commun + COACH_RULES."""
     return _request(COACH_SYSTEM_PROMPT, evaluator_payload, competency_reference)
+
+
+def build_portfolio_evaluator_request(evaluator_payload: dict, competency_reference: list) -> EvaluatorRequest:
+    """Requête D1B Portefeuille (J3-F) : prompt commun + PORTFOLIO_RULES."""
+    return _request(PORTFOLIO_SYSTEM_PROMPT, evaluator_payload, competency_reference)
 
 
 # --------------------------------------------------------------------------
@@ -643,8 +685,8 @@ def validate_local_evaluation_result_v3(raw, evaluator_payload: dict) -> list:
     return candidates
 
 
-def validate_coach_evaluation_result(raw, evaluator_payload: dict) -> list:
-    """Coach (J3-E) : contrat V3, plus « une compétence principale et au plus
+def validate_single_primary_evaluation_result(raw, evaluator_payload: dict) -> list:
+    """Coach (J3-E), Portefeuille (J3-F) : contrat V3, plus « une compétence principale et au plus
     une secondaire » pour l'événement. Aucune réparation : le serveur ne choisit
     pas quelle observation retirer. EvaluationOutputInvalid sinon. Pure."""
     candidates = validate_local_evaluation_result_v3(raw, evaluator_payload)

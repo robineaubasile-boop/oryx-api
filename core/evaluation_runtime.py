@@ -100,6 +100,7 @@ from core.capability_mapper import (
 from core.evaluation_input import (
     COACH_EVENT_ORIGIN,
     EDUCATION_EVENT_ORIGIN,
+    PORTFOLIO_EVENT_ORIGIN,
     SUPPORTED_EVENT_ORIGIN,
     SUPPORTED_EVENT_VERSIONS,
     EvaluationInputBundle,
@@ -115,11 +116,12 @@ from core.local_evaluator import (
     build_competency_reference_context,
     build_evaluator_request,
     build_evaluator_request_v2,
+    build_portfolio_evaluator_request,
     parse_json_object,
-    validate_coach_evaluation_result,
     validate_local_evaluation_result,
     validate_local_evaluation_result_v2,
     validate_local_evaluation_result_v3,
+    validate_single_primary_evaluation_result,
 )
 from core.models import CognitiveEvent, ObservationEvaluationRun
 from core.pedagogy.taxonomy_bootstrap import TaxonomyBootstrapError, verify_taxonomy_v1
@@ -270,7 +272,22 @@ COACH_V1_BUNDLE = EvaluationRuntimeBundle(
                                "evaluator_version": "coach-local-evaluation-pipeline-v1",
                                "prompt_spec_version": "coach-t3-prompt-bundle-v2"}),
     build_d1b_request=build_coach_evaluator_request,
-    validate_d1b=validate_coach_evaluation_result,
+    validate_d1b=validate_single_primary_evaluation_result,
+    build_d1d_request=CURRENT_V4_BUNDLE.build_d1d_request,
+    validate_d1d=CURRENT_V4_BUNDLE.validate_d1d,
+)
+
+# J3-F : Portefeuille. Mêmes stades, taxonomie et rattachement ; prompt propre.
+PORTFOLIO_V1_BUNDLE = EvaluationRuntimeBundle(
+    name="portfolio-v1",
+    evaluation_input_schema_version="portfolio-evaluation-input-v1",
+    versions=MappingProxyType({**CURRENT_V4_BUNDLE.versions,
+                               "normalization_version": "portfolio-normalization-v1",
+                               "evaluation_schema_version": "portfolio-evaluation-schema-v1",
+                               "evaluator_version": "portfolio-local-evaluation-pipeline-v1",
+                               "prompt_spec_version": "portfolio-t3-prompt-bundle-v1"}),
+    build_d1b_request=build_portfolio_evaluator_request,
+    validate_d1b=validate_single_primary_evaluation_result,
     build_d1d_request=CURRENT_V4_BUNDLE.build_d1d_request,
     validate_d1d=CURRENT_V4_BUNDLE.validate_d1d,
 )
@@ -278,7 +295,7 @@ COACH_V1_BUNDLE = EvaluationRuntimeBundle(
 # Versions des nouveaux runs initiaux Décrypter ; bundles reconnus en recovery.
 RUN_VERSIONS = CURRENT_V4_BUNDLE.versions
 SUPPORTED_BUNDLES = (CURRENT_V4_BUNDLE, LEGACY_V3_BUNDLE, LEGACY_V2_BUNDLE, LEGACY_V1_BUNDLE, EDUCATION_V1_BUNDLE,
-                     COACH_V1_BUNDLE)
+                     COACH_V1_BUNDLE, PORTFOLIO_V1_BUNDLE)
 
 # failure_code persistés (vocabulaire fermé). lost_lease n'est jamais écrit :
 # un worker qui a perdu sa lease ne mute plus rien.
@@ -709,7 +726,7 @@ def execute_run(sessions, *, run_id: uuid.UUID, lease_token: uuid.UUID, bundle: 
 def _initial_bundle(event_origin: str) -> EvaluationRuntimeBundle:
     """Bundle courant d'une origine admise (D1A a déjà refusé toute autre)."""
     return {SUPPORTED_EVENT_ORIGIN: CURRENT_V4_BUNDLE, EDUCATION_EVENT_ORIGIN: EDUCATION_V1_BUNDLE,
-            COACH_EVENT_ORIGIN: COACH_V1_BUNDLE}[event_origin]
+            COACH_EVENT_ORIGIN: COACH_V1_BUNDLE, PORTFOLIO_EVENT_ORIGIN: PORTFOLIO_V1_BUNDLE}[event_origin]
 
 
 def process_new_event(sessions, *, event_id: uuid.UUID, provider, lease_seconds: int) -> str:

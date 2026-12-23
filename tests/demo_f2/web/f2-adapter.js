@@ -582,12 +582,16 @@
 		return json(r.status, { detail: { error: code || 'refused', retryable: false } });
 	}
 
-	// J3-D2, J3-E — Éducation et Coach. web-v2 envoie les deux à /web-chat, avec un
+	// J3-D2, J3-E — Éducation et Coach (J3-F : Portefeuille, plus bas). web-v2 envoie les deux à /web-chat, avec un
 	// session_id propre à chaque vue : c'est lui, jamais le texte du message, qui
 	// choisit la route F2. Une session inconnue est refusée localement.
 	// L'historique (texte des échanges) reste en mémoire dans cette page, au
 	// format du contexte historique (du plus récent au plus ancien).
 	const CONVERSATION_VIEWS = ['education', 'coach'];
+	// J3-F — rapport Portefeuille et réponses qui le suivent : même contrat, même
+	// accusé d'affichage ; seul l'élément attendu diffère (voir awaitDisplay).
+	const REPORT_VIEW = 'portfolio-analysis';
+	const PORTFOLIO_REPORT = 'Analyse mon portefeuille comme un ensemble.';
 	const CONVERSATION_MAX_ENTRIES = 12;
 	const CONVERSATION_CONTEXT_MAX_BYTES = 32000;  // borne serveur : 32 Kio
 	const conversations = new Map();  // session_id -> { view, history: [{ role, text }] }
@@ -627,7 +631,7 @@
 	function onConversationMessages(view, records) {
 		for (const record of records) {
 			for (const node of record.addedNodes) {
-				if (node.nodeType !== 1 || !node.matches('.msg.assistant')) continue;
+				if (node.nodeType !== 1 || !node.matches('.msg.assistant, .portfolio-analysis')) continue;
 				for (const entry of [...awaitingDisplay]) {
 					if (entry.view === view && entry.html === node.innerHTML) entry.settle(!entry.ambiguous);
 				}
@@ -635,12 +639,19 @@
 		}
 	}
 
-	// À appeler AVANT de rendre la réponse à web-v2.
-	function awaitConversationDisplay(view, response, delivery) {
+	// Rendu exact de web-v2 pour un message Éducation ou Coach.
+	function chatHtml(view, response) {
 		const rendered = el('div');
 		rendered.innerHTML = formatChatMessage(response);  // eslint-disable-line no-undef -- fonction globale de web-v2
 		rendered.appendChild(el('span', { class: 'route-tag' }, '/' + view));
-		const entry = { view, html: rendered.innerHTML, delivery, ambiguous: false };
+		return rendered.innerHTML;
+	}
+
+	// À appeler AVANT de rendre la réponse à web-v2.
+	function awaitDisplay(view, markup, delivery) {
+		const normalized = el('div');
+		normalized.innerHTML = markup;  // même normalisation que l'élément inséré
+		const entry = { view, html: normalized.innerHTML, delivery, ambiguous: false };
 		for (const other of awaitingDisplay) {
 			if (other.view === view && other.html === entry.html) other.ambiguous = entry.ambiguous = true;
 		}
@@ -674,6 +685,21 @@
 		await flushConversationAcks();
 	}
 
+	// Un tour F2 d'Éducation, de Coach ou de Portefeuille. Rend la réponse, ou l'erreur à afficher.
+	async function converse(view, key, history, question, markup) {
+		await settleConversationDisplay();
+		const r = await f2('POST', `${V2}/me/${view}/turns`, { body: { conversation_key: key,
+			client_turn_id: crypto.randomUUID(), question, context: conversationContext(history) } });
+		if (r.status === 200 && r.data && typeof r.data.response === 'string') {
+			awaitDisplay(view, markup(r.data.response), { conversation_key: key, assistant_turn_id: r.data.assistant_turn_id });
+			history.push({ role: 'USER', text: question }, { role: 'ASSISTANT', text: r.data.response });
+			history.splice(0, Math.max(0, history.length - CONVERSATION_MAX_ENTRIES));
+			return { response: r.data.response };
+		}
+		const code = r.data && r.data.error;
+		return { error: CONVERSATION_MESSAGES[code] || 'Demande refusée' + (code ? ' (' + code + ')' : '') + '.' };
+	}
+
 	async function webChat(path, body) {
 		noteConversationSessions();  // « Nouvelle conversation » : nouvel identifiant
 		const conversation = conversations.get(body.session_id);
@@ -681,18 +707,75 @@
 		const { view, history } = conversation;
 		await ready;
 		// Niveau local ignoré : F2 lit celui du profil.
-		const question = String(body.message || '');
-		await settleConversationDisplay();
-		const r = await f2('POST', `${V2}/me/${view}/turns`, { body: { conversation_key: body.session_id,
-			client_turn_id: crypto.randomUUID(), question, context: conversationContext(history) } });
-		if (r.status === 200 && r.data && typeof r.data.response === 'string') {
-			awaitConversationDisplay(view, r.data.response, { conversation_key: body.session_id, assistant_turn_id: r.data.assistant_turn_id });
-			history.push({ role: 'USER', text: question }, { role: 'ASSISTANT', text: r.data.response });
-			history.splice(0, Math.max(0, history.length - CONVERSATION_MAX_ENTRIES));
-			return json(200, { success: true, response: r.data.response, route_used: view, ticker: null });
-		}
-		const code = r.data && r.data.error;
-		return json(200, { success: false, error: CONVERSATION_MESSAGES[code] || 'Demande refusée' + (code ? ' (' + code + ')' : '') + '.' });
+		const turn = await converse(view, body.session_id, history, String(body.message || ''), text => chatHtml(view, text));
+		return json(200, turn.error ? { success: false, error: turn.error }
+			: { success: true, response: turn.response, route_used: view, ticker: null });
+	}
+
+	// J3-F — bouton « Analyser mon portefeuille ». Le résumé que web-v2 calcule est
+	// IGNORÉ : F2 relit lui-même les positions, les thèses et les cours. Un rapport
+	// ouvre une conversation ; y répondre est facultatif.
+	let reportConversation = null;  // { key, history }
+
+	async function portfolioReport() {
+		await ready;
+		const conversation = { key: 'conv-portefeuille-' + newUuid(), history: [] };
+		const turn = await converse(REPORT_VIEW, conversation.key, conversation.history, PORTFOLIO_REPORT,
+			text => formatPortfolioAnalysis(text));  // eslint-disable-line no-undef -- fonction globale de web-v2
+		if (turn.error) return json(200, { success: false, error: turn.error });
+		reportConversation = conversation;
+		return json(200, { success: true, response: turn.response });
+	}
+
+	// Zone de réponse, posée sous le rapport une fois celui-ci affiché.
+	function offerReply(report) {
+		const conversation = reportConversation;
+		if (!conversation || report.nextElementSibling) return;
+		const exchange = el('div', { id: 'oryx-demo-f2-exchange' });
+		const box = el('form', { autocomplete: 'off' });
+		const input = el('textarea', { rows: '4', maxlength: '4000', 'aria-label': 'Ta réponse', placeholder: 'Ta réponse, si tu veux (facultatif)' });
+		const send = el('button', { type: 'submit', class: 'portfolio-add-btn' }, 'Répondre');
+		const say = (kind, text) => {
+			const node = el('div', { class: 'msg ' + kind }, kind === 'assistant' ? null : text);
+			if (kind === 'assistant') node.innerHTML = formatChatMessage(text);  // eslint-disable-line no-undef -- échappe le texte
+			exchange.insertBefore(node, box);
+		};
+		box.append(input, send);
+		box.addEventListener('submit', async (e) => {
+			e.preventDefault();
+			const question = input.value.trim();
+			if (!question || send.disabled) return;
+			send.disabled = true;
+			try {
+				const turn = await converse(REPORT_VIEW, conversation.key, conversation.history, question,
+					text => formatChatMessage(text));  // eslint-disable-line no-undef
+				say('user', question);
+				say(turn.error ? 'system' : 'assistant', turn.error || turn.response);
+				if (!turn.error) input.value = '';
+			} catch (err) {
+				say('system', 'Erreur réseau : réessaie.');
+			} finally {
+				send.disabled = false;
+			}
+		});
+		exchange.appendChild(box);
+		report.after(exchange);
+	}
+
+	// web-v2 additionne les valeurs connues et affiche « 0.00 € » quand aucun cours
+	// n'existe : un total incomplet n'est pas un montant, il est dit indisponible.
+	function correctUnknownTotal() {
+		const total = document.querySelector('#portfolio-wrap .portfolio-summary-value');
+		const unknown = portfolioPositions.some(p => !(portfolioQuotes[p.ticker] && portfolioQuotes[p.ticker].price != null));  // eslint-disable-line no-undef
+		if (total && unknown && total.textContent !== TOTAL_UNAVAILABLE) total.textContent = TOTAL_UNAVAILABLE;
+	}
+	const TOTAL_UNAVAILABLE = 'indisponible (aucun cours dans cette vue)';
+
+	function onPortfolioChange(records) {
+		onConversationMessages(REPORT_VIEW, records);
+		const report = document.querySelector('#pf-analysis-zone > .portfolio-analysis');
+		if (report) offerReply(report);
+		correctUnknownTotal();
 	}
 
 	async function deliveryAck(assistantTurnId, body) {
@@ -750,6 +833,7 @@
 		['DELETE', /^\/api\/user\/[^/]+\/portfolio\/([1-9][0-9]{0,9})$/, (m) => deletePosition(m[1])],
 		['GET', /^\/api\/user\/[^/]+\/theses$/, () => theses()],
 		['POST', /^\/decryptage$/, (m, body) => decryptageTurn(body)],
+		['POST', /^\/web-v2\/portfolio-analyze$/, () => portfolioReport()],
 		['POST', /^\/web-chat$/, (m, body) => webChat(m[0], body)],
 		['POST', /^\/api\/runtime\/assistant-deliveries\/([0-9a-f-]{36})\/ack$/, (m, body) => deliveryAck(m[1], body)],
 	];
@@ -783,6 +867,8 @@
 			const messages = document.getElementById('msgs-' + view);
 			if (messages) new MutationObserver(records => onConversationMessages(view, records)).observe(messages, { childList: true });
 		}
+		const portfolio = document.getElementById('portfolio-wrap');
+		if (portfolio) new MutationObserver(onPortfolioChange).observe(portfolio, { childList: true, subtree: true });
 		document.body.appendChild(panel);
 		document.body.appendChild(bar);
 		document.body.appendChild(notice);

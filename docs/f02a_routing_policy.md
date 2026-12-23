@@ -1,4 +1,4 @@
-# F-02A V0.5 — Registre de routage fermé et retrait des routes legacy (dormant)
+# F-02A V0.6 — Registre de routage fermé et retrait des routes legacy (dormant)
 
 > **V0.3 (J3-D2)** : une catégorie `f2_personal_optional` et un couple, `POST /api/v2/me/education/turns`, absent de
 > la composition de production (`docs/j3_d2_education_guidance.md`). Les autres décisions de la V0.2 sont inchangées.
@@ -8,6 +8,10 @@
 >
 > **V0.5 (J3-E)** : une catégorie `f2_personal_coach` et deux couples, `POST /api/v2/me/coach/{turns, ack}`, activés
 > séparément d'Éducation et absents de la composition de production (`docs/j3_e_coach_guidance.md`).
+>
+> **V0.6 (J3-F)** : une catégorie `f2_personal_portfolio_analysis` et deux couples, `POST
+> /api/v2/me/portfolio-analysis/{turns, ack}`, activés séparément et absents de la composition de production
+> (`docs/j3_f_portfolio_guidance.md`). `/web-v2/portfolio-analyze` reste retirée (410).
 
 ## 1. Référentiel
 
@@ -30,7 +34,7 @@ Architecture F-02A V0.2 auditée, corrigée et figée par le fondateur. Aucune d
 
 **Créé (production, paquet isolé, jamais importé)** — `core/route_policy/` :
 
-- `registry.py` : registre **fermé** et figé (`POLICY_VERSION = "F-02A-V0.5"`), 62 couples (méthode, gabarit),
+- `registry.py` : registre **fermé** et figé (`POLICY_VERSION = "F-02A-V0.6"`), 64 couples (méthode, gabarit),
   une catégorie par gabarit, comptes vérifiés à l'import ;
 - `canonical.py` : forme canonique du chemin **brut** (`raw_path`) et appariement exact aux gabarits ;
 - `gate.py` : décision pure `decide(method, raw_path)` / `classify(scope)` et porte ASGI `RoutePolicyGate`.
@@ -90,6 +94,7 @@ Décision indépendante de la méthode pour A, B, C-en-attente et documentation 
 | D | POST | `/api/v2/me/decryptage/{turns, replay, ack}` | transmis (Décryptage C3) |
 | D | POST | `/api/v2/me/education/{turns, ack}` | transmis ; 404 tant que la composition ne monte pas ces routes facultatives (J3-D2, J3-D3) |
 | D | POST | `/api/v2/me/coach/{turns, ack}` | transmis ; 404 tant que la composition ne monte pas ces routes facultatives (J3-E) |
+| D | POST | `/api/v2/me/portfolio-analysis/{turns, ack}` | transmis ; 404 tant que la composition ne monte pas ces routes facultatives (J3-F) |
 | auto | GET, HEAD | `/openapi.json`, `/docs`, `/docs/oauth2-redirect`, `/redoc` | 404 |
 | — | toute | tout autre chemin, ou chemin non canonique | 404 |
 
