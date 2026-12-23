@@ -1,4 +1,4 @@
-"""Registre de routage FERMÉ F-02A V0.3 (données pures, figées).
+"""Registre de routage FERMÉ F-02A V0.4 (données pures, figées).
 
 Chaque entrée est un couple (méthode HTTP, gabarit de chemin) et une
 catégorie. Le registre couvre exactement :
@@ -8,8 +8,8 @@ catégorie. Le registre couvre exactement :
   GET et HEAD sur /openapi.json, /docs, /docs/oauth2-redirect, /redoc) ;
 - les 27 routes F2 existantes des compositions isolées (14 routes
   d'authentification, 13 routes personnelles) ;
-- V0.3 (J3-D2) : une route personnelle FACULTATIVE, absente de la composition
-  de production.
+- V0.3 (J3-D2) puis V0.4 (J3-D3) : deux routes personnelles FACULTATIVES (tour
+  Éducation, ACK Éducation), absentes de la composition de production.
 
 Catégories (fermées) et décision de la porte (gate.py) :
 
@@ -24,7 +24,7 @@ Catégories (fermées) et décision de la porte (gate.py) :
                              délais, coûts fournisseurs) n'est pas conclu
   F2_AUTH             D  14  transmis à l'application F2 d'authentification
   F2_PERSONAL         D  13  transmis à l'application personnelle F2
-  F2_PERSONAL_OPTIONAL D  1  transmis à l'application personnelle F2, qui ne
+  F2_PERSONAL_OPTIONAL D  2  transmis à l'application personnelle F2, qui ne
                              l'expose que si la composition l'active (sinon 404)
   FRAMEWORK_DOCS      —   8  404 (documentation jamais exposée)
 
@@ -34,7 +34,7 @@ correspondance (tests/test_route_policy.py).
 """
 from dataclasses import dataclass
 
-POLICY_VERSION = "F-02A-V0.3"
+POLICY_VERSION = "F-02A-V0.4"
 
 # Catégories fermées.
 LEGACY_RETIRED = "legacy_personal_retired"
@@ -147,16 +147,17 @@ _F2_PERSONAL = _rules(F2_PERSONAL, SOURCE_F2_PERSONAL, tuple(
         ("POST", "/me/decryptage/ack"),
     )))
 
-# D — J3-D2 : route Éducation, montée seulement si la composition l'active.
+# D — J3-D2, J3-D3 : routes Éducation, montées seulement si la composition les active.
 _F2_PERSONAL_OPTIONAL = _rules(F2_PERSONAL_OPTIONAL, SOURCE_F2_PERSONAL, (
     ("POST", PERSONAL_NAMESPACE + "/me/education/turns"),
+    ("POST", PERSONAL_NAMESPACE + "/me/education/ack"),
 ))
 
 RULES = (_LEGACY_RETIRED + _DISABLED + _PUBLIC + _FRAMEWORK_DOCS + _F2_AUTH + _F2_PERSONAL
          + _F2_PERSONAL_OPTIONAL)
 
 EXPECTED_COUNTS = {LEGACY_RETIRED: 15, DISABLED: 4, PUBLIC_MAINTAINED: 1, PUBLIC_PENDING_F05: 1,
-                   PUBLIC_PENDING_AUDIT: 2, F2_AUTH: 14, F2_PERSONAL: 13, F2_PERSONAL_OPTIONAL: 1,
+                   PUBLIC_PENDING_AUDIT: 2, F2_AUTH: 14, F2_PERSONAL: 13, F2_PERSONAL_OPTIONAL: 2,
                    FRAMEWORK_DOCS: 8}
 
 

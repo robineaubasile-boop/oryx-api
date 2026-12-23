@@ -4,6 +4,9 @@ Démonstration isolée, données exclusivement synthétiques, fournisseurs simul
 chemin F2, **inactif par défaut** : aucune composition de production ne monte la route ni ne fournit
 l'accompagnement.
 
+> **Depuis J3-D3** (`docs/j3_d3_bidirectional_learning.md`), une capture facultative enregistre les tours et permet
+> de les évaluer. Ce document décrit le comportement sans capture, inchangé et toujours par défaut.
+
 ## Un seul profil, un seul moteur
 
 | Élément | Origine | Propre à Éducation ? |
@@ -120,7 +123,7 @@ Chaque démonstration se connecte deux fois par personne ; F2 limite les codes �
   Les textes affichés sont écrits à l'avance ; seul leur choix dépend des consignes.
 - Seules les deux questions connues des classificateurs simulés reçoivent des consignes dans Éducation.
 - Le support réellement fourni n'est pas qualifié. Avant toute évaluation des échanges Éducation, il faudrait une
-  attribution fiable du support et une trace des échanges, qui n'existe pas aujourd'hui.
+  attribution fiable du support et une trace des échanges : c'est l'objet de J3-D3.
 - Pas de rejeu : une réponse perdue en route est perdue, et la reposer relance les classificateurs et le
   générateur. L'historique ne vit que dans la page ; un rechargement l'efface.
 - Le contexte envoyé par le client n'est pas transmis aux classificateurs : une question qui dépend de l'échange

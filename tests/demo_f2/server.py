@@ -86,9 +86,10 @@ def resources_factory(f2_config):
             owner.own("resend" if name == "mailer" else name, providers[name], None)
         # J3-D1 : accompagnement pédagogique activé ICI seulement ; la composition
         # de production (build_f2_resources) n'en fournit jamais.
+        # J3-D3 : tours Éducation enregistrés et tâches capturées, ici seulement.
         # J3-D2 : même accompagnement pour Éducation, dont la route facultative n'est montée qu'ici.
         return F2Resources(owner, engine=engine, guidance=served_guidance(simulators.CALLS.hit), education=True,
-                           **providers)
+                           education_capture=True, **providers)
     except BaseException:
         owner.close()
         raise

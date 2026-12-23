@@ -13,6 +13,10 @@ persistance restent ceux du véritable pipeline.
   disponible avant elle est « answer_given », sans aucun stage_basis : le
   raisonnement d'Oryx n'est pas crédité à l'utilisateur. Le jugement contraire
   serait refusé par la validation D1B (tests/test_r1d1g_attribution_coherence.py).
+- Aide réellement utilisée (J3-D3) : "support" = (niveau, extrait). L'aide
+  n'est citée que si un texte contenant cet extrait figure parmi celles que le
+  serveur a transmises pour CETTE contribution ; sinon « none ». Le niveau
+  d'aide ne plafonne jamais le stade (règle existante de D1B).
 - Le niveau déclaré n'est pas connu du fournisseur (absent de l'entrée D1A).
 """
 import json
@@ -21,6 +25,7 @@ from core.capability_mapper import SYSTEM_PROMPT_V3 as D1D_SYSTEM
 from core.evaluation_runtime import ProviderError
 from core.local_evaluator import SYSTEM_PROMPT_V2 as D1B_SYSTEM
 from core.local_evaluator import EvaluatorRequest
+from tests.demo_f2.simulators import HELP_ON_MOAT
 
 MODEL_ID = "oryx-demo-simulated-evaluator"
 
@@ -48,10 +53,27 @@ BRUNO = {
     "risques": "Je ne vois pas de risque précis.",
 }
 
+# J3-D3 : réponses aux exercices d'Éducation (tests/demo_f2/simulators.TASKS).
+ALICE_REWORD = ("Quand les ventes baissent, le loyer et les salaires, eux, tombent toujours. Il y a moins de ventes pour "
+                "les payer, donc le bénéfice fond plus vite que les ventes.")
+ALICE_CASE = ("La salle paie le même loyer, les mêmes machines et les mêmes coachs avec un quart d'abonnés en moins. Si elle "
+              "encaissait 100 et dépensait 80, dont 10 d'entretien lié aux passages, elle encaisse 75 et dépense 77,5 : le "
+              "gain de 20 devient une perte de 2,5. Avec un prix baissé d'un quart, elle encaisse aussi 75, mais tout le "
+              "monde vient encore et l'entretien ne baisse pas : elle perd 5. Sa marge dépend donc de ce qui fait reculer "
+              "les ventes, pas seulement de leur recul.")
+# Bruno réutilise une idée lue dans Décrypter (simulators.POINTS), puis se trompe.
+BRUNO_CASE = ("On ne peut pas dire dix pour cent d'office : si le client perdu est un gros site, il pesait plus que les autres. "
+              "Le chiffre d'affaires baisse de ce que ce client achetait, son nombre de passages fois le prix.")
+BRUNO_ERROR = ("La salle perd un quart de ses abonnés, donc son résultat baisse exactement d'un quart : les dépenses "
+               "diminuent toujours en même temps que les abonnés.")
+BRUNO_UNCONFIRMED = ("Le loyer ne change pas quand des abonnés partent, donc le résultat de la salle recule plus vite que ses "
+                     "ventes.")
+FIXED_COSTS_HELP, BIG_CLIENT_HELP = "les coûts fixes restent", "un grand site compte plus qu'un petit"
+
 
 def _supportive(competency, action, *, contextualized, substantive, mechanism, text, capabilities,
-                elicitation="prompted", strength="medium"):
-    return {"competency_code": competency, "action": action, "elicitation_mode": elicitation,
+                elicitation="prompted", strength="medium", support=None):
+    return {"support": support, "competency_code": competency, "action": action, "elicitation_mode": elicitation,
             "polarity": "supportive", "evidence_strength": strength, "contradiction_scope": None, "error_type": None,
             "stage_basis": {"contextualized_use": contextualized,
                             "substantive_selection_adaptation_interpretation": substantive,
@@ -86,13 +108,34 @@ JUDGEMENTS = {
         "C4", "explain", contextualized=False, substantive=False, mechanism=True, elicitation="spontaneous",
         text="Exprime le chiffre d'affaires comme un volume d'abonnés multiplié par un prix.",
         capabilities={"C4_B": [0, 1]}),
+    ALICE_REWORD: _supportive(
+        "C6", "explain", contextualized=False, substantive=False, mechanism=True,
+        text="Explique avec ses mots pourquoi des dépenses inchangées amplifient le recul du résultat.",
+        capabilities={"C6_C": [0, 1]}, support=("guided", FIXED_COSTS_HELP)),
+    ALICE_CASE: _supportive(
+        "C6", "interpret", contextualized=True, substantive=True, mechanism=True, strength="strong",
+        text="Chiffre l'effet des coûts fixes sur une salle de sport et compare une baisse de volume à une baisse de prix.",
+        capabilities={"C6_B": [0], "C6_C": [0, 1]}, support=("hinted", FIXED_COSTS_HELP)),
+    BRUNO_CASE: _supportive(
+        "C4", "interpret", contextualized=True, substantive=True, mechanism=True,
+        text="Relie la perte d'un client à son poids, à ses volumes et au prix dans le chiffre d'affaires.",
+        capabilities={"C4_B": [0, 1]}, support=("guided", BIG_CLIENT_HELP)),
+    BRUNO_ERROR: {
+        "competency_code": "C6", "action": "interpret", "elicitation_mode": "prompted", "polarity": "contradictory",
+        "evidence_strength": "medium", "contradiction_scope": "application", "error_type": "conceptual",
+        "stage_basis": None, "capabilities": {"C6_C": [0]},
+        "observation_text": "Suppose que toutes les dépenses suivent l'activité."},
+    BRUNO_UNCONFIRMED: _supportive(  # jamais atteint : l'événement est exclu avant l'évaluateur
+        "C6", "interpret", contextualized=True, substantive=True, mechanism=True, strength="strong",
+        text="Applique l'effet des coûts fixes à la salle de sport.", capabilities={"C6_C": [0, 1]}),
 }
 COPIED_TEXT = "Reprend mot pour mot l'explication fournie par Oryx."
 _CAPABILITIES = {**{j["observation_text"]: j["capabilities"] for j in JUDGEMENTS.values()}, COPIED_TEXT: {}}
 
 
-def _copied(contribution, supports) -> str | None:
-    return next((token for token in contribution["support_before"] if contribution["text"] in supports[token]), None)
+def _holding(text, contribution, supports) -> str | None:
+    """Première aide disponible avant la contribution qui contient ce texte."""
+    return next((token for token in contribution["support_before"] if text in supports[token]), None)
 
 
 def _d1b(data) -> dict:
@@ -100,9 +143,11 @@ def _d1b(data) -> dict:
     supports = {s["support_token"]: s["visible_content"] for s in payload["support_catalog"]}
     observations = []
     for contribution in payload["contributions"]:
-        token, support = contribution["contribution_token"], _copied(contribution, supports)
-        if support is not None:
-            judgement = {"competency_code": "C4", "action": "explain", "elicitation_mode": "prompted",
+        token, support = contribution["contribution_token"], _holding(contribution["text"], contribution, supports)
+        copied, level = support is not None, "none"
+        if copied:
+            level = "answer_given"
+            judgement = {"competency_code": "C4" if contribution["text"] in HELP_ON_MOAT else "C6", "action": "explain", "elicitation_mode": "prompted",
                          "polarity": "supportive", "evidence_strength": "weak", "contradiction_scope": None,
                          "error_type": None, "observation_text": COPIED_TEXT,
                          "stage_basis": {"contextualized_use": False,
@@ -110,19 +155,23 @@ def _d1b(data) -> dict:
                                          "semantic_mechanism_explained": False, "cognitive_discrimination": False}}
         elif contribution["text"] in JUDGEMENTS:
             judgement = JUDGEMENTS[contribution["text"]]
+            if judgement.get("support"):
+                used, extract = judgement["support"]
+                support = _holding(extract, contribution, supports)
+                level = "none" if support is None else used
         else:
             continue
-        judgement = {k: v for k, v in judgement.items() if k not in ("action", "capabilities")} | {
+        judgement = {k: v for k, v in judgement.items() if k not in ("action", "capabilities", "support")} | {
             "primary_user_action": {"action": judgement["action"], "contribution_token": token}}
         observations.append({
             **judgement, "observation_token": f"observation_{len(observations) + 1}",
             "observation_role": "primary", "task_kind": None, "contributive_user_actions": [],
-            "support_level": "none" if support is None else "answer_given", "source_contribution_tokens": [token],
+            "support_level": level, "source_contribution_tokens": [token],
             "residual_cognitive_work": {
-                "operations_left_to_user": [] if support else ["Construire le raisonnement énoncé."],
+                "operations_left_to_user": [] if copied else ["Construire le raisonnement énoncé."],
                 "materially_used_support_refs": [] if support is None else [
                     {"support_token": support, "contribution_token": token}],
-                "summary": "Aucun travail propre." if support else "Raisonnement formulé par l'utilisateur."}})
+                "summary": "Aucun travail propre." if copied else "Raisonnement formulé par l'utilisateur."}})
     return {"observations": observations}
 
 

@@ -93,7 +93,8 @@ def test_the_production_registry_has_seventeen_commands_and_one_new_read():
     # R1 PR 9-C2 : vingt commandes ; une lecture READ de plus (replay canonique,
     # SANS trousseau) et l'ACK ; la lecture B2 est inchangée.
     # J3-D1 : vingt et une ; une lecture READ de plus (contexte pédagogique).
-    assert len(_adapters.REGISTRY) == 21
+    # J3-D3 : vingt-trois ; deux mutations Éducation, aucune lecture.
+    assert len(_adapters.REGISTRY) == 23
     spec = _adapters.REGISTRY[c.ReadDecryptagePreparationContext]
     assert spec.plan is c.READ and spec.lock is _adapters._no_business_lock
     assert spec.execute is _adapters._read_preparation_context and spec.decryptage_keyed and not spec.keyed

@@ -164,7 +164,8 @@ def compose_f2(config, resources, submitter):
     # J3-D2 : route Éducation facultative, jamais activée par build_f2_resources ;
     # même transport, même modèle configuré et même accompagnement que Décrypter.
     education = EducationHttpConfig(claude=resources.claude, model=config.decryptage_model,
-                                    guidance=resources.guidance) if resources.education else None
+                                    guidance=resources.guidance,
+                                    capture=resources.education_capture) if resources.education else None
     personal = build_isolated_personal_app(
         engine=resources.engine, keyring=config.keyring, allowed_origins=config.allowed_origins,
         csrf_keyring=config.csrf_keyring, portfolio_keyring=config.portfolio_keyring,

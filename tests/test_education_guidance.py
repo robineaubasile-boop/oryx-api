@@ -47,6 +47,7 @@ from tests.test_pedagogical_orchestrator import taxonomy  # noqa: F401 — fixtu
 
 TURNS = "/api/v2/me/education/turns"
 PAIR = ("POST", TURNS)
+PAIRS = {PAIR, ("POST", "/api/v2/me/education/ack")}  # J3-D3 : + ACK, sans effet si rien n'est enregistré
 ANSWER = "Le résultat dépend aussi des coûts qui restent."
 
 
@@ -131,9 +132,9 @@ def test_no_production_code_enables_education():
     assert resources.F2Resources(resources.ResourceOwner(), education=True, **fields).education is True
 
 
-def test_the_optional_route_is_a_single_registered_pair():
-    assert registry.pairs_of(registry.F2_PERSONAL_OPTIONAL) == {PAIR}
-    assert PAIR not in registry.pairs_of(registry.F2_PERSONAL)
+def test_the_optional_routes_are_exactly_two_registered_pairs():
+    assert registry.pairs_of(registry.F2_PERSONAL_OPTIONAL) == PAIRS
+    assert not PAIRS & registry.pairs_of(registry.F2_PERSONAL)
 
 
 def test_the_orchestrator_has_no_command_of_its_own():
@@ -173,7 +174,7 @@ def test_pg_the_route_exists_only_when_the_composition_provides_it(env, alice):
     assert PAIR not in ep.exposed_pairs(default)
     assert post(default, TURNS, turn_body(), c3_headers(alice)).status_code == 404
     app = env.app()
-    assert ep.exposed_pairs(app) - ep.exposed_pairs(default) == {PAIR}
+    assert ep.exposed_pairs(app) - ep.exposed_pairs(default) == PAIRS
     with pytest.raises(ep.F2CompositionError):  # la composition de production reste exacte
         ep.verify_composition(app, registry.F2_PERSONAL, None, "personnel")
     with pytest.raises(PersonalHttpConfigError):

@@ -118,8 +118,9 @@ async function main() {
 	const [alice, bruno] = await Promise.all([journey('alice'), journey('bruno')]);
 	check('reponses_differentes_meme_question', alice.first !== bruno.first);
 	// Même demande envoyée par les deux : ni identité, ni niveau, ni profil.
-	check('requetes_identiques', turns.length === 4 && new Set(turns.map(t => JSON.stringify(t))).size === 1
-		&& Object.keys(turns[0]).sort().join() === 'context,question', { requetes: turns.length });
+	// (J3-D3 : seuls les identifiants de conversation et de tour s'y ajoutent.)
+	check('requetes_identiques', turns.length === 4 && new Set(turns.map(t => JSON.stringify([t.question, t.context]))).size === 1
+		&& turns.every(t => Object.keys(t).sort().join() === 'client_turn_id,context,conversation_key,question'), { requetes: turns.length });
 
 	// Coach partage /web-chat avec Éducation dans web-v2 : il n'est pas raccordé.
 	await alice.page.evaluate(() => showView('coach'));

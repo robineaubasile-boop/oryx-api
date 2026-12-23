@@ -5,7 +5,9 @@
 Alice et Bruno posent, par HTTPS, la MÊME question libre à la véritable route
 F2 d'Éducation. Leurs profils viennent UNIQUEMENT de leurs réponses dans
 Décrypter (J3-B) : ce programme ne crée ni ne modifie aucun profil, et
-vérifie qu'aucune table hors sessions ne change. Seuls doubles : les
+vérifie qu'aucune preuve n'en naît. Depuis J3-D3 le serveur de démonstration
+enregistre chaque réponse comme livraison canonique, confirmée après réception ;
+une question libre n'ouvre aucune tâche, donc aucun événement cognitif. Seuls doubles : les
 fournisseurs externes, les trois classificateurs et le générateur, qui ne
 reçoit que les prompts d'Oryx.
 
@@ -22,6 +24,7 @@ network_guard.install()
 import json  # noqa: E402
 import re  # noqa: E402
 import sys  # noqa: E402
+import uuid  # noqa: E402
 
 import sqlalchemy as sa  # noqa: E402
 
@@ -31,7 +34,8 @@ from tests.demo_f2.decrypter import COSTS, REVENUE, sign_in  # noqa: E402
 from tests.demo_f2.guidance_classifiers import OPERATING, OPERATING_RESERVED, THANKS  # noqa: E402
 from tests.demo_f2.pedagogy import dump, known_users, observations_of, profiles, session_factory  # noqa: E402
 
-TURNS = V2 + "/me/education/turns"
+TURNS, ACK = V2 + "/me/education/turns", V2 + "/me/education/ack"
+DELIVERIES = {"oryx_sessions", "assistant_deliveries", "conversation_identities"}
 GUIDANCE_LOG = re.compile(r"education_f2 guidance status=(\S+) error=(\S+) classifier_calls=(\d+)")
 UNKNOWN = "Demande inconnue des classificateurs simulés."
 check = smoke.check
@@ -46,10 +50,29 @@ def guidance_log() -> list:
     return [(s, e, int(n)) for s, e, n in GUIDANCE_LOG.findall(server_log())]
 
 
-def ask(browser, question: str) -> str:
-    status, data = browser.request("POST", TURNS, body={"question": question, "context": ""})
-    if status != 200 or set(data) != {"response"}:
+def turn_body(question: str, context: str = "", conversation: str | None = None) -> dict:
+    return {"conversation_key": conversation or f"conv-j3d2-{uuid.uuid4()}", "client_turn_id": str(uuid.uuid4()),
+            "question": question, "context": context}
+
+
+def send(browser, body: dict) -> dict:
+    status, data = browser.request("POST", TURNS, body=body)
+    if status != 200 or set(data) != {"response", "assistant_turn_id", "delivery_status"}:
         raise RuntimeError(f"tour Éducation refusé : {status}")
+    return data
+
+
+def ack(browser, conversation: str, data: dict) -> tuple:
+    return browser.request("POST", ACK, body={"conversation_key": conversation,
+                                              "assistant_turn_id": data["assistant_turn_id"]})
+
+
+def ask(browser, question: str, context: str = "", conversation: str | None = None) -> str:
+    """Tour puis ACK de la réponse reçue ; nouvelle conversation par défaut."""
+    body = turn_body(question, context, conversation)
+    data = send(browser, body)
+    if ack(browser, body["conversation_key"], data)[0] != 200:
+        raise RuntimeError("ACK Éducation refusé")
     return data["response"]
 
 
@@ -122,7 +145,7 @@ def main() -> int:
 
     # 4. Accès -------------------------------------------------------------------------
     alice, bruno = browsers["alice"], browsers["bruno"]
-    body = {"question": OPERATING, "context": ""}
+    body = turn_body(OPERATING)
     refusals = {
         "generation_dautrui": alice.request("POST", TURNS, body=body, extra={"x-oryx-generation-id": bruno.generation_id}),
         "sans_cookie": alice.request("POST", TURNS, body=body, cookies=False),
@@ -133,7 +156,7 @@ def main() -> int:
     statuses = {name: status for name, (status, _) in refusals.items()}
     check("acces_refuses", statuses == {"generation_dautrui": 401, "sans_cookie": 403, "sans_csrf": 403,
                                         "sans_origine": 403, "identite_dans_le_corps": 400, "lecture": 405}, statuts=statuses)
-    check("aucune_ecriture_hors_activite_de_session", changed(before, everything(engine)) <= {"oryx_sessions"},
+    check("aucune_ecriture_hors_livraisons", changed(before, everything(engine)) <= DELIVERIES,
           tables=sorted(changed(before, everything(engine))))
 
     # 5. Déconnexion réelle, puis nouvelle connexion OTP ------------------------------------
@@ -160,10 +183,10 @@ def main() -> int:
     check("journal_sans_contenu_ni_utilisateur", lines and not any(
         i in line for line in lines for i in (*internal, *users.values(), OPERATING, UNKNOWN)), lignes=len(lines))
     stored = everything(engine)
-    check("rien_nest_enregistre", not any(mark in row for table in stored.values() for row in table for mark in (
-        "CONSIGNES D'ACCOMPAGNEMENT", "ARTICULATION AVEC", OPERATING, simulators.EDUCATION_MODEL)), tables=len(stored))
+    check("consignes_et_questions_jamais_enregistrees", not any(mark in row for table in stored.values() for row in table for mark in (
+        "CONSIGNES D'ACCOMPAGNEMENT", "ARTICULATION AVEC", "SUIVI DES EXERCICES", OPERATING)), tables=len(stored))
     check("profils_et_preuves_inchanges", profiles(sessions, users) == snapshots and not any(
-        t for t in changed(before, stored) if not t.startswith(("oryx_", "auth_", "email_"))),
+        t for t in changed(before, stored) - DELIVERIES if not t.startswith(("oryx_", "auth_", "email_"))),
         tables=sorted(changed(before, stored)))
     check("aucune_connexion_externe", not any(network_guard.blocked().values()))
 

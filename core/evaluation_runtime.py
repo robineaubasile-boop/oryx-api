@@ -98,13 +98,13 @@ from core.capability_mapper import (
     validate_capability_mapping_result_v3,
 )
 from core.evaluation_input import (
-    SUPPORTED_ADMISSION_VERSION,
-    SUPPORTED_EVENT_BUILDER_VERSION,
+    EDUCATION_EVENT_ORIGIN,
     SUPPORTED_EVENT_ORIGIN,
-    SUPPORTED_EVENT_SCHEMA_VERSION,
+    SUPPORTED_EVENT_VERSIONS,
     EvaluationInputBundle,
     EvaluationInputError,
     build_evaluation_input,
+    excluded_from_evaluation,
     sha256_hex,
 )
 from core.local_evaluator import (
@@ -240,9 +240,23 @@ CURRENT_V4_BUNDLE = EvaluationRuntimeBundle(
     validate_d1d=validate_capability_mapping_result_v3,
 )
 
-# Versions des nouveaux runs initiaux ; bundles reconnus en recovery.
+# J3-D3 : events Éducation. MÊMES prompts, contrats et validations que V4
+# (un seul moteur) ; seules la provenance et la normalisation de l'entrée
+# diffèrent, d'où deux versions propres. Un run Éducation n'est donc jamais
+# confondu avec un run Décrypter, ni repris avec un autre bundle.
+EDUCATION_V1_BUNDLE = EvaluationRuntimeBundle(
+    name="education-v1",
+    evaluation_input_schema_version="education-evaluation-input-v1",
+    versions=MappingProxyType({**CURRENT_V4_BUNDLE.versions, "normalization_version": "education-normalization-v1"}),
+    build_d1b_request=CURRENT_V4_BUNDLE.build_d1b_request,
+    validate_d1b=CURRENT_V4_BUNDLE.validate_d1b,
+    build_d1d_request=CURRENT_V4_BUNDLE.build_d1d_request,
+    validate_d1d=CURRENT_V4_BUNDLE.validate_d1d,
+)
+
+# Versions des nouveaux runs initiaux Décrypter ; bundles reconnus en recovery.
 RUN_VERSIONS = CURRENT_V4_BUNDLE.versions
-SUPPORTED_BUNDLES = (CURRENT_V4_BUNDLE, LEGACY_V3_BUNDLE, LEGACY_V2_BUNDLE, LEGACY_V1_BUNDLE)
+SUPPORTED_BUNDLES = (CURRENT_V4_BUNDLE, LEGACY_V3_BUNDLE, LEGACY_V2_BUNDLE, LEGACY_V1_BUNDLE, EDUCATION_V1_BUNDLE)
 
 # failure_code persistés (vocabulaire fermé). lost_lease n'est jamais écrit :
 # un worker qui a perdu sa lease ne mute plus rien.
@@ -481,21 +495,21 @@ def discover_recovery_runs(db, *, limit: int, exclude=frozenset()) -> list:
 
 
 def discover_new_events(db, *, cutoff: datetime, limit: int, exclude=frozenset()) -> list:
-    """Events Décrypter finalized, fermés à partir du cutoff (>=), des
-    versions T2 supportées, sans AUCUN run initial (running, completed,
-    failed). Lecture seule ; l'éligibilité fine (snapshots, runtime V2) est
-    revérifiée par D1A."""
+    """Events finalized (Décrypter, Éducation), fermés à partir du cutoff
+    (>=), des versions T2 supportées, sans exclusion d'évaluation (J3-D3) et
+    sans AUCUN run initial (running, completed, failed). Lecture seule ;
+    l'éligibilité fine (snapshots, provenance) est revérifiée par D1A."""
     has_initial_run = exists().where(and_(ObservationEvaluationRun.event_id == CognitiveEvent.id,
                                           ObservationEvaluationRun.trigger == INITIAL_TRIGGER))
     query = (
         select(CognitiveEvent.id)
-        .where(CognitiveEvent.event_origin == SUPPORTED_EVENT_ORIGIN,
+        .where(or_(*(and_(CognitiveEvent.event_origin == origin, CognitiveEvent.event_builder_version == builder,
+                          CognitiveEvent.admission_version == admission, CognitiveEvent.event_schema_version == schema)
+                     for origin, (builder, admission, schema) in SUPPORTED_EVENT_VERSIONS.items())),
                CognitiveEvent.status == svc.FINALIZED,
                CognitiveEvent.closed_at >= cutoff,
-               CognitiveEvent.event_builder_version == SUPPORTED_EVENT_BUILDER_VERSION,
-               CognitiveEvent.admission_version == SUPPORTED_ADMISSION_VERSION,
-               CognitiveEvent.event_schema_version == SUPPORTED_EVENT_SCHEMA_VERSION,
-               ~has_initial_run)
+               ~has_initial_run,
+               ~excluded_from_evaluation())
         .order_by(CognitiveEvent.closed_at.asc(), CognitiveEvent.id.asc())
         .limit(limit)
     )
@@ -670,13 +684,18 @@ def execute_run(sessions, *, run_id: uuid.UUID, lease_token: uuid.UUID, bundle: 
                     output_fingerprint=output_fingerprint)
 
 
+def _initial_bundle(event_origin: str) -> EvaluationRuntimeBundle:
+    """Bundle courant d'une origine admise (D1A a déjà refusé toute autre)."""
+    return {SUPPORTED_EVENT_ORIGIN: CURRENT_V4_BUNDLE, EDUCATION_EVENT_ORIGIN: EDUCATION_V1_BUNDLE}[event_origin]
+
+
 def process_new_event(sessions, *, event_id: uuid.UUID, provider, lease_seconds: int) -> str:
     """Nouveau run initial pour un event découvert, TOUJOURS avec le bundle
-    courant (V4). Lève EvaluationInputError (D1A), TaxonomyUnavailable /
+    courant de son origine (Décrypter : V4 ; Éducation : V1). Lève EvaluationInputError (D1A), TaxonomyUnavailable /
     TaxonomyMismatch (aucun run démarré)."""
-    pipeline = CURRENT_V4_BUNDLE
     with sessions() as db:
         bundle = build_evaluation_input(db, event_id=event_id)
+        pipeline = _initial_bundle(bundle.source_snapshot["event"]["event_origin"])
         taxonomy = load_active_taxonomy(db)
         db.rollback()
     manifest = build_input_manifest(pipeline=pipeline, source_fingerprint=bundle.source_fingerprint,

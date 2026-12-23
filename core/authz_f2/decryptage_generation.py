@@ -610,7 +610,8 @@ class _Run:
         candidate = dcand.GeneratedDecryptageCandidate(
             dcand.CANDIDATE_VERSION, dcand.TurnInputs.from_reservation(reservation), lease, self._owner,
             resolution, market, dcand.market_fingerprint(market), snapshot, second.read_at, second.lease_expires_at,
-            payload, response.step_marker, response.diagnostics, self._o._model)
+            payload, response.step_marker, response.diagnostics, self._o._model,
+            guided=guidance is not None and bool(guidance.instructions))
         if self._budget.lease_expired():
             raise _Refusal(LEASE_EXPIRED)  # aucun candidat livrable après dépassement constaté du bail
         if self._budget.exhausted():

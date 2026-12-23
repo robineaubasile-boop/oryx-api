@@ -38,6 +38,7 @@ import threading
 import time
 import uuid
 
+from core.authz_f2.education_capture import PROTOCOL as TASK_PROTOCOL
 from tests.demo_f2 import config
 from tests.f2_support import FakeMailer, FakeSupabase
 
@@ -307,8 +308,42 @@ EDUCATION_MODEL = ("Modèle mental : résultat = ventes − coûts qui suivent �
                    "prends une entreprise que tu connais : quels coûts resteraient ?")
 
 
-def education_reply(system: str) -> str:
+# J3-D3 : exercices, posés seulement si l'utilisateur en demande un ET si le
+# protocole de tâche est dans le prompt reçu. Le générateur simulé n'évalue
+# rien : il pose l'énoncé, donne un indice si on le lui demande, ou prend acte.
+EXERCISE_REWORD = "Donne-moi un exercice pour vérifier si je sais l'expliquer moi-même."
+EXERCISE_NEW_CASE = "Donne-moi un exercice sur un cas nouveau."
+EXERCISE_REVENUE = "Donne-moi un exercice sur les ventes d'une entreprise."
+DEFINITION = "C'est quoi, un coût fixe ?"
+UNDERSTOOD = "J'ai compris."
+TASKS = {
+    EXERCISE_REWORD: "Explique avec tes propres mots pourquoi un résultat peut reculer plus vite que les ventes.",
+    EXERCISE_NEW_CASE: "Une salle de sport vit de ses abonnements mensuels et perd un quart de ses abonnés. Que devient "
+                       "son résultat, et pourquoi ? Et si elle gardait ses abonnés mais baissait son prix d'un quart ?",
+    EXERCISE_REVENUE: "Une agence de nettoyage perd un client sur dix. Que devient son chiffre d'affaires ?",
+}
+HINTS = {DEFINITION: "Un coût fixe est une dépense qui ne dépend pas de l'activité du mois.",
+         UNDERSTOOD: "Très bien. Prends le temps d'écrire ton raisonnement."}
+NOTED = "C'est noté, merci. On peut continuer quand tu veux."
+
+
+def exercise_reply(user: str) -> str | None:
+    """Réponse liée à un exercice, d'après le seul message transmis, ou None."""
+    history, _, message = user.rpartition("NOUVEAU MESSAGE UTILISATEUR :\n")
+    if message in TASKS:
+        return f"Voici un exercice.\n<!--ORYX_TASK:new-->\n{TASKS[message]}"
+    posed = min((i for i in map(history.find, TASKS.values()) if i >= 0), default=-1)  # du plus récent au plus ancien
+    if posed < 0 or 0 <= history.find(NOTED) < posed:
+        return None
+    return HINTS.get(message) or f"{NOTED}\n<!--ORYX_TASK:done-->"
+
+
+def education_reply(system: str, user: str = "") -> str:
     """Réponse Éducation étiquetée, fonction des seules consignes reçues."""
+    exercise = exercise_reply(user) if TASK_PROTOCOL in system else None
+    if exercise is not None:
+        return f"{SIMULATED_PREFIX.strip()}\n\n{exercise}"
+    system = system.replace(TASK_PROTOCOL, "")
     if GUIDANCE_MARK not in system:
         return f"{SIMULATED_PREFIX.strip()}\n\n{EDUCATION_PLAIN}"
     instructions = system.rpartition(GUIDANCE_MARK)[2]
@@ -327,7 +362,7 @@ def education_reply(system: str) -> str:
 
 def simulated_reply(system: str, user: str = "") -> str:
     if EDUCATION_MARK in (system or ""):
-        return education_reply(system)
+        return education_reply(system, user)
     match = OPEN_STEP_RE.search(system or "")
     if GUIDANCE_MARK in (system or ""):
         return guided_reply(system, match.group(1) if match else None)

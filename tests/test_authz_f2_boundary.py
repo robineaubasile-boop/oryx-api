@@ -466,11 +466,14 @@ def test_closed_registry_and_lock_plans():
                  # R1 PR 9-C1-B
                  c.FinalizeDecryptageCandidate: c.DECRYPTAGE_MUTATION,
                  # R1 PR 9-C2
-                 c.AcknowledgeDecryptageDelivery: c.DECRYPTAGE_MUTATION}
+                 c.AcknowledgeDecryptageDelivery: c.DECRYPTAGE_MUTATION,
+                 # J3-D3 : tour et ACK Éducation, même plan, sans trousseau
+                 c.RecordEducationTurn: c.DECRYPTAGE_MUTATION,
+                 c.AcknowledgeEducationDelivery: c.DECRYPTAGE_MUTATION}
     # R1 PR 9-B2 : une lecture sous READ qui reçoit le trousseau Décrypter
     # (revérification de l'intention B1 par le dispatch existant).
     keyed_reads = {c.ReadDecryptagePreparationContext}
-    assert set(_adapters.REGISTRY) == reads | keyed_reads | set(mutations) and len(_adapters.REGISTRY) == 21
+    assert set(_adapters.REGISTRY) == reads | keyed_reads | set(mutations) and len(_adapters.REGISTRY) == 23
     # R1 PR 7 : la mutation de démonstration sans CAS n'est plus invocable.
     assert c.UpdatePositionQuantity not in _adapters.REGISTRY
     for command, spec in _adapters.REGISTRY.items():
@@ -485,6 +488,12 @@ def test_closed_registry_and_lock_plans():
             # recalculé), aucun verrou préparatoire, adaptateur ACK nominatif.
             assert not spec.decryptage_keyed and not spec.keyed and spec.states == (type(None),)
             assert spec.lock is _adapters._no_business_lock and spec.execute is _adapters._acknowledge_delivery
+        elif command in (c.RecordEducationTurn, c.AcknowledgeEducationDelivery):
+            # J3-D3 : ni bail ni jeton, donc aucun trousseau ; adaptateurs nominatifs.
+            assert not spec.decryptage_keyed and not spec.keyed and spec.states == (type(None),)
+            assert spec.lock is _adapters._no_business_lock
+            assert spec.execute is {c.RecordEducationTurn: _adapters._record_education_turn,
+                                    c.AcknowledgeEducationDelivery: _adapters._acknowledge_education}[command]
         elif spec.plan is c.DECRYPTAGE_MUTATION:
             # R1 PR 9-B1 : trousseau Décrypter seul, aucun verrou préparatoire.
             assert spec.decryptage_keyed and not spec.keyed and spec.states == (type(None),)

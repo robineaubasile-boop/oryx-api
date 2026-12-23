@@ -31,6 +31,8 @@ tests/demo_f2/demo.sh decrypter-browser  # J3-D1 : même demande Décrypter, Ali
 tests/demo_f2/demo.sh decrypter          # J3-D1 : même démonstration par HTTPS, 17 contrôles (après pedagogy)
 tests/demo_f2/demo.sh education-browser  # J3-D2 : même question Éducation, Alice et Bruno, dans Chromium : 11 contrôles
 tests/demo_f2/demo.sh education          # J3-D2 : même démonstration par HTTPS, 18 contrôles (après pedagogy)
+tests/demo_f2/demo.sh bidirectional      # J3-D3 : apprendre dans Éducation, en bénéficier dans Décrypter, 27 contrôles (après pedagogy)
+tests/demo_f2/demo.sh bidirectional-browser  # J3-D3 : Alice et Chloé dans Chromium, 11 + 4 contrôles (après pedagogy)
 tests/demo_f2/demo.sh invitation alice   # lien d'activation à ouvrir dans le navigateur (opérateur)
 tests/demo_f2/demo.sh down               # arrêt normal + contrôle du compte rendu
 tests/demo_f2/demo.sh destroy            # suppression du cluster et de l'état
@@ -39,6 +41,8 @@ tests/demo_f2/demo.sh destroy            # suppression du cluster et de l'état
 `decrypter` n'est joué qu'une fois par base ; s'il faut les deux, lancer `decrypter-browser` d'abord sur une base
 et `decrypter` sur une autre (chaque connexion attend l'intervalle OTP de 60 s).
 Les démonstrations `education*` se connectent deux fois par personne ; F2 accorde cinq codes par heure et par adresse.
+`bidirectional` et `bidirectional-browser` créent Chloé et de nouvelles preuves : un seul des deux par base, après
+`pedagogy` ; `decrypter`, `education` et `guidance`, qui supposent les profils J3-B intacts, refusent ensuite.
 
 `check`, `browser` et `pedagogy` consomment les invitations : relancer `up` après `down` réinitialise la base (destination vérifiée
 avant tout `DROP`). Tests du dispositif : `pytest tests/test_demo_f2.py` (le cycle complet tourne avec
@@ -122,7 +126,7 @@ que des routes `F2_AUTH` / `F2_PERSONAL` (vérifié par `tests/test_demo_f2.py`)
 | `POST /api/runtime/assistant-deliveries/{id}/ack` | `POST /api/v2/me/decryptage/ack` (`reservation_id` conservé du tour) |
 | `GET /web-v2/search` | catalogue fictif local (aucune requête, aucun cours) |
 | fx-rate, portfolio-analyze, web-chat (Coach), checklist, suppression de thèse | refus local |
-| `POST /web-chat` (session de la vue Éducation) | `POST /api/v2/me/education/turns` ; historique en mémoire dans la page (J3-D2) |
+| `POST /web-chat` (session de la vue Éducation) | `POST /api/v2/me/education/turns` ; historique en mémoire dans la page (J3-D2) ; ACK après affichage (J3-D3) |
 
 ### Limites
 
@@ -133,7 +137,8 @@ que des routes `F2_AUTH` / `F2_PERSONAL` (vérifié par `tests/test_demo_f2.py`)
   `docs/j3_b_pedagogical_inference.md`) et `demo.sh guidance` (J3-C, `docs/j3_c_pedagogical_guidance.md`). J3-D1 (`docs/j3_d1_decrypter_guidance.md`) :
   dans ce serveur de démonstration seulement, Décrypter adapte sa réponse au profil validé ; l'interface
   n'affiche aucun profil et aucune route n'est ajoutée. J3-D2 (`docs/j3_d2_education_guidance.md`) : de même pour
-  Éducation, par une route facultative montée dans ce seul serveur.
+  Éducation, par une route facultative montée dans ce seul serveur. J3-D3 (`docs/j3_d3_bidirectional_learning.md`) :
+  ce serveur enregistre aussi les tours Éducation, que l'opérateur fait évaluer.
 - Après rechargement, l'historique des messages Décrypter n'est pas réaffiché (la thèse et l'étape le sont).
 - Polices Google retirées (aucune ressource externe) : polices de repli du système.
 - `browser_check.js` est local (Playwright non ajouté aux dépendances ni à la CI).
@@ -177,4 +182,5 @@ navigateur · `stop.py` arrêt normal · `demo.sh` orchestration · `guard.sh` r
 `pedagogy.py` démonstration J3-B · `pedagogy_evaluator.py` évaluateur simulé ·
 `guidance.py` démonstration J3-C · `decrypter.py` et `web/decrypter_check.js` démonstration J3-D1 ·
 `education.py` et `web/education_check.js` démonstration J3-D2 ·
+`bidirectional.py` et `web/bidirectional_check.js` démonstration J3-D3 ·
 `guidance_classifiers.py` classificateurs simulés · `process.py` identité du serveur · `dblock.py` verrou serveur / réinitialisation · `serving.py` configuration Uvicorn.

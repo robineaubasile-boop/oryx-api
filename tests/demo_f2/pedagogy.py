@@ -118,6 +118,10 @@ def observations_of(engine, user_id) -> list:
                 u=user_id)
 
 
+AIDS = {"none": "sans aide utilisée", "hinted": "indice d'Oryx utilisé", "guided": "explication d'Oryx utilisée",
+        "answer_given": "réponse fournie par Oryx"}
+
+
 def readable(engine, sessions, users) -> str:
     """Exemple lisible, construit UNIQUEMENT depuis la base et le lecteur validé."""
     labels = {c["competency_code"]: c["label"] for c in load_taxonomy_v1()[0]["competencies"]}
@@ -128,7 +132,7 @@ def readable(engine, sessions, users) -> str:
             wanted = {ref["contribution_id"] for ref in o["refs"]}
             text = " ".join(c["text"] for c in o["work"] if c["contribution_id"] in wanted)
             kind = "erreur observée" if o["polarity"] == "contradictory" else f"stade local : {STAGES[o['local_stage']]}"
-            aid = "réponse fournie par Oryx" if o["support_level"] == "answer_given" else "sans aide utilisée"
+            aid = AIDS[o["support_level"]]
             lines.append(f"| « {text} » | **{o['competency_code']} {labels[o['competency_code']]}** — "
                          f"{o['observation_text']} ({kind} ; {aid} ; capacités : {o['capabilities'] or 'aucune'}) |")
         lines += ["", "État inféré, relu par la lecture validée :", ""]

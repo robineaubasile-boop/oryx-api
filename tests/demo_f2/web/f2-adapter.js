@@ -561,6 +561,7 @@
 
 	async function decryptageTurn(body) {
 		await ready;
+		await flushEducationAck();  // aide Éducation affichée : confirmée avant ce tour
 		const turnBody = { conversation_key: body.conversation_key, client_turn_id: body.client_turn_id, ticker_input: body.ticker,
 			question: body.question || '', context: body.context || '', last_method_id: body.last_method_id || null };
 		let r = null;
@@ -608,6 +609,26 @@
 		return lines.join('\n');
 	}
 
+	// J3-D3 — accusé d'affichage. Il n'est envoyé qu'une fois la réponse
+	// insérée par web-v2 dans #msgs-education, et avant tout tour suivant. Un
+	// ACK perdu (rechargement, panne) laisse la réponse « pending » : le serveur
+	// exclut alors les productions suivantes de l'évaluation, sans rien supposer.
+	let educationAck = null;       // réponse affichée, pas encore confirmée
+	let educationDisplay = Promise.resolve();
+	const shownInEducation = () => document.querySelectorAll('#msgs-education .msg.assistant').length;
+
+	async function flushEducationAck() {
+		await educationDisplay;
+		if (!educationAck) return;
+		const r = await f2('POST', V2 + '/me/education/ack', { body: educationAck });
+		if (r.status === 200 || r.status === 404) educationAck = null;
+	}
+
+	async function acknowledgeOnceShown(before, delivery) {
+		for (let i = 0; i < 100 && shownInEducation() <= before; i++) await new Promise(resolve => setTimeout(resolve, 20));
+		if (shownInEducation() > before) educationAck = delivery;
+	}
+
 	async function webChat(path, body) {
 		noteEducationSession();  // « Nouvelle conversation » : nouvel identifiant
 		const history = educationHistories.get(body.session_id);
@@ -615,8 +636,13 @@
 		await ready;
 		// Niveau local ignoré : F2 lit celui du profil.
 		const question = String(body.message || '');
-		const r = await f2('POST', V2 + '/me/education/turns', { body: { question, context: educationContext(history) } });
+		await flushEducationAck();
+		const before = shownInEducation();
+		const r = await f2('POST', V2 + '/me/education/turns', { body: { conversation_key: body.session_id,
+			client_turn_id: crypto.randomUUID(), question, context: educationContext(history) } });
 		if (r.status === 200 && r.data && typeof r.data.response === 'string') {
+			educationDisplay = acknowledgeOnceShown(before, { conversation_key: body.session_id, assistant_turn_id: r.data.assistant_turn_id });
+			educationDisplay.then(flushEducationAck).catch(() => {});  // réessayé avant le tour suivant
 			history.push({ role: 'USER', text: question }, { role: 'ASSISTANT', text: r.data.response });
 			history.splice(0, Math.max(0, history.length - EDUCATION_MAX_ENTRIES));
 			return json(200, { success: true, response: r.data.response, route_used: 'education', ticker: null });

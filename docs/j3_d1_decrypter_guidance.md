@@ -102,6 +102,9 @@ Les réponses personnalisées **ne sont donc pas évaluées** et n'alimentent au
 que preuves et états sont inchangés. Ce n'est pas un verrou technique : l'évaluateur n'est simplement pas lancé
 sur ces tours. Avant toute activation avec le worker d'évaluation, il faut une attribution fiable du support.
 
+> **Depuis J3-D3** (`docs/j3_d3_bidirectional_learning.md`), l'exclusion est technique : une production qui répond à
+> une réponse personnalisée est refusée par l'évaluation, quel que soit le worker lancé.
+
 ## Autres limites
 
 - Classificateurs et générateur simulés : rien n'est démontré sur la qualité ni l'obéissance d'un modèle réel.

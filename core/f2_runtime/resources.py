@@ -165,9 +165,13 @@ class F2Resources:
     isolée, tests) peut le faire.
 
     education (J3-D2) : True monte la route Éducation facultative ; False par
-    défaut, sous exactement les mêmes règles que guidance."""
+    défaut, sous exactement les mêmes règles que guidance.
 
-    __slots__ = ("engine", "supabase", "mailer", "eodhd", "fmp", "claude", "guidance", "education", "_owner")
+    education_capture (J3-D3) : True enregistre les tours Éducation et capture
+    les tâches ; False par défaut, mêmes règles, sans effet sans education."""
+
+    __slots__ = ("engine", "supabase", "mailer", "eodhd", "fmp", "claude", "guidance", "education",
+                 "education_capture", "_owner")
 
     def __init__(self, owner: ResourceOwner, **resources):
         self._owner = owner
@@ -175,6 +179,7 @@ class F2Resources:
             setattr(self, name, resources[name])
         self.guidance = resources.get("guidance")
         self.education = resources.get("education") is True
+        self.education_capture = resources.get("education_capture") is True
 
     def __repr__(self) -> str:
         return "F2Resources(<private>)"

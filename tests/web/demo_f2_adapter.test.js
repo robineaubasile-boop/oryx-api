@@ -97,7 +97,9 @@ function fakeF2(script = {}) {
 				reservation_id: 'resv-0001', payload: { success: true, ticker: 'ORXA.PA', name: 'Orexia Systemes SA', price: null,
 					currency: 'EUR', analysis: 'Réponse simulée sur le business.', disclaimer: 'Démonstration.', method_used: 'construction_these' } });
 		}
-		if (p === '/api/v2/me/education/turns') return jsonResponse(200, { response: 'Réponse Éducation à : ' + call.body.question });
+		if (p === '/api/v2/me/education/turns') return jsonResponse(200, { response: 'Réponse Éducation à : ' + call.body.question,
+			assistant_turn_id: call.body.client_turn_id, delivery_status: 'pending' });
+		if (p === '/api/v2/me/education/ack') return jsonResponse(200, { assistant_turn_id: call.body.assistant_turn_id, delivery_status: 'delivered' });
 		if (p === '/api/v2/me/decryptage/ack') return jsonResponse(200, { assistant_turn_id: call.body.assistant_turn_id, delivery_status: 'delivered' });
 		if (p === '/api/v2/me/analysis-overview') {
 			return jsonResponse(200, { next_cursor: null, entries: [{ analysis_session_id: 's1', ticker: 'ORXA.PA', current_step: 'swot_final',
@@ -330,7 +332,8 @@ test('Éducation : question et contexte seulement, historique de la vue, nouvell
 	};
 	await send('Première ?');
 	await send('Seconde ?');
-	assert.deepStrictEqual(turns().map(c => c.body), [
+	const said = c => ({ question: c.body.question, context: c.body.context });
+	assert.deepStrictEqual(turns().map(said), [
 		{ question: 'Première ?', context: '' },
 		{ question: 'Seconde ?', context: '[ASSISTANT] Réponse Éducation à : Première ?\n[USER] Première ?' }]);
 	assert.strictEqual(turns()[0].method, 'POST');
@@ -338,9 +341,42 @@ test('Éducation : question et contexte seulement, historique de la vue, nouvell
 	assert.ok(shown.length === 2 && shown[1].includes('Réponse Éducation à : Seconde ?'));
 	t.document.getElementById('new-convo-education').click();
 	await send('Troisième ?');
-	assert.deepStrictEqual(turns()[2].body, { question: 'Troisième ?', context: '' });
+	assert.deepStrictEqual(said(turns()[2]), { question: 'Troisième ?', context: '' });
+	// J3-D3 : corps fermé, un identifiant par tour, une conversation par vue ouverte.
+	for (const c of turns()) assert.deepStrictEqual(Object.keys(c.body).sort(), ['client_turn_id', 'context', 'conversation_key', 'question']);
+	assert.strictEqual(new Set(turns().map(c => c.body.client_turn_id)).size, 3);
+	assert.strictEqual(turns()[0].body.conversation_key, turns()[1].body.conversation_key);
+	assert.notStrictEqual(turns()[1].body.conversation_key, turns()[2].body.conversation_key);
 	// Le texte des échanges n'est jamais écrit dans le navigateur.
 	assert.ok(!JSON.stringify(t.storage()).includes('Première'));
+	assertOnlyF2(t.calls);
+});
+
+test('Éducation : ACK après l\u2019affichage, avant tout tour suivant ; jamais sans affichage', async () => {
+	let refuseAck = true;
+	const t = mount({ script: { 'POST /api/v2/me/education/ack': () => (refuseAck ? jsonResponse(503, { error: 'temporarily_unavailable' }) : undefined) } });
+	await waitFor(() => t.demo() && t.demo().isReady());
+	await settle();
+	const education = () => t.calls.filter(c => c.path.startsWith('/api/v2/me/education/'));
+	const send = async (text) => {
+		t.document.getElementById('input-education').value = text;
+		t.document.getElementById('send-education').click();
+		await waitFor(() => education().some(c => c.body.question === text) && !t.document.getElementById('send-education').disabled);
+	};
+	await send('Première ?');
+	await waitFor(() => education().length === 2);  // ACK refusé une première fois
+	refuseAck = false;
+	await send('Seconde ?');
+	await waitFor(() => education().length === 5);
+	const [first, , retried, second, last] = education();
+	assert.deepStrictEqual(education().map(c => c.path.split('/').pop()), ['turns', 'ack', 'ack', 'turns', 'ack']);
+	assert.deepStrictEqual(retried.body, { conversation_key: first.body.conversation_key, assistant_turn_id: first.body.client_turn_id });
+	assert.strictEqual(last.body.assistant_turn_id, second.body.client_turn_id);
+	// Réponse reçue mais jamais insérée dans la vue : aucun ACK.
+	const session_id = t.window.localStorage.getItem('oryx_v2_session_education');
+	await t.window.fetch('/web-chat', { method: 'POST', body: JSON.stringify({ session_id, message: 'Hors vue ?' }) });
+	await new Promise(resolve => setTimeout(resolve, 2500));
+	assert.strictEqual(education().filter(c => c.path.endsWith('/ack')).length, 3);
 	assertOnlyF2(t.calls);
 });
 

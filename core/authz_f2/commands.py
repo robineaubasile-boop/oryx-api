@@ -131,6 +131,7 @@ from core.authz_f2 import decryptage_context as dc
 from core.authz_f2 import decryptage_fingerprint as dfp
 from core.authz_f2 import decryptage_reservation as dr
 from core.authz_f2 import portfolio_values as pv
+from core.education_task import valid_task
 
 MAX_POSITION_ID = 2**31 - 1
 TICKER_MAX_CHARS = 32
@@ -990,3 +991,74 @@ class ReadPedagogicalGuidanceContext(Command):
         if type(codes) is not tuple or any(type(code) is not str or code not in COMPETENCY_CODES for code in codes) \
                 or len(set(codes)) != len(codes):
             raise ValueError("competency_codes : tuple de codes C1..C12 distincts attendu")
+
+
+# --------------------------------------------------------------------------
+# J3-D3 : livraison et ACK d'un tour Éducation (plan DECRYPTAGE_MUTATION)
+# --------------------------------------------------------------------------
+
+@dataclass(frozen=True, slots=True, repr=False)
+class RecordEducationTurn(Command):
+    """Enregistre la réponse canonique d'un tour Éducation (pending) et, si
+    une tâche est ouverte dans la conversation, le message comme contribution.
+    Aucun propriétaire. repr() ne révèle aucun texte."""
+    conversation_key: str
+    client_turn_id: uuid.UUID
+    question: str
+    context: str
+    response: str
+    task_state: str
+    task_offset: object = None
+
+    def __post_init__(self):
+        try:
+            dfp.admit_conversation_key(self.conversation_key)
+            texts = dfp.normalize_texts(self.question, self.context)
+        except dfp.TurnRejected as exc:
+            raise ValueError(str(exc)) from None
+        if type(self.client_turn_id) is not uuid.UUID or texts != (self.question, self.context) or not self.question:
+            raise ValueError("tour Éducation hors contrat")
+        if type(self.response) is not str or not self.response.strip() or "\x00" in self.response \
+                or type(self.task_state) is not str or not valid_task(self.response, self.task_state, self.task_offset):
+            raise ValueError("réponse Éducation hors contrat")
+
+    def __repr__(self) -> str:
+        return "RecordEducationTurn(<private>)"
+
+    __str__ = __repr__
+
+
+@dataclass(frozen=True, slots=True)
+class AcknowledgeEducationDelivery(Command):
+    """Confirme l'affichage déclaré par l'interface (jamais une lecture ni une
+    compréhension). ACK rejoué : no-op."""
+    conversation_key: str
+    assistant_turn_id: uuid.UUID
+
+    def __post_init__(self):
+        try:
+            dfp.admit_conversation_key(self.conversation_key)
+        except dfp.TurnRejected as exc:
+            raise ValueError(str(exc)) from None
+        if type(self.assistant_turn_id) is not uuid.UUID:
+            raise ValueError("assistant_turn_id : uuid.UUID attendu")
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class EducationDeliveryView:
+    """Livraison canonique : response est le texte PERSISTÉ (celui du premier
+    appel en cas de rejeu)."""
+    assistant_turn_id: uuid.UUID
+    delivery_status: str
+    response: str
+
+    def __post_init__(self):
+        if type(self.assistant_turn_id) is not uuid.UUID or self.delivery_status not in CANONICAL_DELIVERY_STATUSES \
+                or type(self.response) is not str or not self.response:
+            raise ValueError("livraison Éducation hors contrat")
+
+    def __repr__(self) -> str:
+        return (f"EducationDeliveryView(assistant_turn_id={self.assistant_turn_id}, "
+                f"delivery_status={self.delivery_status}, response=<private>)")
+
+    __str__ = __repr__

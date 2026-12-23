@@ -598,9 +598,9 @@ def test_only_the_f04c_entrypoint_may_build_the_c3_configuration():
 
 
 def test_no_new_command_plan_operation_or_migration():
-    from tests.test_authz_f2_pr9c2_boundary import test_twenty_one_commands_four_operations_three_contracts
-    test_twenty_one_commands_four_operations_three_contracts()
-    assert len(_adapters.REGISTRY) == 21  # J3-D1 : + lecture pédagogique
+    from tests.test_authz_f2_pr9c2_boundary import test_twenty_three_commands_six_operations_three_contracts
+    test_twenty_three_commands_six_operations_three_contracts()
+    assert len(_adapters.REGISTRY) == 23  # J3-D1 : + lecture pédagogique ; J3-D3 : + tour et ACK Éducation
     assert c.PLANS == (c.READ, c.PROFILE_MUTATION, c.PORTFOLIO_MUTATION, c.DECRYPTAGE_MUTATION)
     versions = sorted(p.name for p in (REPO_ROOT / "alembic" / "versions").glob("*.py"))
     assert len(versions) == 24 and versions[-4:] == ["0021_decryptage_turn_reservations.py",

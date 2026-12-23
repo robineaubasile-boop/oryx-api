@@ -19,8 +19,13 @@ n'est montée que si la composition fournit un EducationHttpConfig
   transaction n'est ouverte pendant un appel externe.
 - Échec de l'accompagnement (panne, délai, profil incohérent) : Éducation
   répond avec son prompt d'origine. Jamais un échec du tour.
-- Aucune écriture : ni conversation, ni livraison, ni événement cognitif. Un
-  tour Éducation ne peut donc ni être évalué ni alimenter un profil.
+- Sans `record` (défaut) : aucune écriture, ni conversation, ni livraison, ni
+  événement cognitif. Un tour ne peut alors ni être évalué ni alimenter un
+  profil.
+- Avec `record` (J3-D3, démonstration isolée) : le protocole de tâche
+  (education_capture.py) est ajouté au prompt et la réponse n'est remise
+  qu'une fois enregistrée comme livraison canonique. L'orchestrateur ne
+  décide ni de ce qui est capturé, ni de ce qui sera évalué.
 - Le contexte envoyé par le client sert à la continuité de la réponse. Il
   n'est pas structuré en tours : il n'est pas transmis aux classificateurs.
 """
@@ -31,6 +36,7 @@ from dataclasses import dataclass
 from core.authz_f2 import commands as c
 from core.authz_f2 import decryptage_generation as dg
 from core.authz_f2 import decryptage_guidance as dguid
+from core.authz_f2 import education_capture as ecap
 from core.authz_f2.decryptage_candidate import MODEL_MAX_CHARS, ResponseUnusable, validate_response
 from core.authz_f2.principal import AuthorizedPrincipal
 from core.authz_f2.runner import AUTHORIZED, UNAVAILABLE, AuthorizationOutcome, AuthorizedTransactionRunner
@@ -105,10 +111,13 @@ class EducationOrchestrator:
     def __reduce__(self):
         raise TypeError("EducationOrchestrator n'est pas sérialisable")
 
-    def answer(self, credential, generation_id, question: str, context: str) -> EducationOutcome:
-        """question et context : déjà bornés (normalize_texts) par la couche HTTP."""
+    def answer(self, credential, generation_id, question: str, context: str, record=None) -> EducationOutcome:
+        """question et context : déjà bornés (normalize_texts) par la couche
+        HTTP. record (J3-D3) : TaskReply -> commande d'enregistrement ; text
+        est alors la vue enregistrée, sinon le texte de la réponse."""
         try:
-            outcome = EducationOutcome(ANSWERED, text=_Run(self, credential, generation_id).perform(question, context))
+            outcome = EducationOutcome(ANSWERED, text=_Run(self, credential, generation_id).perform(
+                question, context, record))
         except _Refusal as refusal:
             outcome = EducationOutcome(REFUSED, refusal.reason)
         except _ProviderFailure:
@@ -190,7 +199,7 @@ class _Run:
 
     # -- génération -------------------------------------------------------
 
-    def _generate(self, system, user) -> str:
+    def _generate(self, system, user, validate):
         claude, model = self._o._claude, self._o._model
         try:
             raw = self._budget.call(dg.GENERATION, lambda t: claude.create_message(
@@ -201,18 +210,21 @@ class _Run:
             logger.warning("education_f2 provider error=%s", type(exc).__name__)
             raise _ProviderFailure from None
         try:
-            return self._budget.call(dg.VALIDATION, lambda t: validate_response(raw)).visible_text
+            return self._budget.call(dg.VALIDATION, lambda t: validate(raw))
         except ResponseUnusable:
             raise _ProviderFailure from None
         except (dg.BudgetExhausted, dg.StepOverrun):
             raise _Refusal(UNAVAILABLE) from None
 
-    def perform(self, question, context) -> str:
+    def perform(self, question, context, record=None):
         self._profile()
         guidance = self._guide(question)
         level = self._profile().level  # session revalidée après les classificateurs
         method = lookup_method(question, context=context, allow_these_lock=False, log=False)
         system = dguid.guided_prompt(build_system_prompt(method, level), guidance, ARTICULATION)
-        text = self._generate(system, build_user_message(question, context))
+        user = build_user_message(question, context)
+        if record is not None:  # l'enregistrement revalide lui-même la session, dans sa transaction
+            return self._f2(record(self._generate(ecap.with_protocol(system), user, ecap.split_reply)))
+        text = self._generate(system, user, validate_response).visible_text
         self._profile()  # session révoquée pendant la génération : rien n'est remis
         return text

@@ -42,7 +42,7 @@ accepté par la composition F04-C (qui vérifie app.state.oryx_f2_submitter).
 
 J3-D2 : paramètre facultatif education (EducationHttpConfig, type exact).
 Absent (défaut, production) : aucune route Éducation. Présent : exactement
-POST /api/v2/me/education/turns, autour du même runner.
+POST /api/v2/me/education/turns et (J3-D3) /ack, autour du même runner.
 """
 import time
 

@@ -2116,6 +2116,28 @@ def _read_pedagogical_context(conn, ctx, command, locked):
     return view
 
 
+def _education_delivery(conn, ctx, operation):
+    """J3-D3 : opération Éducation par le pont, avec la seule sonde. Une
+    issue fermée (ABSENT, IDEMPOTENCY_CONFLICT) est rendue telle quelle."""
+    probe = _transaction_probe(conn, ctx)
+    try:
+        view = bridge._execute(conn, ctx, operation, probe)
+    finally:
+        probe._close()
+    if view is not ABSENT and view is not IDEMPOTENCY_CONFLICT and type(view) is not c.EducationDeliveryView:
+        raise DecryptageUnavailable("livraison Éducation hors contrat", "education_delivery_incoherent")
+    return view
+
+
+def _record_education_turn(conn, ctx, command, locked):
+    return _education_delivery(conn, ctx, bridge.EducationTurnRecording(command))
+
+
+def _acknowledge_education(conn, ctx, command, locked):
+    return _education_delivery(conn, ctx,
+                               bridge.EducationAcknowledgement(command.assistant_turn_id, command.conversation_key))
+
+
 class SpecError(TypeError):
     """Spécification de commande hors contrat (registre impossible à construire)."""
 
@@ -2175,4 +2197,8 @@ REGISTRY = MappingProxyType({
     c.AcknowledgeDecryptageDelivery: Spec(c.DECRYPTAGE_MUTATION, _no_business_lock, _acknowledge_delivery),
     # J3-D1 : lecture pédagogique, plan READ inchangé, sans trousseau ni verrou métier.
     c.ReadPedagogicalGuidanceContext: Spec(c.READ, _no_business_lock, _read_pedagogical_context),
+    # J3-D3 : tour et ACK Éducation, plan DECRYPTAGE_MUTATION inchangé (READ
+    # COMMITTED, profil verrouillé), sans trousseau : aucun jeton à prouver.
+    c.RecordEducationTurn: Spec(c.DECRYPTAGE_MUTATION, _no_business_lock, _record_education_turn),
+    c.AcknowledgeEducationDelivery: Spec(c.DECRYPTAGE_MUTATION, _no_business_lock, _acknowledge_education),
 })

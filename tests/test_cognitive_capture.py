@@ -341,7 +341,8 @@ def test_service_is_wired_only_through_the_r1c2_decryptage_runtime():
             source = _code_tokens(source)
         checked += 1
         if rel not in ("core/cognitive_capture.py", "core/interaction_identity.py",
-                       "core/decryptage_cognitive_runtime.py"):
+                       "core/decryptage_cognitive_runtime.py",
+                       "core/education_cognitive_runtime.py"):  # J3-D3 : capture Éducation, inactive par défaut
             for name in capture_names:
                 assert name not in source, (rel, name)
             if rel != "core/assistant_delivery.py":

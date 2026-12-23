@@ -385,8 +385,13 @@ class GeneratedDecryptageCandidate(dr._Unserializable):
     step_marker: object
     response_diagnostics: tuple
     model: str
+    # J3-D3 : le générateur a reçu des consignes d'accompagnement. Enregistré
+    # avec la livraison pour l'exclure de l'évaluation (jamais les consignes).
+    guided: bool = False
 
     def __post_init__(self):
+        if type(self.guided) is not bool:
+            raise ValueError("candidat : personnalisation hors contrat")
         if self.contract_version != CANDIDATE_VERSION:
             raise ValueError("candidat : version hors contrat")
         if type(self.turn) is not TurnInputs or type(self.lease) is not dr.DecryptageLease \

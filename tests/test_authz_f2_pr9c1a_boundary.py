@@ -65,7 +65,8 @@ ADAPTERS_BRIDGE_ATTRIBUTES = {
     # V2 et empreinte visible historique (aucune primitive C1-A).
     "DeliveryAcknowledgement", "DeliveryAcknowledged", "DELIVERED", "COGNITIVE_RUNTIME_V2", "CANONICAL_COUPLES",
     "RESPONSE_ACTIONS", "_visible_content_fingerprint",
-    "PedagogicalContextReading"}  # J3-D1 : opération de lecture
+    "PedagogicalContextReading",  # J3-D1 : opération de lecture
+    "EducationTurnRecording", "EducationAcknowledgement"}  # J3-D3 : tour et ACK Éducation
 C1A_SERVICE_ENTRIES = ("prepare_locked_cognitive_turn", "apply_prepared_cognitive_turn",
                        "apply_prepared_construction_these_progress")
 
@@ -81,9 +82,12 @@ REACHABLE_C1A = {
     "_apply_prepared_turn": {
         "core.decryptage_cognitive_runtime": {
             "apply_prepared_cognitive_turn", "record_turn_progress", "_write_user_turn", "_append_contribution",
-            "_conversation_support_refs", "_utcnow"},
+            "_conversation_support_refs", "_external_support_refs", "_utcnow"},
         "core.cognitive_capture": {"append_user_contribution", "_require_uuid", "_require_exact_uuid",
-                                   "_require_identifier", "_require_text", "_lock_event", "_utcnow"},
+                                   "_require_identifier", "_require_text", "_lock_event", "_utcnow",
+                                   # J3-D3 : aides d'Éducation affichées avant le tour (F2 seulement, sinon vides)
+                                   "get_event", "get_support_traces", "add_support_trace", "_lock_open_event",
+                                   "_json_dict", "_json_copy"},
         "core.decryptage_progress": {"apply_prepared_construction_these_progress", "_require_progress_request",
                                      "_visible_in_progress_session_ids", "_apply_progress_rules", "_progress_action"},
         "core.assistant_delivery": {"bind_locked_analysis_session", "_require_owned", "_bind_locked",
@@ -122,14 +126,17 @@ def test_production_registry_and_bridge_inventory_are_unchanged():
     # R1 PR 9-C2 : 20 commandes (replay READ, ACK DECRYPTAGE_MUTATION) ; les 3
     # opérations du pont sont inchangées (l'ACK atteint DeliveryAcknowledgement).
     # J3-D1 : 21 commandes et 4 opérations (lecture pédagogique).
-    assert len(_adapters.REGISTRY) == 21
+    # J3-D3 : 23 commandes et 6 opérations (tour et ACK Éducation).
+    assert len(_adapters.REGISTRY) == 23
     assert {cmd for cmd, spec in _adapters.REGISTRY.items() if spec.plan is c.DECRYPTAGE_MUTATION} == {
         c.ReserveDecryptageTurn, c.RecordDecryptageAttemptFailure, c.FinalizeDecryptageCandidate,
-        c.AcknowledgeDecryptageDelivery}
+        c.AcknowledgeDecryptageDelivery, c.RecordEducationTurn, c.AcknowledgeEducationDelivery}
     assert dict(bridge.OPERATIONS) == {bridge.TurnFinalization: bridge._finalize_turn,
                                        bridge.DeliveryAcknowledgement: bridge._acknowledge,
                                        bridge.CandidateFinalization: bridge._finalize_candidate,
-                                       bridge.PedagogicalContextReading: bridge._read_pedagogical_context}
+                                       bridge.PedagogicalContextReading: bridge._read_pedagogical_context,
+                                       bridge.EducationTurnRecording: bridge._record_education_turn,
+                                       bridge.EducationAcknowledgement: bridge._acknowledge_education}
     naming = set()
     for root in (REPO_ROOT / "core", REPO_ROOT / "scripts", REPO_ROOT / "ci"):
         for path in root.rglob("*.py"):

@@ -1,4 +1,4 @@
-"""Décision de routage pure et porte ASGI fermée F-02A V0.3 — DORMANTE.
+"""Décision de routage pure et porte ASGI fermée F-02A V0.4 — DORMANTE.
 
 Interface prévue pour F-04 (aucun appelant en production) :
 

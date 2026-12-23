@@ -99,6 +99,28 @@ def main() -> int:
         return _seed(url)
 
 
+def invite(service, email: str) -> dict:
+    created = service.create_invitation(cohort=COHORT, recipient_email=email)
+    return {"email": email, "invitation_id": str(created.invitation_id), "token": created.token.reveal()}
+
+
+def add_user(label: str) -> dict:
+    """Invitation d'un utilisateur fictif supplémentaire (J3-D3), par le même
+    service F2, sur la base de démonstration déjà initialisée."""
+    url = config.database_url()
+    verify_destination(url)
+    engine = sa.create_engine(url, poolclass=sa.pool.NullPool)
+    try:
+        f2 = load_f2_config(config.environ(url, config.load_keys()))
+        created = invite(F2AuthService(engine, f2.keyring, DemoSupabase(), DemoMailer()),
+                         f"{label}.demo@oryx-demo.invalid")
+    finally:
+        engine.dispose()
+    path = config.state_dir() / "invitations.json"
+    config.write_private(path, json.dumps({**json.loads(config.read_private(path)), label: created}))
+    return created
+
+
 def _seed(url: str) -> int:
     engine = sa.create_engine(url, poolclass=sa.pool.NullPool)
     try:
@@ -108,11 +130,7 @@ def _seed(url: str) -> int:
         f2 = load_f2_config(config.environ(url, keys))
         abuse.initialize_abuse_key_state(engine, f2.keyring, f2.keyring.current_version("abuse"))
         service = F2AuthService(engine, f2.keyring, DemoSupabase(), DemoMailer())
-        invitations = {}
-        for user in USERS:
-            created = service.create_invitation(cohort=COHORT, recipient_email=user["email"])
-            invitations[user["label"]] = {"email": user["email"], "invitation_id": str(created.invitation_id),
-                                          "token": created.token.reveal()}
+        invitations = {user["label"]: invite(service, user["email"]) for user in USERS}
         config.write_private(config.state_dir() / "invitations.json", json.dumps(invitations))
         outbox = config.state_dir() / "outbox.jsonl"
         if outbox.exists():

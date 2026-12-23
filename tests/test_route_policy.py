@@ -58,8 +58,8 @@ FROZEN = {
     ("GET", "/api/v2/me/analysis-overview"): D_ME, ("GET", "/api/v2/me/theses"): D_ME,
     ("GET", "/api/v2/me/theses/{thesis_id}"): D_ME, ("POST", "/api/v2/me/decryptage/turns"): D_ME,
     ("POST", "/api/v2/me/decryptage/replay"): D_ME, ("POST", "/api/v2/me/decryptage/ack"): D_ME,
-    # V0.3 (J3-D2) : facultative, absente de la composition de production.
-    ("POST", "/api/v2/me/education/turns"): D_OPT,
+    # V0.3 (J3-D2), V0.4 (J3-D3) : facultatives, absentes de la composition de production.
+    ("POST", "/api/v2/me/education/turns"): D_OPT, ("POST", "/api/v2/me/education/ack"): D_OPT,
 }
 CATEGORY_OF = {A: reg.LEGACY_RETIRED, B: reg.DISABLED, C_KEEP: reg.PUBLIC_MAINTAINED, C_F05: reg.PUBLIC_PENDING_F05,
                C_AUDIT: reg.PUBLIC_PENDING_AUDIT, D_AUTH: reg.F2_AUTH, D_ME: reg.F2_PERSONAL, D_OPT: reg.F2_PERSONAL_OPTIONAL,
@@ -215,11 +215,11 @@ def test_the_real_api_inventory_is_exactly_the_legacy_registry():
 def test_the_registry_is_exactly_the_frozen_policy():
     actual = {(r.method, r.template): r.category for r in reg.RULES}
     assert actual == {key: CATEGORY_OF[c] for key, c in FROZEN.items()}
-    assert len(reg.RULES) == len(FROZEN) == 59
+    assert len(reg.RULES) == len(FROZEN) == 60
     counts = {c: sum(1 for v in FROZEN.values() if v == c) for c in set(FROZEN.values())}
-    assert counts == {A: 15, B: 4, C_KEEP: 1, C_F05: 1, C_AUDIT: 2, D_AUTH: 14, D_ME: 13, D_OPT: 1, DOCS: 8}
+    assert counts == {A: 15, B: 4, C_KEEP: 1, C_F05: 1, C_AUDIT: 2, D_AUTH: 14, D_ME: 13, D_OPT: 2, DOCS: 8}
     assert sum(1 for (m, p) in reg.legacy_inventory() if not p.startswith(("/docs", "/redoc", "/openapi"))) == 23
-    assert reg.POLICY_VERSION == "F-02A-V0.3"
+    assert reg.POLICY_VERSION == "F-02A-V0.4"
     assert len([p for (_, p), c in FROZEN.items() if c == A and p.startswith("/api/user/")]) == 8
 
 
@@ -627,7 +627,7 @@ def test_the_policy_package_loads_no_application_framework_database_or_provider(
     statuses = {}
     for method, path, status in result["out"]:
         statuses.setdefault(path, set()).add(status)
-    assert len(result["out"]) == 7 * 59
+    assert len(result["out"]) == 7 * 60
     for (method, template), category in FROZEN.items():
         path = template.replace("{", "").replace("}", "")
         allowed = {A: {410}, B: {404}, C_F05: {404}, C_AUDIT: {404}, DOCS: {404}, C_KEEP: {200, 405},

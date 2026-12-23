@@ -217,6 +217,48 @@ def test_the_education_browser_demo_uses_the_texts_of_the_simulators():
         assert f'const {constant} = "{title}"' in script or f"const {constant} = '{title}'" in script
 
 
+def test_the_bidirectional_browser_demo_uses_the_texts_of_the_python_demo():
+    """bidirectional_check.js (J3-D3) : mêmes demandes, mêmes productions, mêmes copies."""
+    from tests.demo_f2 import bidirectional, guidance_classifiers, pedagogy_evaluator
+
+    with open(os.path.join(REPO_ROOT, "tests", "demo_f2", "web", "bidirectional_check.js"), encoding="utf-8") as handle:
+        script = handle.read()
+    for text in (guidance_classifiers.VELUNOR, guidance_classifiers.OPERATING, simulators.EXERCISE_REWORD,
+                 simulators.EXERCISE_NEW_CASE, pedagogy_evaluator.ALICE_REWORD, pedagogy_evaluator.ALICE_CASE,
+                 *bidirectional.COPIES):
+        assert f"'{text}'" in script or f'"{text}"' in script, text
+    recalled, explained = simulators.POINTS["Structure de coûts & levier opérationnel"]
+    for constant, source in (("EXPLAINED", explained), ("RECALLED", recalled)):
+        (text,) = [line.split("'")[1] for line in script.splitlines() if line.startswith(f"const {constant} = '")]
+        assert text in source, constant
+    # Une copie est un extrait EXACT de l'explication d'Oryx, jamais une paraphrase.
+    explanation = simulators.EDUCATION_POINTS["Structure de coûts & levier opérationnel"][1]
+    assert all(copy in explanation for copy in bidirectional.COPIES)
+
+
+def test_the_simulated_exercise_exists_only_under_the_task_protocol():
+    """J3-D3 : sans protocole (capture inactive), la réponse J3-D2 est inchangée."""
+    from core.authz_f2.education_capture import split_reply, with_protocol
+    from core.education_engine import build_system_prompt
+
+    base = build_system_prompt(None)
+
+    def reply(user):  # enveloppe exacte du transport
+        return split_reply(simulators.DemoClaude().create_message(
+            model="simulé", system=with_protocol(base), user=user, max_tokens=1, timeout_s=1))
+
+    message = "NOUVEAU MESSAGE UTILISATEUR :\n"
+    assert simulators.simulated_reply(base, message + simulators.EXERCISE_NEW_CASE) == simulators.simulated_reply(base)
+    posed = reply(message + simulators.EXERCISE_NEW_CASE)
+    assert posed.state == "new" and "ORYX_TASK" not in posed.text
+    assert posed.text[posed.offset:].strip() == simulators.TASKS[simulators.EXERCISE_NEW_CASE]
+    history = f"[ASSISTANT] {posed.text}\n{message}"
+    hint = reply(history + simulators.UNDERSTOOD)
+    assert hint.state == "none"
+    done = reply(history + "Le loyer reste, donc le résultat fond.")
+    assert done.state == "done"
+
+
 def test_the_education_simulator_only_follows_the_instructions_it_receives():
     from core.education_engine import build_system_prompt
     from tests.demo_f2.simulators import (EDUCATION_MODEL, EDUCATION_PLAIN, EDUCATION_POINTS, GUIDANCE_MARK,
@@ -312,6 +354,48 @@ def test_the_pedagogical_demo_infers_two_distinct_profiles_from_decrypter(pg_url
     assert calls["pedagogy.focus"] == calls["pedagogy.support"] == 4 + 8
     report = json.loads((state / "education_report.json").read_text())
     assert len(report["results"]) == 18 and all(r["ok"] for r in report["results"])
+
+
+def test_the_bidirectional_demo_learns_in_education_and_benefits_decrypter(pg_url, tmp_path):  # noqa: F811
+    """J3-D3 : sur les profils J3-B, un raisonnement produit dans Éducation est
+    capturé, évalué et inféré par la chaîne commune, puis change Décrypter ; la
+    copie des explications d'Oryx ne change rien."""
+    state = tmp_path / "state"
+    state.mkdir(mode=0o700)
+    fd = os.open(state / "database_url", os.O_WRONLY | os.O_CREAT, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        handle.write(pg_url)
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "ORYX_DEMO_STATE": str(state),
+           "ORYX_DEMO_PORT": str(port)}
+    seed = _run("tests.demo_f2.seed", env)
+    assert seed.returncode == 0, seed.stderr[-3000:]
+    server_log = state / "server.log"
+    with open(server_log, "w") as log:
+        server = subprocess.Popen([sys.executable, "-m", "tests.demo_f2.server"], cwd=REPO_ROOT, env=env,
+                                  stdout=log, stderr=subprocess.STDOUT)
+        try:
+            deadline = time.monotonic() + 60
+            while "Application startup complete" not in server_log.read_text():
+                assert server.poll() is None and time.monotonic() < deadline, server_log.read_text()
+                time.sleep(0.2)
+            too_early = _run("tests.demo_f2.bidirectional", env)
+            assert too_early.returncode == 3, too_early.stdout[-3000:]  # jamais de profil fabriqué
+            pedagogy = _run("tests.demo_f2.pedagogy", env)
+            assert pedagogy.returncode == 0, pedagogy.stdout[-6000:] + pedagogy.stderr[-3000:]
+            demo = _run("tests.demo_f2.bidirectional", env, timeout=600)
+            assert demo.returncode == 0, demo.stdout[-9000:] + demo.stderr[-3000:]
+            stop = _run("tests.demo_f2.stop", env, timeout=120)
+            assert stop.returncode == 0, stop.stdout[-3000:] + stop.stderr[-3000:]
+            server.wait(timeout=30)
+        finally:
+            if server.poll() is None:
+                server.kill()
+    report = json.loads((state / "bidirectional_report.json").read_text())
+    assert len(report["results"]) == 27 and all(r["ok"] for r in report["results"])
+    assert (state / "bidirectional_comparison.md").read_text().strip()
 
 
 # ---------------------------------------------------------------------------
@@ -759,7 +843,7 @@ def test_adapter_calls_only_registered_f2_routes_and_never_a_legacy_one():
     source = _adapter_source()
     calls = re.findall(r"(?:f2|portfolioMutation)\('(GET|POST|PUT|DELETE)', (?:(AUTH|V2) \+ '([^']+)'|`\$\{V2\}([^`]+)`)",
                        source)
-    assert len(calls) == 19  # J3-D2 : + tour Éducation
+    assert len(calls) == 20  # J3-D2 : + tour Éducation ; J3-D3 : + son ACK
     allowed = registry.pairs_of(registry.F2_AUTH, registry.F2_PERSONAL, registry.F2_PERSONAL_OPTIONAL)
     for method, base, suffix, template in calls:
         if base:
