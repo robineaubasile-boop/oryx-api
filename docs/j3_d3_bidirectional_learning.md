@@ -137,6 +137,13 @@ tests/demo_f2/demo.sh down && tests/demo_f2/demo.sh destroy
 Dans Chromium (15 contrôles, captures avec `ORYX_DEMO_SHOTS=<répertoire>`), sur une autre base fraîche :
 `up`, `pedagogy`, puis `bidirectional-browser`. Aucune observation ni aucun profil n'est inséré directement.
 
+## Vérifications
+
+- Démonstrations sur bases fraîches : `bidirectional` 27, `bidirectional-browser` 11 + 4 contrôles réussis.
+- Non-régression : `check` 61, `browser` 34, `pedagogy` 20, `guidance` 15, `decrypter` 17, `decrypter-browser` 9,
+  `education` 18, `education-browser` 11, tous réussis.
+- Tests web : 82 réussis. Suite Python complète : voir la CI du commit.
+
 ## Limites
 
 - **Rien n'est démontré sur un modèle réel.** Les jugements de l'évaluateur simulé sont écrits à l'avance pour les

@@ -525,7 +525,8 @@ def test_closed_registry_and_lock_plans():
     assert {cmd for cmd, spec in _adapters.REGISTRY.items() if spec.plan is c.DECRYPTAGE_MUTATION} == {
         c.ReserveDecryptageTurn, c.RecordDecryptageAttemptFailure,  # R1 PR 9-B1
         c.FinalizeDecryptageCandidate,  # R1 PR 9-C1-B (plan inchangé, aucun plan nouveau)
-        c.AcknowledgeDecryptageDelivery}  # R1 PR 9-C2 (plan inchangé, aucun plan nouveau)
+        c.AcknowledgeDecryptageDelivery,  # R1 PR 9-C2 (plan inchangé, aucun plan nouveau)
+        c.RecordEducationTurn, c.AcknowledgeEducationDelivery}  # J3-D3 (plan inchangé, aucun plan nouveau)
     assert _adapters._LOCK_PROFILE["FOR NO KEY UPDATE"] == "SELECT id FROM users WHERE id = :u FOR NO KEY UPDATE"
     assert dict(_adapters.ISOLATION_ALERTS) == {"portfolio_mutation": "portfolio_isolation_refused",
                                                 "decryptage_mutation": "decryptage_isolation_refused"}

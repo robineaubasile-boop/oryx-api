@@ -18,6 +18,8 @@ SITES = {
     "core/authz_f2_http/consultation.py": [("run", "run_in_threadpool if deps.submit is None else deps.submit")],
     "core/authz_f2_http/decryptage.py": [("_submit", "run_in_threadpool if submit is None else submit"),
                                          ("single", "run_in_threadpool if deps.submit is None else deps.submit")],
+    # J3-D3 : ACK Éducation, route facultative absente de la composition de production.
+    "core/authz_f2_http/education.py": [("education_ack", "run_in_threadpool if deps.submit is None else deps.submit")],
 }
 HTTP_MODULES = sorted((REPO_ROOT / "core" / "auth_f2_http").glob("*.py")) + sorted(
     (REPO_ROOT / "core" / "authz_f2_http").glob("*.py"))
@@ -39,7 +41,7 @@ def _function_of(node, parents):
     return None
 
 
-def test_exactly_seven_submission_sites_all_route_through_the_injected_submitter():
+def test_exactly_eight_submission_sites_all_route_through_the_injected_submitter():
     found = {}
     for path in HTTP_MODULES:
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -54,7 +56,7 @@ def test_exactly_seven_submission_sites_all_route_through_the_injected_submitter
                 assert isinstance(parents[call], ast.Await), relative
                 found.setdefault(relative, []).append((_function_of(node, parents), ast.unparse(expression)))
     assert found == SITES
-    assert sum(len(v) for v in found.values()) == 7
+    assert sum(len(v) for v in found.values()) == 8
 
 
 def test_the_c3_turn_handler_still_submits_through_the_replaceable_submit_point():
