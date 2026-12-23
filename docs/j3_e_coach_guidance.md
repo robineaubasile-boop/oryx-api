@@ -180,7 +180,8 @@ Dans Chromium, sur une autre base fraîche : `up`, `pedagogy`, puis `coach-brows
 - Tests web : 89 réussis.
 - Suite Python complète, en local (PostgreSQL 16, quatre bases) : 16 591 réussis, 87 échecs, 7 ignorés. Les 87 échecs
   sont tous dans `tests/test_v0_t08_a3.py` : une autre série locale utilisait encore la même base. Rejoué seul sur ce
-  même cluster, le fichier passe entièrement (191). La CI (PostgreSQL 16 et 18, migrations) n'a pas été lancée.
+  même cluster, le fichier passe entièrement (191). La CI n° 174 est verte sur `548fe2c` ; les
+  corrections de clôture qui suivent n'ont que des tests ciblés, voir la CI du commit final.
 
 ## Écarts et dette à arbitrer
 
