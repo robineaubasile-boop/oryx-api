@@ -77,9 +77,12 @@ REACHABLE = {
             "_classify_user_turn", "_write_user_turn",
             "_runtime_version", "_lock_link", "_lock_active_analysis_sessions", "_conversation_anchor_event_id",
             "_anchor_event_id", "_lock_turn_events", "_session_ticker", "_append_contribution",
-            "_conversation_support_refs", "_utcnow", "_event_step"},
+            "_conversation_support_refs", "_external_support_refs", "_utcnow", "_event_step"},
         "core.cognitive_capture": {"append_user_contribution", "_require_uuid", "_require_exact_uuid",
-                                   "_require_identifier", "_require_text", "_lock_event", "_utcnow"},
+                                   "_require_identifier", "_require_text", "_lock_event", "_utcnow",
+                                   # J3-D3 : aides d'Éducation affichées avant le tour (F2 seulement, sinon vides)
+                                   "get_event", "get_support_traces", "add_support_trace", "_lock_open_event",
+                                   "_json_dict", "_json_copy"},
         "core.decryptage_progress": {"apply_construction_these_progress", "find_active_analysis_session",
                                      "_progress_action", "_require_progress_request", "_apply_progress_rules"},
     },
@@ -244,7 +247,12 @@ def test_closed_inventory_of_exact_operation_types():
     # recevoir la relecture B2 ; les deux historiques n'ont que la sonde.
     assert dict(bridge.OPERATIONS) == {bridge.TurnFinalization: bridge._finalize_turn,
                                        bridge.DeliveryAcknowledgement: bridge._acknowledge,
-                                       bridge.CandidateFinalization: bridge._finalize_candidate}
+                                       bridge.CandidateFinalization: bridge._finalize_candidate,
+                                       # J3-D1 (nominatif) : lecture pédagogique, sonde seule.
+                                       bridge.PedagogicalContextReading: bridge._read_pedagogical_context,
+                                       # J3-D3 (nominatif) : tour et ACK Éducation, sonde seule.
+                                       bridge.EducationTurnRecording: bridge._record_education_turn,
+                                       bridge.EducationAcknowledgement: bridge._acknowledge_education}
     from core.authz_f2 import _bridge_contracts as contracts
     # R1 PR 9-C2 (nominatif) : tuple FERMÉ de contrats exacts par opération ;
     # l'ACK admet EXACTEMENT la sonde historique (PR 9-A) ou l'attestation C2,
@@ -252,11 +260,17 @@ def test_closed_inventory_of_exact_operation_types():
     assert dict(bridge.CAPABILITIES) == {
         bridge.TurnFinalization: (contracts.TransactionProbe,),
         bridge.DeliveryAcknowledgement: (contracts.TransactionProbe, contracts.AckAdmissionPort),
-        bridge.CandidateFinalization: (contracts.FinalizationReadPort,)}
+        bridge.CandidateFinalization: (contracts.FinalizationReadPort,),
+        bridge.PedagogicalContextReading: (contracts.TransactionProbe,),
+        bridge.EducationTurnRecording: (contracts.TransactionProbe,),
+        bridge.EducationAcknowledgement: (contracts.TransactionProbe,)}
     assert {op: bridge._admitted_capabilities(op.__new__(op)) for op in bridge.OPERATIONS} == {
         bridge.TurnFinalization: {_adapters._TransactionProbe},
         bridge.DeliveryAcknowledgement: {_adapters._TransactionProbe, _adapters._AckAdmissionPort},
-        bridge.CandidateFinalization: {_adapters._FinalizationReadPort}}
+        bridge.CandidateFinalization: {_adapters._FinalizationReadPort},
+        bridge.PedagogicalContextReading: {_adapters._TransactionProbe},
+        bridge.EducationTurnRecording: {_adapters._TransactionProbe},
+        bridge.EducationAcknowledgement: {_adapters._TransactionProbe}}
     for operation, entry in bridge.OPERATIONS.items():
         assert entry.__module__ == bridge.__name__ and entry.__name__.startswith("_")
         assert dataclasses.is_dataclass(operation) and operation.__dataclass_params__.frozen
@@ -438,15 +452,24 @@ print(json.dumps({"loaded": loaded, "attempts": attempts, "engine": core.db.engi
 # et les vues de finalisation (modules PURS) et leurs dépendances pures
 # (instrument, données de marché, bibliothèque pédagogique). Aucun réseau.
 TRANSITIVE_CORE_IMPORTS = [
-    "core", "core.assistant_delivery", "core.authz_f2", "core.authz_f2._bridge_contracts",
+    "core", "core.adaptation_focus", "core.adaptation_state",  # J3-D1 : lecteurs stricts de l'étape 6
+    "core.assistant_delivery", "core.authz_f2", "core.authz_f2._bridge_contracts",
     # V0-T08 2B-2 PR 0 : contrat d'attestation interne (pur, aucun import du projet).
     "core.authz_f2._decryptage_orm_bridge", "core.authz_f2.attestations", "core.authz_f2.commands", "core.authz_f2.decryptage_candidate",
     "core.authz_f2.decryptage_context", "core.authz_f2.decryptage_finalization",
     "core.authz_f2.decryptage_fingerprint", "core.authz_f2.decryptage_instrument",
     "core.authz_f2.decryptage_market_data", "core.authz_f2.decryptage_method_selection",
-    "core.authz_f2.decryptage_reservation", "core.authz_f2.portfolio_values", "core.authz_f2.principal",
-    "core.cognitive_capture", "core.db", "core.decryptage_cognitive_runtime", "core.decryptage_progress",
-    "core.interaction_identity", "core.models", "core.pedagogie_library"]
+    "core.authz_f2.decryptage_reservation", "core.authz_f2.pedagogical_context",
+    "core.authz_f2.portfolio_values", "core.authz_f2.principal",
+    "core.cognitive_capture", "core.cross_surface_support",  # J3-D3 : aides affichées, lecture seule
+    "core.db", "core.decryptage_cognitive_runtime", "core.decryptage_progress",
+    "core.education_cognitive_runtime", "core.education_task",  # J3-D3 : capture Éducation
+    # J3-D1 : validation de l'état pédagogique (services T3 à T6 et taxonomie, lus seulement).
+    "core.inference_confidence", "core.inference_final_policies", "core.inference_policies",
+    "core.inference_positive_basis", "core.inference_service", "core.inference_state", "core.inference_state_policies",
+    "core.interaction_identity", "core.longitudinal_service", "core.longitudinal_view", "core.models",
+    "core.observation_service", "core.pedagogie_library", "core.pedagogy", "core.pedagogy.taxonomy_v1",
+    "core.taxonomy_service"]
 
 
 @pytest.mark.parametrize("database_url", [None, "postgresql://u:p@127.0.0.1:1/oryx_never_test"])
@@ -467,7 +490,7 @@ def test_importing_the_bridge_is_inventoried_and_opens_nothing(database_url):
 # 6. Registre de production, runner, api:app, migrations
 # --------------------------------------------------------------------------
 
-def test_production_registry_stays_closed_at_twenty_commands():
+def test_production_registry_stays_closed_at_twenty_three_commands():
     # R1 PR 9-B1 : les commandes de réservation, exécutées par _adapters.
     # R1 PR 9-B2 : dix-sept commandes (lecture de préparation sous READ).
     # R1 PR 9-C1-B : dix-huit ; la finalisation est exécutée par _adapters,
@@ -475,10 +498,12 @@ def test_production_registry_stays_closed_at_twenty_commands():
     # R1 PR 9-C2 : vingt ; le replay (READ) et l'ACK (DECRYPTAGE_MUTATION,
     # qui atteint l'opération privée DeliveryAcknowledgement INCHANGÉE par
     # _adapters avec l'attestation C2) ; aucune opération nouvelle.
-    assert len(_adapters.REGISTRY) == 20
+    # J3-D1 : vingt et une ; une lecture (READ) et son opération de lecture.
+    # J3-D3 : vingt-trois ; tour et ACK Éducation, plan DECRYPTAGE_MUTATION.
+    assert len(_adapters.REGISTRY) == 23
     assert {cmd for cmd, spec in _adapters.REGISTRY.items() if spec.plan is c.DECRYPTAGE_MUTATION} == {
         c.ReserveDecryptageTurn, c.RecordDecryptageAttemptFailure, c.FinalizeDecryptageCandidate,
-        c.AcknowledgeDecryptageDelivery}
+        c.AcknowledgeDecryptageDelivery, c.RecordEducationTurn, c.AcknowledgeEducationDelivery}
     assert all(spec.execute.__module__ == _adapters.__name__ for spec in _adapters.REGISTRY.values())
     assert not set(bridge.OPERATIONS) & set(_adapters.REGISTRY)
     assert list(inspect.signature(AuthorizedTransactionRunner.run).parameters) == ["self", "credential", "command"]
@@ -489,7 +514,8 @@ def test_production_registry_stays_closed_at_twenty_commands():
         assert "DECRYPTAGE_MUTATION" not in text and "TurnFinalization" not in text
         # R1 PR 9-C3 (nominatif) : seuls le routeur C3 et sa composition parlent
         # de Décrypter ; ils ne nomment ni plan, ni opération du pont, ni pont.
-        if path.name in ("decryptage.py", "isolated.py"):
+        # J3-D2 : + la route Éducation facultative, qui en réutilise l'admission.
+        if path.name in ("decryptage.py", "isolated.py", "education.py"):
             assert "_decryptage_orm_bridge" not in _code_tokens(text).split("\n"), path.name
         else:
             assert "decryptage" not in text.lower(), path.name
@@ -514,8 +540,8 @@ def test_bench_commands_are_unknown_outside_the_isolated_fixture():
     out = subprocess.run([sys.executable, "-c", code], cwd=REPO_ROOT, capture_output=True, text=True,
                          env=_clean_env({}), timeout=120)
     assert out.returncode == 0, out.stderr[-2000:]
-    # R1 PR 9-C2 : vingt commandes ; banc et opérations brutes toujours refusés.
-    assert out.stdout.strip().splitlines()[-1] == "20 ['BenchTurn', 'BenchAck', 'TurnFinalization']"
+    # J3-D3 : vingt-trois commandes ; banc et opérations brutes toujours refusés.
+    assert out.stdout.strip().splitlines()[-1] == "23 ['BenchTurn', 'BenchAck', 'TurnFinalization']"
 
 
 def test_real_entrypoint_never_loads_the_bridge():

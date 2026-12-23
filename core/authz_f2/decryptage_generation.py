@@ -66,6 +66,18 @@ fois par orchestrateur (registre EN MÉMOIRE, borné, sans persistance ni
 verrou distribué) : aucune unicité globale entre processus ou après un
 crash n'est prétendue — B1 ne compte pas les appels fournisseurs.
 
+J3-D1 (accompagnement pédagogique FACULTATIF, absent par défaut : `guidance`
+None, comportement et prompt inchangés) : avec un DecryptageGuidance, une
+étape 5 bis s'insère entre les données financières et la seconde lecture, qui
+revalide donc la session et le contexte APRÈS les classificateurs. Lectures
+par la commande ReadPedagogicalGuidanceContext (runner, transactions
+courtes), trois classificateurs au plus, hors transaction. Budget propre de
+30 s, pris sur le temps restant une fois RÉSERVÉS la génération, la
+validation et le reste des lectures F2 : il ne réduit jamais le temps de
+Claude, et vaut zéro si les étapes précédentes ont tout consommé. Tout échec
+(classificateur, profil incohérent, budget) laisse la réponse se faire sans
+consignes ; une session ou une identité refusée reste un refus.
+
 Aucune écriture métier : B2 ne crée ni AssistantDelivery, ni lien, ni
 progression, n'écrit ni resolved_ticker ni assistant_delivery_id, ne
 finalise rien. Ne lit aucune variable d'environnement, n'ouvre aucune
@@ -82,6 +94,7 @@ from types import MappingProxyType
 from core.authz_f2 import commands as c
 from core.authz_f2 import decryptage_candidate as dcand
 from core.authz_f2 import decryptage_context as dc
+from core.authz_f2 import decryptage_guidance as dguid
 from core.authz_f2 import decryptage_instrument as di
 from core.authz_f2 import decryptage_market_data as dm
 from core.authz_f2 import decryptage_method_selection as dms
@@ -108,6 +121,11 @@ MARGIN_SECONDS = 5.0
 STEP_CAPS = MappingProxyType({F2: 20.0, RESOLUTION: 15.0, MARKET_DATA: 80.0, GENERATION: 105.0, VALIDATION: 15.0})
 MIN_START_SECONDS = MappingProxyType({F2: 0.5, RESOLUTION: 1.0, MARKET_DATA: 1.0, GENERATION: 20.0,
                                       VALIDATION: 0.5})
+# J3-D1 : étape facultative, hors des plafonds figés ci-dessus (elle n'utilise
+# que du temps qu'aucune étape suivante ne peut réclamer).
+GUIDANCE = "guidance"
+GUIDANCE_CAP_SECONDS = 30.0
+GUIDANCE_MIN_START_SECONDS = 1.0
 MAX_TOKENS = 2500  # valeur historique de /decryptage
 CONSUMED_LEASES_MAX = 4096
 
@@ -136,7 +154,7 @@ class GenerationBudget:
     def __init__(self, clock):
         self._clock = clock
         self._start = clock()
-        self._used = {step: 0.0 for step in STEP_CAPS}
+        self._used = {step: 0.0 for step in (*STEP_CAPS, GUIDANCE)}
         self._lease_deadline = None
 
     def now(self) -> float:
@@ -156,15 +174,20 @@ class GenerationBudget:
 
     def allowance(self, step) -> float:
         now = self._clock()
-        limits = [STEP_CAPS[step] - self._used[step], self._start + TOTAL_BUDGET_SECONDS - MARGIN_SECONDS - now]
+        cap, reserved = (GUIDANCE_CAP_SECONDS, self._reserved()) if step == GUIDANCE else (STEP_CAPS[step], 0.0)
+        limits = [cap - self._used[step], self._start + TOTAL_BUDGET_SECONDS - MARGIN_SECONDS - now - reserved]
         if self._lease_deadline is not None:
-            limits.append(self._lease_deadline - now)
+            limits.append(self._lease_deadline - now - reserved)
         return max(0.0, min(limits))
+
+    def _reserved(self) -> float:
+        """Temps que les étapes obligatoires suivantes peuvent encore réclamer."""
+        return sum(max(0.0, STEP_CAPS[step] - self._used[step]) for step in (F2, GENERATION, VALIDATION))
 
     def call(self, step, operation):
         """operation(allowance) sous le plafond de l'étape et du budget global."""
         allowance = self.allowance(step)
-        if allowance < MIN_START_SECONDS[step]:
+        if allowance < (GUIDANCE_MIN_START_SECONDS if step == GUIDANCE else MIN_START_SECONDS[step]):
             raise BudgetExhausted(step)
         started = self._clock()
         try:
@@ -305,13 +328,15 @@ class DecryptageGenerationOrchestrator:
     ratios(symbol, *, timeout_s) ; claude : create_message(*, model, system,
     user, max_tokens, timeout_s) -> {"stop_reason", "content"} ; model : nom
     du modèle Claude (configuration serveur, jamais client) ; clock : horloge
-    monotone. Les transports lèvent une exception (TimeoutError compris) en
+    monotone ; guidance : DecryptageGuidance (J3-D1) ou None (défaut : aucune
+    consigne). Les transports lèvent une exception (TimeoutError compris) en
     cas d'échec et rendent None pour une ressource introuvable."""
 
     __slots__ = ("_runner", "_eodhd", "_fmp", "_claude", "_model", "_clock", "_lock", "_inflight", "_consumed",
-                 "_price_max_age")
+                 "_price_max_age", "_guidance")
 
-    def __init__(self, runner, *, eodhd, fmp, claude, model: str, clock=time.monotonic, price_recent_max_age=None):
+    def __init__(self, runner, *, eodhd, fmp, claude, model: str, clock=time.monotonic, price_recent_max_age=None,
+                 guidance=None):
         if type(runner) is not AuthorizedTransactionRunner:
             raise TypeError("AuthorizedTransactionRunner attendu")
         if type(model) is not str or not 0 < len(model) <= dcand.MODEL_MAX_CHARS or not callable(clock):
@@ -324,6 +349,9 @@ class DecryptageGenerationOrchestrator:
         if price_recent_max_age is not None and (type(price_recent_max_age) is not timedelta
                                                  or price_recent_max_age <= timedelta(0)):
             raise TypeError("seuil de fraîcheur du cours : timedelta strictement positif ou None")
+        if guidance is not None and type(guidance) is not dguid.DecryptageGuidance:
+            raise TypeError("accompagnement pédagogique : DecryptageGuidance ou None")
+        self._guidance = guidance
         self._model, self._clock = model, clock
         # Audit P2-01 : aucun seuil par défaut (à arbitrer par le fondateur) :
         # sans seuil, aucun cours n'est présenté comme actuel.
@@ -372,13 +400,15 @@ def _refused(reason) -> GenerationOutcome:
 class _Run:
     """UNE exécution (état local, jamais partagé)."""
 
-    __slots__ = ("_o", "_credential", "_reservation", "_owner", "_lease", "_budget", "_claude_called")
+    __slots__ = ("_o", "_credential", "_reservation", "_owner", "_lease", "_budget", "_claude_called",
+                 "_classifier_calls")
 
     def __init__(self, orchestrator, credential, reservation, owner, lease):
         self._o = orchestrator
         self._credential, self._reservation, self._owner, self._lease = credential, reservation, owner, lease
         self._budget = None
         self._claude_called = False
+        self._classifier_calls = 0
 
     def perform(self) -> GenerationOutcome:
         self._budget = GenerationBudget(self._o._clock)
@@ -391,11 +421,15 @@ class _Run:
 
     # -- F2 ---------------------------------------------------------------
 
-    def _f2(self, command):
+    def _f2(self, command, step=F2):
         try:
-            outcome = self._budget.call(F2, lambda allowance: self._o._runner.run(self._credential, command))
+            outcome = self._budget.call(step, lambda allowance: self._o._runner.run(self._credential, command))
         except (BudgetExhausted, StepOverrun):
+            if step == GUIDANCE:
+                raise  # facultative : jamais un refus du tour
             raise _Refusal(BUDGET_EXHAUSTED) from None
+        if step == GUIDANCE and outcome.status == UNAVAILABLE:
+            raise dguid.GuidanceUnavailable("PedagogicalContextUnavailable")
         if outcome.status != AUTHORIZED:
             raise _Refusal(_F2_REFUSALS.get(outcome.status, AUTHORIZATION_UNAVAILABLE))
         if type(outcome.principal) is not AuthorizedPrincipal or outcome.principal.user_id != self._owner:
@@ -475,9 +509,44 @@ class _Run:
                 return fallback
         raise _ProviderFailure(dr.MARKET_DATA_UNAVAILABLE)
 
+    # -- accompagnement pédagogique (J3-D1, facultatif) ---------------------
+
+    def _classify(self, operation):
+        def counted(allowance):
+            self._classifier_calls += 1
+            return operation(allowance)
+
+        return self._budget.call(GUIDANCE, counted)
+
+    def _guide(self, ticker, market):
+        """GuidanceResult ou None. Journal : issue fermée, type d'erreur et
+        nombre d'appels ; ni utilisateur, ni demande, ni profil, ni consigne."""
+        if self._o._guidance is None:
+            return None
+        guidance, error = None, None
+        try:
+            guidance = self._o._guidance.prepare(owner=self._owner, message=self._message(ticker, market),
+                                                 read=lambda command: self._f2(command, GUIDANCE),
+                                                 call=self._classify)
+        except _Refusal:
+            raise  # session, identité ou propriétaire : refus du tour, comme toute lecture F2
+        except dguid.GuidanceUnavailable as exc:
+            error = exc.cause
+        except Exception as exc:  # noqa: BLE001 — accompagnement facultatif : jamais un échec du tour
+            error = type(exc).__name__
+        status = "unavailable" if guidance is None else "applied" if guidance.instructions else "empty"
+        logger.info("decryptage_f2 guidance status=%s error=%s classifier_calls=%s", status, error,
+                    self._classifier_calls)
+        return guidance
+
     # -- génération -------------------------------------------------------
 
-    def _prepare_prompt(self, view, market):
+    def _message(self, ticker, market) -> str:
+        """Message utilisateur du tour : celui que reçoit le générateur."""
+        question = self._reservation.texts[0]
+        return question if question else f"Aide-moi à analyser {dms.company_name(market.name, ticker)} ({ticker})."
+
+    def _prepare_prompt(self, view, market, guidance=None):
         question, context = self._reservation.texts
         ticker = view.ticker
         company_name = dms.company_name(market.name, ticker)
@@ -490,9 +559,8 @@ class _Run:
         snapshot = dcand.build_snapshot(view, self._reservation.ticker, selection.method_id, selection.basis)
         system = build_system_prompt(market.prompt_data(), method, snapshot.level, snapshot.existing_thesis(),
                                      snapshot.in_progress_analysis()) + provenance_block(market)
-        user = build_user_message(question if question else f"Aide-moi à analyser {company_name} ({ticker}).",
-                                  context)
-        return snapshot, system, user, company_name
+        user = build_user_message(self._message(ticker, market), context)
+        return snapshot, dguid.guided_prompt(system, guidance), user, company_name
 
     def _call_claude(self, system, user):
         if self._claude_called:  # défense : jamais deux appels explicites dans une exécution
@@ -522,12 +590,14 @@ class _Run:
         resolution = self._resolve(reservation.ticker)
         first = self._read(resolution.ticker)
         market = self._market(resolution)
+        guidance = self._guide(resolution.ticker, market)
         second = self._read(resolution.ticker)
         if second.context_key() != first.context_key():
             raise _Refusal(CONTEXT_CHANGED)
         # Fraîcheur du cours jugée à l'horloge PostgreSQL de la seconde lecture (audit P2-01).
         market = dm.qualify_price(market, second.read_at, self._o._price_max_age)
-        snapshot, system, user, company_name = self._validation(lambda t: self._prepare_prompt(second, market))
+        snapshot, system, user, company_name = self._validation(
+            lambda t: self._prepare_prompt(second, market, guidance))
         raw = self._call_claude(system, user)
         if self._budget.lease_expired():
             raise _Refusal(LEASE_EXPIRED)  # réponse rendue au-delà du bail indicatif : jamais livrable
@@ -540,7 +610,8 @@ class _Run:
         candidate = dcand.GeneratedDecryptageCandidate(
             dcand.CANDIDATE_VERSION, dcand.TurnInputs.from_reservation(reservation), lease, self._owner,
             resolution, market, dcand.market_fingerprint(market), snapshot, second.read_at, second.lease_expires_at,
-            payload, response.step_marker, response.diagnostics, self._o._model)
+            payload, response.step_marker, response.diagnostics, self._o._model,
+            guided=guidance is not None and bool(guidance.instructions))
         if self._budget.lease_expired():
             raise _Refusal(LEASE_EXPIRED)  # aucun candidat livrable après dépassement constaté du bail
         if self._budget.exhausted():

@@ -79,7 +79,8 @@ IMPORT_MATRIX = {
     # R1 PR 9-C1-B : la commande de finalisation porte le candidat B2 (module pur).
     "core/authz_f2/commands.py": {"core.authz_f2.portfolio_values", "core.authz_f2.decryptage_fingerprint",
                                   "core.authz_f2.decryptage_reservation", "core.authz_f2.decryptage_context",
-                                  "core.authz_f2.decryptage_candidate"},
+                                  "core.authz_f2.decryptage_candidate",
+                                  "core.education_task"},  # J3-D3 : vocabulaire de tâche (pur)
     # R1 PR 9-C1-B (freeze) : les adaptateurs SQL appellent le pont ORM privé
     # (UNIQUE importateur) ; sentinelles et exceptions des contrats communs.
     "core/authz_f2/_adapters.py": {"core.authz_f2.commands", "core.authz_f2.portfolio_fingerprint",
@@ -92,7 +93,14 @@ IMPORT_MATRIX = {
                                    # modules PURS déjà chargés par commands.
                                    "core.authz_f2.decryptage_candidate", "core.authz_f2.decryptage_market_data",
                                    # V0-T08 2B-2 PR 0 : contrat d'attestation interne (pur, sans import).
-                                   "core.authz_f2.attestations"},
+                                   "core.authz_f2.attestations",
+                                   # J3-D1 : vues fermées de la lecture pédagogique.
+                                   "core.authz_f2.pedagogical_context"},
+    # J3-D1 : vues fermées (types publics de l'étape 6) et raccordement
+    # FACULTATIF de l'adaptation pédagogique (inactif par défaut).
+    "core/authz_f2/pedagogical_context.py": {"core.adaptation_focus", "core.adaptation_state"},
+    "core/authz_f2/decryptage_guidance.py": {"core.adaptation_state", "core.authz_f2.commands",
+                                             "core.authz_f2.pedagogical_context", "core.pedagogical_guidance"},
     # V0-T08 2B-2 PR 0 : contrat d'attestation interne PUR, aucun import du projet.
     "core/authz_f2/attestations.py": set(),
     # R1 PR 9-C1-B : contrats communs PURS (aucun import), vues de finalisation
@@ -128,7 +136,23 @@ IMPORT_MATRIX = {
                                                "core.authz_f2.decryptage_reservation", "core.authz_f2.principal",
                                                "core.authz_f2.runner", "core.decryptage_engine",
                                                # R1 PR 9-C1-B : sélection de méthode extraite (module pur)
-                                               "core.authz_f2.decryptage_method_selection"},
+                                               "core.authz_f2.decryptage_method_selection",
+                                               "core.authz_f2.decryptage_guidance"},  # J3-D1
+    # J3-D2 : réponse Éducation facultative — mêmes runner, budget et
+    # raccordement pédagogique que Décrypter ; aucune commande nouvelle.
+    # J3-D3 : protocole de tâche (pur), employé seulement si le tour est enregistré.
+    "core/authz_f2/education_capture.py": {"core.authz_f2.decryptage_candidate", "core.education_task"},
+    "core/authz_f2/education_generation.py": {"core.authz_f2.commands", "core.authz_f2.decryptage_candidate",
+                                              "core.authz_f2.decryptage_generation",
+                                              "core.authz_f2.decryptage_guidance", "core.authz_f2.education_capture",
+                                              "core.authz_f2.principal",
+                                              "core.authz_f2.runner", "core.education_engine",
+                                              "core.pedagogie_library"},
+    "core/authz_f2_http/education.py": {"core.auth_f2_http.routes", "core.authz_f2.decryptage_fingerprint",
+                                        "core.authz_f2.commands", "core.authz_f2.decryptage_guidance",  # J3-D3 : + commandes, principal
+                                        "core.authz_f2.education_generation", "core.authz_f2.principal",
+                                        "core.authz_f2.runner", "core.authz_f2_http.decryptage",
+                                        "core.authz_f2_http.routes"},
     # R1 PR 7 : modules purs du portefeuille (aucune base, aucun réseau).
     "core/authz_f2/portfolio_values.py": set(),
     "core/authz_f2/portfolio_fingerprint.py": set(),
@@ -145,7 +169,8 @@ IMPORT_MATRIX = {
                                        "core.auth_f2_http.provenance", "core.authz_f2.runner",
                                        "core.authz_f2_http.routes", "core.authz_f2.portfolio_fingerprint",
                                        "core.authz_f2_http.portfolio", "core.authz_f2_http.consultation",
-                                       "core.authz_f2_http.decryptage"},
+                                       "core.authz_f2_http.decryptage",
+                                       "core.authz_f2_http.education"},  # J3-D2
     # R1 PR 9-C3 : orchestration HTTP Décrypter isolée — mêmes primitives HTTP
     # F2 que les routes personnelles, commandes et vues fermées B1 / C1-B / C2,
     # orchestrateur B2 (construit avec le runner de la composition) ; ni
@@ -156,6 +181,7 @@ IMPORT_MATRIX = {
                                          "core.authz_f2.decryptage_context", "core.authz_f2.decryptage_finalization",
                                          "core.authz_f2.decryptage_fingerprint",
                                          "core.authz_f2.decryptage_generation",
+                                         "core.authz_f2.decryptage_guidance",  # J3-D1 : type de la configuration
                                          "core.authz_f2.decryptage_reservation", "core.authz_f2.principal",
                                          "core.authz_f2.runner", "core.authz_f2_http.provenance",
                                          "core.authz_f2_http.routes"},
@@ -172,7 +198,12 @@ IMPORT_MATRIX = {
     # R1 PR 9-C1-B (F-01) : le pont N'IMPORTE PLUS _adapters (cycle supprimé),
     # mais les contrats communs purs ; + candidat, vues de finalisation et
     # sélecteur de méthode (purs) pour la revalidation complète.
-    "core/authz_f2/_decryptage_orm_bridge.py": {"core.assistant_delivery", "core.decryptage_cognitive_runtime",
+    "core/authz_f2/_decryptage_orm_bridge.py": {
+        # J3-D1 : lecteurs stricts de l'étape 6 (lecture seule) et vues fermées.
+        "core.adaptation_focus", "core.adaptation_state", "core.authz_f2.pedagogical_context",
+        # J3-D3 : capture Éducation et aides réellement affichées.
+        "core.cross_surface_support", "core.education_cognitive_runtime",
+        "core.assistant_delivery", "core.decryptage_cognitive_runtime",
                                                 "core.decryptage_progress", "core.authz_f2._bridge_contracts",
                                                 "core.authz_f2.commands", "core.authz_f2.principal",
                                                 "core.authz_f2.decryptage_context", "core.authz_f2.decryptage_candidate",

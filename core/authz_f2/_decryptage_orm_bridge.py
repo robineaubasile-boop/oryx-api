@@ -88,6 +88,19 @@ enveloppée avec cette attestation (core.authz_f2.attestations, fabrique
 totale : jamais une cause d'échec) ; le chemin historique rend toujours la
 vue nue. Aucun verrou, aucune lecture, aucune écriture supplémentaire.
 
+J3-D1 : quatrième opération, PedagogicalContextReading (LECTURE seule, sonde
+TransactionProbe) : taxonomie active ou état pédagogique validé du principal,
+par les lecteurs stricts de l'étape 6 (core.adaptation_focus,
+core.adaptation_state). Profil périmé ou incohérent : refus fermé
+(PedagogicalContextRefused), jamais un état partiel. Aucun verrou, aucun
+SAVEPOINT ; toute écriture ORM en attente est un invariant rompu.
+
+J3-D3 : deux opérations Éducation (sonde TransactionProbe), sur les mêmes
+services : EducationTurnRecording (livraison pending et contribution
+éventuelle) et EducationAcknowledgement (capture puis pending -> delivered).
+La finalisation Décrypter lit en plus les aides Éducation affichées et
+inscrit dans private_metadata le motif qui interdit d'évaluer ce tour.
+
 R1 PR 9-C1-B — capacités et contrats communs (F-01) : ce module n'importe
 plus core/authz_f2/_adapters.py (exceptions, sentinelles et contrats dans
 core/authz_f2/_bridge_contracts.py). Chaque opération reçoit une capacité
@@ -125,6 +138,7 @@ PR 9-C1-B) ; aucun réseau.
 import json
 import logging
 import uuid
+from datetime import datetime
 from contextlib import contextmanager
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -132,9 +146,13 @@ from types import MappingProxyType
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from core import adaptation_focus as focus
+from core import adaptation_state as adaptation
 from core import assistant_delivery as ad
+from core import cross_surface_support as css
 from core import decryptage_cognitive_runtime as dcr
 from core import decryptage_progress as dp
+from core import education_cognitive_runtime as ecr
 from core.authz_f2 import _bridge_contracts as contracts
 from core.authz_f2 import attestations as att
 from core.authz_f2 import commands as c
@@ -142,6 +160,7 @@ from core.authz_f2 import decryptage_candidate as dcand
 from core.authz_f2 import decryptage_context as dc
 from core.authz_f2 import decryptage_finalization as dfin
 from core.authz_f2 import decryptage_method_selection as dms
+from core.authz_f2 import pedagogical_context as pc
 from core.authz_f2.principal import AuthorizedContext
 from core.models import AnalysisSession, AssistantDelivery, CognitiveEvent, DecryptageCognitiveLink, SupportTrace
 
@@ -857,7 +876,7 @@ class PreparedTurnApplied:
 
 
 def _apply_prepared_turn(db, scope, user_id: str, prepared, *, method_id, step_marker,
-                         financial_snapshot) -> PreparedTurnApplied:
+                         financial_snapshot, external_help: tuple = ()) -> PreparedTurnApplied:
     """Phase 7 : applique EXACTEMENT la décision préparée, dans le même
     SAVEPOINT C1 encore courant, pour le même principal, une seule fois.
     Même composition que la finalisation historique (après claim) :
@@ -874,7 +893,7 @@ def _apply_prepared_turn(db, scope, user_id: str, prepared, *, method_id, step_m
         raise ValueError("step_marker : marqueur du vocabulaire fermé ou None attendu")
     facts = None if financial_snapshot is None else _json_object(financial_snapshot, "financial_snapshot")
     decision = prepared._consume(db, scope, user_id)
-    link = dcr.apply_prepared_cognitive_turn(db, prepared=decision)
+    link = dcr.apply_prepared_cognitive_turn(db, prepared=decision, external_help=external_help)
     contribution = link.input_action == dcr.CONTRIBUTION_APPENDED
     answered = decision.answered_step if contribution else None
     progress = None
@@ -906,11 +925,20 @@ class CandidateFinalization:
     """Opération PRIVÉE : finaliser UN candidat B2 déjà vérifié sous le
     verrou de sa réservation par les adaptateurs SQL (HMAC, epoch, jeton,
     échéance). Données pures : aucun user_id (principal autorisé), aucune
-    Session, connexion, fonction ni SQL."""
+    Session, connexion, fonction ni SQL.
+
+    J3-D3 : received_at est la première réception du tour (avant toute
+    génération) ; overtaken, un tour de la conversation reçu plus tard est
+    déjà finalisé. Faits lus par les adaptateurs, jamais fournis par le client."""
     candidate: dcand.GeneratedDecryptageCandidate
+    received_at: datetime
+    overtaken: bool
 
     def __post_init__(self):
         c._revalidate_candidate(self.candidate)
+        if type(self.received_at) is not datetime or self.received_at.utcoffset() is None \
+                or type(self.overtaken) is not bool:
+            raise TypeError("réception du tour hors contrat")
 
     def __repr__(self) -> str:
         return f"CandidateFinalization({self.candidate!r})"
@@ -935,6 +963,33 @@ def _delivery_request_fingerprint(candidate) -> str:
     courant du profil). Distinct du HMAC d'intention B1 et de l'empreinte du
     snapshot B2."""
     return ad.decryptage_request_fingerprint(**candidate.delivery_fingerprint_inputs())
+
+
+def _help_at_reception(db, user_id: str, operation) -> css.HelpReading:
+    """J3-D3 : aides Éducation affichées quand le message a été REÇU. Une
+    réponse Décrypter de la conversation confirmée depuis (reprise d'un tour,
+    autre onglet) rend le contexte propre du message incertain."""
+    conversation_key = operation.candidate.turn.conversation_key
+    if css.confirmed_since(db, user_id=user_id, surface=ad.DECRYPTAGE_SURFACE, conversation_key=conversation_key,
+                           received_at=operation.received_at):
+        return css.HelpReading(exclusion=css.UNCONFIRMED_HELP)
+    return css.displayed_help(db, user_id=user_id, surfaces=(ad.EDUCATION_SURFACE,),
+                              received_at=operation.received_at)
+
+
+def _attributed_metadata(metadata, operation, help_reading) -> dict:
+    """private_metadata historique, plus (J3-D3) la provenance des aides
+    Éducation et les motifs d'exclusion. Rien de cela : dict historique."""
+    exclusions = ([css.GUIDED_RESPONSE] if operation.candidate.guided else []) \
+        + ([help_reading.exclusion] if help_reading.exclusion is not None else []) \
+        + ([css.UNORDERED_TURN] if operation.overtaken else [])
+    if exclusions:
+        metadata[css.EXCLUSION_KEY] = exclusions
+    if help_reading.items:
+        metadata["external_support"] = {"version": css.SUPPORT_ATTRIBUTION_VERSION,
+                                        "received_at": operation.received_at.isoformat(),
+                                        "assistant_turn_ids": [str(item.delivery_id) for item in help_reading.items]}
+    return metadata
 
 
 def _exactly(exc, expected) -> bool:
@@ -980,6 +1035,7 @@ def _finalize_candidate(db, user_id: str, operation: CandidateFinalization, prob
     request_fingerprint = _delivery_request_fingerprint(candidate)
     facts = json.dumps(dfin.progress_facts(candidate.market), allow_nan=False)
     applied = None
+    displayed = _help_at_reception(db, user_id, operation)
     with _business_savepoint(db, probe) as scope:
         try:
             delivery, created = ad.claim_delivery(
@@ -987,7 +1043,9 @@ def _finalize_candidate(db, user_id: str, operation: CandidateFinalization, prob
                 source_user_turn_id=turn.client_turn_id, delivery_ordinal=DELIVERY_ORDINAL,
                 request_fingerprint=request_fingerprint,
                 visible_content_fingerprint=ad.visible_content_fingerprint(payload["analysis"]),
-                response_payload=payload, private_metadata=dcr.runtime_private_metadata(candidate.step_marker),
+                response_payload=payload,
+                private_metadata=_attributed_metadata(dcr.runtime_private_metadata(candidate.step_marker), operation,
+                                                      displayed),
                 delivery_schema_version=ad.ASSISTANT_DELIVERY_SCHEMA_VERSION,
             )
         except ad.AssistantTurnIdentityCollision as exc:
@@ -1020,7 +1078,8 @@ def _finalize_candidate(db, user_id: str, operation: CandidateFinalization, prob
         if not _same_preparation(candidate, current, prepared.context):
             raise _LocalRollback(CONTEXT_CHANGED)
         applied = _apply_prepared_turn(db, scope, user_id, prepared, method_id=snapshot.method_id,
-                                       step_marker=candidate.step_marker, financial_snapshot=facts)
+                                       step_marker=candidate.step_marker, financial_snapshot=facts,
+                                       external_help=tuple(item.text for item in displayed.items))
     if scope.rolled_back:
         return FinalizationRolledBack(scope.reason, scope.detail)
     if not scope.released or type(applied) is not PreparedTurnApplied:
@@ -1028,11 +1087,121 @@ def _finalize_candidate(db, user_id: str, operation: CandidateFinalization, prob
     return applied
 
 
+# --------------------------------------------------------------------------
+# J3-D1 : lecture pédagogique
+# --------------------------------------------------------------------------
+
+class UnexpectedWrite(contracts.AdapterInvariantBroken):
+    """Une lecture pédagogique a laissé une écriture en attente."""
+
+    alert = "decryptage_bridge_unexpected_write"
+
+
+@dataclass(frozen=True, slots=True)
+class PedagogicalContextReading:
+    """() : taxonomie active ; sinon : état validé du principal."""
+    competency_codes: tuple
+
+    def __post_init__(self):
+        c.ReadPedagogicalGuidanceContext(self.competency_codes)  # même contrat fermé
+
+
+def _read_pedagogical_context(db, user_id: str, operation: PedagogicalContextReading, probe):
+    codes = operation.competency_codes
+    try:
+        if codes:
+            state = adaptation.load_adaptation_state(db, user_id=user_id, competency_codes=codes)
+            view = pc.PedagogicalContextView(user_id, state=state)
+        else:
+            view = pc.PedagogicalContextView(user_id, taxonomy=focus.load_current_focus_taxonomy(db))
+    except (adaptation.AdaptationStateError, focus.FocusError) as exc:
+        view = pc.PedagogicalContextRefused(user_id, type(exc).__name__)
+    if db.new or db.dirty or db.deleted:
+        raise UnexpectedWrite("écriture en attente après une lecture pédagogique")
+    return view
+
+
+# --------------------------------------------------------------------------
+# J3-D3 : tour Éducation
+# --------------------------------------------------------------------------
+
+@dataclass(frozen=True, slots=True, repr=False)
+class EducationTurnRecording:
+    command: c.RecordEducationTurn
+
+    def __post_init__(self):
+        if type(self.command) is not c.RecordEducationTurn:
+            raise TypeError("commande Éducation attendue")
+        self.command.__post_init__()
+
+    def __repr__(self) -> str:
+        return "EducationTurnRecording(<private>)"
+
+
+@dataclass(frozen=True, slots=True)
+class EducationAcknowledgement:
+    assistant_turn_id: uuid.UUID
+    conversation_key: str
+
+    def __post_init__(self):
+        c.AcknowledgeEducationDelivery(self.conversation_key, self.assistant_turn_id)  # même contrat fermé
+
+
+def _education_view(delivery) -> c.EducationDeliveryView:
+    return c.EducationDeliveryView(delivery.id, delivery.status, delivery.response_payload["response"])
+
+
+def _record_education_turn(db, user_id: str, operation: EducationTurnRecording, probe):
+    """Le profil est déjà verrouillé par le plan : deux tours du même
+    utilisateur sont sérialisés. Rejeu : livraison d'origine, aucune seconde
+    contribution. Même tour, autre demande : IDEMPOTENCY_CONFLICT."""
+    turn = operation.command
+    prepared = ecr.prepare_user_turn(db, user_id=user_id, conversation_key=turn.conversation_key,
+                                     received_at=turn.received_at)
+    try:
+        delivery, created = ad.claim_delivery(
+            db, user_id=user_id, conversation_key=turn.conversation_key, surface=ad.EDUCATION_SURFACE,
+            source_user_turn_id=turn.client_turn_id, delivery_ordinal=DELIVERY_ORDINAL,
+            request_fingerprint=ad.education_request_fingerprint(
+                user_id=user_id, conversation_key=turn.conversation_key, client_turn_id=turn.client_turn_id,
+                question=turn.question, context=turn.context),
+            visible_content_fingerprint=ad.visible_content_fingerprint(turn.response),
+            response_payload={"response": turn.response},
+            private_metadata=prepared.private_metadata(turn.task_state, turn.task_offset),
+            delivery_schema_version=ad.ASSISTANT_DELIVERY_SCHEMA_VERSION)
+    except ad.AssistantDeliveryOwnershipConflict:
+        return contracts.ABSENT
+    except ad.AssistantTurnIdentityCollision:
+        return contracts.IDEMPOTENCY_CONFLICT
+    if created:
+        ecr.capture_user_turn(db, delivery=delivery, prepared=prepared, user_text=turn.question)
+    db.flush()
+    return _education_view(delivery)
+
+
+def _acknowledge_education(db, user_id: str, operation: EducationAcknowledgement, probe):
+    try:
+        delivery = ad.lock_owned_delivery(db, assistant_turn_id=operation.assistant_turn_id, user_id=user_id,
+                                          conversation_key=operation.conversation_key)
+    except ad.AssistantDeliveryNotFound:
+        return contracts.ABSENT
+    if delivery.surface != ad.EDUCATION_SURFACE:
+        return contracts.ABSENT  # une livraison Décrypter n'est confirmée que par son ACK attesté
+    if delivery.status == ad.PENDING:
+        ecr.capture_delivered_response(db, delivery=delivery)
+        delivery = ad.acknowledge_locked_delivery(db, delivery=delivery, user_id=user_id)
+    db.flush()
+    return _education_view(delivery)
+
+
 # Inventaire FERMÉ : type exact d'opération -> point d'entrée privé.
 OPERATIONS = MappingProxyType({
     TurnFinalization: _finalize_turn,
     DeliveryAcknowledgement: _acknowledge,
     CandidateFinalization: _finalize_candidate,
+    PedagogicalContextReading: _read_pedagogical_context,  # J3-D1
+    EducationTurnRecording: _record_education_turn,        # J3-D3
+    EducationAcknowledgement: _acknowledge_education,      # J3-D3
 })
 # Contrats EXACTS admis par opération (tuple fermé ; la capacité doit être
 # l'implémentation exacte de l'un d'eux) : la finalisation historique n'a que
@@ -1043,6 +1212,9 @@ CAPABILITIES = MappingProxyType({
     TurnFinalization: (contracts.TransactionProbe,),
     DeliveryAcknowledgement: (contracts.TransactionProbe, contracts.AckAdmissionPort),
     CandidateFinalization: (contracts.FinalizationReadPort,),
+    PedagogicalContextReading: (contracts.TransactionProbe,),  # J3-D1
+    EducationTurnRecording: (contracts.TransactionProbe,),     # J3-D3
+    EducationAcknowledgement: (contracts.TransactionProbe,),   # J3-D3
 })
 
 

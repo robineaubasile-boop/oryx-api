@@ -1075,6 +1075,10 @@ def test_106_to_109_no_route_classifier_no_api_no_chat_wiring():
         if (path.suffix not in (".py", ".js", ".html") or not path.is_file()
                 or {".git", "tests", "node_modules"} & set(path.relative_to(REPO_ROOT).parts)):
             continue
+        # J3-C : enchaînement de l'étape 6, non branché ; ses imports exacts sont
+        # contrôlés par tests/test_pedagogical_guidance.py.
+        if rel == "core/pedagogical_guidance.py":
+            continue
         if rel != "core/adaptation_focus_classifier.py" and "adaptation_focus_classifier" in path.read_text(
                 encoding="utf-8", errors="replace"):
             users.append(rel)

@@ -185,6 +185,7 @@ def test_a_successful_startup_composes_both_apps_with_one_engine_same_keys_and_o
     assert auth_call["submitter"] is personal_call["submitter"] is envelope.submitter
     assert type(envelope.submitter) is wr.RegisteredSubmitter and envelope.submitter.registry is envelope.registry
     assert personal_call["decryptage"] is not None  # C3 obligatoire
+    assert personal_call["education"] is None  # J3-D2 : jamais activée par défaut
     for name in ("F2AuthService", "HttpAdmission", "AuthorizedTransactionRunner"):
         assert [c["engine"] for c in captured.calls[name]] == [engine], name
         assert all(c["keyring"] is auth_call["keyring"] for c in captured.calls[name]), name
@@ -482,7 +483,7 @@ async def _compare_matrix(envelope, *, forward_expect):
 
 def test_f02a_matrix_is_byte_identical_and_f2_is_in_maintenance_while_inert(bench):
     compared, maintenance = asyncio.run(_compare_matrix(bench.envelope, forward_expect="maintenance"))
-    assert compared > 300 and maintenance == 27  # les 27 couples F2 exacts
+    assert compared > 300 and maintenance == 29  # 27 couples F2 + routes facultatives J3-D2 et J3-D3
     assert bench.engine is None  # INERT : rien construit
 
 
@@ -510,7 +511,7 @@ def test_f02a_matrix_is_byte_identical_in_open_and_draining(bench):
         return open_compared, draining_compared, maintenance, f.status_of_messages(sent), result, checkouts
 
     open_compared, draining_compared, maintenance, inflight_status, result, checkouts = asyncio.run(main())
-    assert open_compared > 300 and draining_compared == open_compared and maintenance == 27
+    assert open_compared > 300 and draining_compared == open_compared and maintenance == 29
     assert inflight_status == 200  # admise avant DRAINING : traitée, jamais convertie en refus
     assert result == {"type": "lifespan.shutdown.complete"} and bench.envelope.outcome == ep.GRACEFUL
     assert checkouts == 0 and bench.level() == "avance"

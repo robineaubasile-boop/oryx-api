@@ -14,7 +14,7 @@ jamais lu, compris, regardé, mémorisé ni utilisé cognitivement.
 
 API publique : preflight_delivery, claim_delivery, bind_analysis_session,
 lock_delivery_for_ack, acknowledge_delivery, decryptage_request_fingerprint,
-visible_content_fingerprint ; R1 PR 9-A : lock_owned_delivery,
+visible_content_fingerprint, education_request_fingerprint (J3-D3) ; R1 PR 9-A : lock_owned_delivery,
 acknowledge_locked_delivery, bind_locked_analysis_session. Aucune fonction
 générique de mise à jour, de suppression ni de listing.
 
@@ -95,14 +95,16 @@ from core.models import AnalysisSession, AssistantDelivery, User
 
 ASSISTANT_DELIVERY_SCHEMA_VERSION = "assistant-delivery-v1"
 DECRYPTAGE_REQUEST_FINGERPRINT_SCHEMA_VERSION = "decryptage-request-fingerprint-v2"
+EDUCATION_REQUEST_FINGERPRINT_SCHEMA_VERSION = "education-request-fingerprint-v1"
 
 PENDING = "pending"
 DELIVERED = "delivered"
 
-# Surface pilote unique de R1-C1, imposée par le serveur (jamais choisie par
-# le client). Aucune autre surface n'est branchée.
+# Surfaces imposées par le serveur (jamais choisies par le client). Éducation
+# (J3-D3) n'est écrite que par la capture facultative F2, inactive par défaut.
 DECRYPTAGE_SURFACE = "decryptage"
-SUPPORTED_SURFACES = (DECRYPTAGE_SURFACE,)
+EDUCATION_SURFACE = "education"
+SUPPORTED_SURFACES = (DECRYPTAGE_SURFACE, EDUCATION_SURFACE)
 
 TURN_UNIQUE_CONSTRAINT = "uq_assistant_deliveries_turn_ordinal"
 
@@ -318,6 +320,19 @@ def decryptage_request_fingerprint(
         "level": _require_text(level, "level"),
     }
     return _sha256_canonical_json(payload)
+
+
+def education_request_fingerprint(*, user_id: str, conversation_key: str, client_turn_id: uuid.UUID, question: str,
+                                  context: str) -> str:
+    """Même rôle que decryptage_request_fingerprint pour un tour Éducation
+    (J3-D3) : intention logique du client, fonction pure."""
+    _require_identifier(user_id, "user_id")
+    _require_identifier(conversation_key, "conversation_key")
+    _require_uuid(client_turn_id, "client_turn_id")
+    return _sha256_canonical_json({
+        "schema_version": EDUCATION_REQUEST_FINGERPRINT_SCHEMA_VERSION, "surface": EDUCATION_SURFACE,
+        "user_id": user_id, "conversation_key": conversation_key, "client_turn_id": str(client_turn_id),
+        "question": _require_text(question, "question"), "context": _require_text(context, "context")})
 
 
 def visible_content_fingerprint(text: str) -> str:

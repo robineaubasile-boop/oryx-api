@@ -716,6 +716,10 @@ def test_41_not_wired_to_api_web_chat_nor_orchestration():
         if (path.suffix not in (".py", ".js", ".html") or not path.is_file()
                 or {".git", "tests", "node_modules"} & set(path.relative_to(REPO_ROOT).parts)):
             continue
+        # J3-C : enchaînement de l'étape 6, non branché ; ses imports exacts sont
+        # contrôlés par tests/test_pedagogical_guidance.py.
+        if rel == "core/pedagogical_guidance.py":
+            continue
         if (rel != "core/adaptation_posture.py" and rel not in step6_consumers
                 and "adaptation_posture" in path.read_text(encoding="utf-8", errors="replace")):
             users.append(rel)

@@ -27,9 +27,9 @@ REFUSE DE DÉMARRER, jamais de valeur par défaut implicite) :
   LEASE_MARGIN_SECONDS (une lease couvre toujours un appel complet).
 
 Boucle : reprise prioritaire des runs running / candidate sans lease valide
-(recovery du même run, avec le bundle de SES versions persistées : V1
-legacy, V2 legacy ou V3), puis découverte des nouveaux events éligibles
-(nouveaux runs initiaux toujours V3, via CURRENT_V3_BUNDLE, cf.
+(recovery du même run, avec le bundle de SES versions persistées : V1,
+V2 ou V3 legacy, ou V4), puis découverte des nouveaux events éligibles
+(nouveaux runs initiaux toujours V4, via CURRENT_V4_BUNDLE, cf.
 core/evaluation_runtime.py), puis
 pause si rien n'a été traité (aucune boucle active). SIGTERM / SIGINT :
 arrêt propre après l'élément en cours (un arrêt brutal ne fait jamais échouer

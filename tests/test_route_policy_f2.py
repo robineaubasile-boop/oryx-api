@@ -1,4 +1,4 @@
-"""F-02A V0.2 — porte de routage devant les VRAIES compositions F2 isolées,
+"""F-02A V0.3 — porte de routage devant les VRAIES compositions F2 isolées,
 contre un VRAI PostgreSQL (16 et 18 en CI), transports simulés, aucun réseau.
 
 1. les compositions réelles exposent exactement les 27 routes F2 du registre

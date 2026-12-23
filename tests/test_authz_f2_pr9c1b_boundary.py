@@ -87,29 +87,34 @@ def _in_order(source, markers):
 # 1. Inventaires fermés
 # --------------------------------------------------------------------------
 
-def test_twenty_commands_three_operations_exact_capabilities():
+def test_twenty_three_commands_six_operations_exact_capabilities():
     # R1 PR 9-C2 (nominatif) : 20 commandes (replay, ACK) ; opérations et
     # contrat de la finalisation inchangés (tuple fermé d'UN contrat exact).
-    assert len(_adapters.REGISTRY) == 20
+    # J3-D1 : 21 commandes, 4 opérations (lecture pédagogique, sonde seule).
+    # J3-D3 : 23 commandes, 6 opérations (tour et ACK Éducation, sonde seule).
+    assert len(_adapters.REGISTRY) == 23
     spec = _adapters.REGISTRY[c.FinalizeDecryptageCandidate]
     assert (spec.plan, spec.lock, spec.execute, spec.decryptage_keyed, spec.keyed, spec.states) == (
         c.DECRYPTAGE_MUTATION, _adapters._no_business_lock, _adapters._finalize_candidate, True, False, (type(None),))
     assert c.PLANS == (c.READ, c.PROFILE_MUTATION, c.PORTFOLIO_MUTATION, c.DECRYPTAGE_MUTATION)  # aucun plan nouveau
-    assert len(bridge.OPERATIONS) == 3 and set(bridge.OPERATIONS) == set(bridge.CAPABILITIES)
+    assert len(bridge.OPERATIONS) == 6 and set(bridge.OPERATIONS) == set(bridge.CAPABILITIES)
     assert bridge.CAPABILITIES[bridge.CandidateFinalization] == (contracts.FinalizationReadPort,)
     assert bridge._admitted_capabilities(bridge.CandidateFinalization.__new__(bridge.CandidateFinalization)) == {
         _adapters._FinalizationReadPort}
     assert not set(bridge.OPERATIONS) & set(_adapters.REGISTRY)
 
 
-@pytest.mark.parametrize("cls", [c.FinalizeDecryptageCandidate, bridge.CandidateFinalization])
-def test_the_command_and_the_operation_carry_only_the_candidate(cls):
+# J3-D3 : l'opération privée porte en plus deux faits de réception lus par les
+# adaptateurs ; la commande, elle, ne transporte toujours que le candidat.
+@pytest.mark.parametrize("cls, reception", [(c.FinalizeDecryptageCandidate, {}),
+                                            (bridge.CandidateFinalization, {"received_at": None, "overtaken": False})])
+def test_the_command_and_the_operation_carry_only_the_candidate(cls, reception):
     import dataclasses
-    assert [f.name for f in dataclasses.fields(cls)] == ["candidate"]
+    assert [f.name for f in dataclasses.fields(cls)] == ["candidate", *reception]
     assert cls.__dataclass_params__.frozen
     for value in (None, object(), {"candidate": 1}, "x", print):
         with pytest.raises(ValueError):
-            cls(value)
+            cls(value, **reception)
 
 
 def test_a_subclass_of_the_candidate_is_refused():
@@ -373,7 +378,7 @@ def test_no_route_no_activation_no_migration():
                 "CandidateFinalization", "TurnFinalization", "FinalizationReadPort", "PreparedTurnApplied",
                 "FinalizationRolledBack", "_finalize_candidate"}, path.name
             continue
-        if path.name == "isolated.py":
+        if path.name in ("isolated.py", "education.py"):  # J3-D2 : route facultative, aucune finalisation
             assert "Finalize" not in text, path.name  # composition : aucune commande nommée
             continue
         assert "Finalize" not in text and "decryptage" not in text.lower(), path.name

@@ -309,7 +309,9 @@ def test_adapter_statements_are_owner_scoped_and_non_transactional():
         # instant de décision (_DECISION_CLOCK, fragment de CTE).
         "_DECISION_CLOCK", "_FINALIZE_RESERVATION", "_BLOCK_PROVEN_COLLISION",
         # R1 PR 9-C2 : UNE instruction de preuve terminale (replay et ACK).
-        "_CANONICAL_DELIVERY"}
+        "_CANONICAL_DELIVERY",
+        # J3-D3 : première réception du tour finalisé, et tour ultérieur déjà finalisé (lecture).
+        "_TURN_RECEPTION"}
     # Seules requêtes sans user_id : l'isolation active de la transaction et
     # (R1 PR 9-B1) l'horloge T_lease_decision lue après le verrou.
     assert statements.pop("_TRANSACTION_ISOLATION") == "SELECT current_setting('transaction_isolation')"
@@ -455,7 +457,9 @@ def test_closed_registry_and_lock_plans():
              # R1 PR 8
              c.ListAnalysisOverviewPage, c.ListThesesPage, c.ReadThesis,
              # R1 PR 9-C2 : replay canonique, sans trousseau
-             c.ReadCanonicalDecryptageDelivery}
+             c.ReadCanonicalDecryptageDelivery,
+             # J3-D1 : contexte pédagogique du principal, sans trousseau
+             c.ReadPedagogicalGuidanceContext}
     mutations = {c.UpdateProfileLevel: c.PROFILE_MUTATION, c.CreatePortfolioPosition: c.PORTFOLIO_MUTATION,
                  c.ReplacePortfolioPosition: c.PORTFOLIO_MUTATION, c.DeletePortfolioPosition: c.PORTFOLIO_MUTATION,
                  # R1 PR 9-B1
@@ -464,11 +468,14 @@ def test_closed_registry_and_lock_plans():
                  # R1 PR 9-C1-B
                  c.FinalizeDecryptageCandidate: c.DECRYPTAGE_MUTATION,
                  # R1 PR 9-C2
-                 c.AcknowledgeDecryptageDelivery: c.DECRYPTAGE_MUTATION}
+                 c.AcknowledgeDecryptageDelivery: c.DECRYPTAGE_MUTATION,
+                 # J3-D3 : tour et ACK Éducation, même plan, sans trousseau
+                 c.RecordEducationTurn: c.DECRYPTAGE_MUTATION,
+                 c.AcknowledgeEducationDelivery: c.DECRYPTAGE_MUTATION}
     # R1 PR 9-B2 : une lecture sous READ qui reçoit le trousseau Décrypter
     # (revérification de l'intention B1 par le dispatch existant).
     keyed_reads = {c.ReadDecryptagePreparationContext}
-    assert set(_adapters.REGISTRY) == reads | keyed_reads | set(mutations) and len(_adapters.REGISTRY) == 20
+    assert set(_adapters.REGISTRY) == reads | keyed_reads | set(mutations) and len(_adapters.REGISTRY) == 23
     # R1 PR 7 : la mutation de démonstration sans CAS n'est plus invocable.
     assert c.UpdatePositionQuantity not in _adapters.REGISTRY
     for command, spec in _adapters.REGISTRY.items():
@@ -483,6 +490,12 @@ def test_closed_registry_and_lock_plans():
             # recalculé), aucun verrou préparatoire, adaptateur ACK nominatif.
             assert not spec.decryptage_keyed and not spec.keyed and spec.states == (type(None),)
             assert spec.lock is _adapters._no_business_lock and spec.execute is _adapters._acknowledge_delivery
+        elif command in (c.RecordEducationTurn, c.AcknowledgeEducationDelivery):
+            # J3-D3 : ni bail ni jeton, donc aucun trousseau ; adaptateurs nominatifs.
+            assert not spec.decryptage_keyed and not spec.keyed and spec.states == (type(None),)
+            assert spec.lock is _adapters._no_business_lock
+            assert spec.execute is {c.RecordEducationTurn: _adapters._record_education_turn,
+                                    c.AcknowledgeEducationDelivery: _adapters._acknowledge_education}[command]
         elif spec.plan is c.DECRYPTAGE_MUTATION:
             # R1 PR 9-B1 : trousseau Décrypter seul, aucun verrou préparatoire.
             assert spec.decryptage_keyed and not spec.keyed and spec.states == (type(None),)
@@ -514,7 +527,8 @@ def test_closed_registry_and_lock_plans():
     assert {cmd for cmd, spec in _adapters.REGISTRY.items() if spec.plan is c.DECRYPTAGE_MUTATION} == {
         c.ReserveDecryptageTurn, c.RecordDecryptageAttemptFailure,  # R1 PR 9-B1
         c.FinalizeDecryptageCandidate,  # R1 PR 9-C1-B (plan inchangé, aucun plan nouveau)
-        c.AcknowledgeDecryptageDelivery}  # R1 PR 9-C2 (plan inchangé, aucun plan nouveau)
+        c.AcknowledgeDecryptageDelivery,  # R1 PR 9-C2 (plan inchangé, aucun plan nouveau)
+        c.RecordEducationTurn, c.AcknowledgeEducationDelivery}  # J3-D3 (plan inchangé, aucun plan nouveau)
     assert _adapters._LOCK_PROFILE["FOR NO KEY UPDATE"] == "SELECT id FROM users WHERE id = :u FOR NO KEY UPDATE"
     assert dict(_adapters.ISOLATION_ALERTS) == {"portfolio_mutation": "portfolio_isolation_refused",
                                                 "decryptage_mutation": "decryptage_isolation_refused"}

@@ -1050,7 +1050,11 @@ def test_no_migration_no_step6_model_and_not_wired_to_the_runtime():
         "COMPETENCY_ORDER", "AdaptationStageClaim", "AdaptationStateSnapshot", "AdaptationTension",
         "CompetencyAdaptationSnapshot"},
         "core/progression_view.py": {"COMPETENCY_ORDER"},
-        "core/competency_progress_detail.py": {"COMPETENCY_ORDER"}}
+        "core/competency_progress_detail.py": {"COMPETENCY_ORDER"},
+        # J3-C : enchaînement de l'étape 6, SEUL appelant de la lecture
+        # validée ; non branché : tests/test_pedagogical_guidance.py.
+        "core/pedagogical_guidance.py": {
+        "AdaptationStateError", "AdaptationStateSnapshot", "StaleAdaptationState", "load_adaptation_state"}}
     for rel, names in step6_consumers.items():
         tree = ast.parse((REPO_ROOT / rel).read_text(encoding="utf-8"))
         imported = [(n.module, a.name) for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))
@@ -1059,7 +1063,17 @@ def test_no_migration_no_step6_model_and_not_wired_to_the_runtime():
     users = [p.relative_to(REPO_ROOT).as_posix() for p in REPO_ROOT.rglob("*")
              if p.suffix in (".py", ".js", ".html") and p.is_file() and not {".git", "tests", "node_modules"} & set(
                  p.relative_to(REPO_ROOT).parts) and "adaptation_state" in p.read_text(encoding="utf-8", errors="replace")]
-    assert sorted(users) == sorted(["core/adaptation_state.py", *step6_consumers])
+    # J3-D1 (nominatif) : lecture par la frontière F2, inactive par défaut. Le
+    # pont ORM est le second et dernier appelant de load_adaptation_state ;
+    # tests/test_decryptage_guidance.py, tests/test_authz_f2_dormancy.py.
+    f2_reading = {"core/authz_f2/_decryptage_orm_bridge.py": ("core", "adaptation_state"),
+                  "core/authz_f2/pedagogical_context.py": ("core.adaptation_state", "AdaptationStateSnapshot"),
+                  "core/authz_f2/decryptage_guidance.py": ("core.adaptation_state", "StaleAdaptationState")}
+    for rel, expected in f2_reading.items():
+        tree = ast.parse((REPO_ROOT / rel).read_text(encoding="utf-8"))
+        assert [(n.module, a.name) for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) for a in n.names
+                if "adaptation_state" in f"{n.module}.{a.name}"] == [expected], rel
+    assert sorted(users) == sorted(["core/adaptation_state.py", *step6_consumers, *f2_reading])
 
 
 # --------------------------------------------------------------------------

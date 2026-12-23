@@ -1,0 +1,380 @@
+"""Simulateurs des cinq fournisseurs externes de F2 (démonstration J2-A).
+
+Ils remplacent UNIQUEMENT les appels sortants (Supabase, Resend, EODHD, FMP,
+Claude) ; tous les mécanismes Oryx (opérations, OTP hachés, quotas
+anti-abus, sessions, CSRF, provenance, autorisation, réservations B1,
+finalisation C1-B, livraison C2) restent ceux du véritable backend.
+
+- Supabase / Resend : doubles EXISTANTS de tests/f2_support.py (FakeSupabase,
+  FakeMailer), étendus de deux comportements propres à la démonstration :
+  sujet Supabase DÉTERMINISTE (uuid5 de l'adresse, stable d'un processus à
+  l'autre) et boîte d'envoi locale (outbox.jsonl, 0600, dans le répertoire
+  d'état) où l'opérateur lit le code OTP « reçu par e-mail ». Le code n'est
+  écrit nulle part ailleurs (ni journal, ni sortie standard).
+- EODHD / FMP / Claude : mêmes interfaces de transport que les doubles de
+  tests/authz_f2_pr9b2_support.py (search / fundamentals / realtime,
+  profile / ratios, create_message) ; ce module ne l'importe pas, car il
+  charge api.py (application historique) que la démonstration n'importe
+  jamais. Données : trois entreprises FICTIVES (ISIN du préfixe non
+  attribué ZZ), cours synthétiques horodatés à l'appel. Codes OTP
+  aléatoires (le double de test FakeSupabase utilise un compteur).
+- Claude simulé : réponse déterministe, étiquetée « réponse simulée », qui
+  suit la séquence construction_these (business -> moat -> chiffres ->
+  valorisation -> risques -> swot_final) d'après l'étape ouverte annoncée
+  par le VRAI prompt système d'Oryx ; aucun texte n'est inventé pour
+  l'utilisateur. J3-D1 : si ce prompt contient des consignes
+  d'accompagnement, la réponse est construite à partir d'ELLES seules
+  (guided_reply) : le simulateur ne reçoit et ne cherche aucune identité.
+  J3-D2 : le prompt d'Éducation est reconnu à sa première ligne
+  (education_reply), même règle.
+
+Chaque appel est compté (nom de méthode seulement) pour les contrôles.
+"""
+import copy
+import json
+import re
+import secrets
+import threading
+import time
+import uuid
+
+from core.authz_f2.education_capture import PROTOCOL as TASK_PROTOCOL
+from tests.demo_f2 import config
+from tests.f2_support import FakeMailer, FakeSupabase
+
+DEMO_NAMESPACE = uuid.UUID("6f0b1b5e-2d7a-4f43-9a5e-6a2f0d3c9b11")
+
+
+class _Calls:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.counts = {}
+
+    def hit(self, name):
+        with self._lock:
+            self.counts[name] = self.counts.get(name, 0) + 1
+
+
+CALLS = _Calls()
+
+
+# --------------------------------------------------------------------------
+# Supabase et Resend (doubles existants, sujet stable, boîte d'envoi locale)
+# --------------------------------------------------------------------------
+
+class DemoSupabase(FakeSupabase):
+    def __init__(self, probe=None):
+        super().__init__(probe)
+        # Codes OTP aléatoires (le double de test utilise un compteur prévisible).
+        self._counter = iter(lambda: secrets.randbelow(10 ** 8), None)
+
+    def subject_for(self, email):
+        return self.subjects.setdefault(email, str(uuid.uuid5(DEMO_NAMESPACE, email)))
+
+    def generate_email_otp(self, email):
+        CALLS.hit("supabase.generate_email_otp")
+        return super().generate_email_otp(email)
+
+    def verify_email_otp(self, email, code):
+        CALLS.hit("supabase.verify_email_otp")
+        return super().verify_email_otp(email, code)
+
+
+class DemoMailer(FakeMailer):
+    """Résultat du FakeMailer, plus une ligne {to, code, sent_at} dans la
+    boîte d'envoi locale (lecture par l'opérateur ou le contrôle)."""
+
+    _lock = threading.Lock()
+
+    def send_otp(self, *, to, code, idempotency_key):
+        CALLS.hit("resend.send_otp")
+        result = super().send_otp(to=to, code=code, idempotency_key=idempotency_key)
+        path = config.state_dir() / "outbox.jsonl"
+        line = json.dumps({"to": to, "code": code, "sent_at": time.time()}) + "\n"
+        with self._lock:
+            existing = config.read_private(path) + "\n" if path.exists() else ""
+            config.write_private(path, existing + line)
+        return result
+
+
+def read_outbox_code(email: str) -> str:
+    """Dernier code OTP envoyé à email (boîte d'envoi locale de la démo)."""
+    path = config.state_dir() / "outbox.jsonl"
+    codes = [json.loads(line)["code"] for line in config.read_private(path).splitlines()
+             if line.strip() and json.loads(line)["to"] == email]
+    if not codes:
+        raise LookupError("aucun code envoyé à cette adresse")
+    return codes[-1]
+
+
+# --------------------------------------------------------------------------
+# Données financières synthétiques (entreprises fictives)
+# --------------------------------------------------------------------------
+
+def _company(code, exchange, name, sector, isin, price, revenue, margin, fcf, cash, debt, equity, shares):
+    return {"code": code, "exchange": exchange, "symbol": f"{code}.{exchange}", "name": name, "sector": sector,
+            "isin": isin, "price": price, "revenue": revenue, "margin": margin, "fcf": fcf, "cash": cash,
+            "debt": debt, "equity": equity, "shares": shares}
+
+
+COMPANIES = (
+    _company("ORXA", "PA", "Orexia Systemes SA", "Technology", "ZZDEMO000001", 84.2,
+             (4_200_000_000, 3_800_000_000, 3_350_000_000), 0.21, 610_000_000, 1_900_000_000, 700_000_000,
+             5_100_000_000, 120_000_000),
+    _company("VELU", "PA", "Velunor Energies SA", "Utilities", "ZZDEMO000002", 23.75,
+             (11_500_000_000, 11_900_000_000, 10_800_000_000), 0.09, 480_000_000, 600_000_000, 7_400_000_000,
+             9_800_000_000, 410_000_000),
+    _company("KAMB", "AS", "Kambrel Foods NV", "Consumer Defensive", "ZZDEMO000003", 41.1,
+             (6_700_000_000, 6_450_000_000, 6_200_000_000), 0.14, 520_000_000, 350_000_000, 1_600_000_000,
+             3_900_000_000, 180_000_000),
+)
+BY_SYMBOL = {c["symbol"]: c for c in COMPANIES}
+TICKERS = tuple(BY_SYMBOL)
+
+
+def _search_rows(query: str) -> list:
+    q = (query or "").strip().upper()
+    rows = []
+    for c in COMPANIES:
+        if q in (c["symbol"], c["code"]) or c["name"].upper().startswith(q):
+            rows.append({"Code": c["code"], "Exchange": c["exchange"], "Name": c["name"], "Type": "Common Stock",
+                         "Country": "France" if c["exchange"] == "PA" else "Netherlands", "Isin": c["isin"]})
+    return rows
+
+
+def _fundamentals(c: dict) -> dict:
+    r0, r1, r2 = c["revenue"]
+    operating = round(r0 * c["margin"])
+    return {
+        "General": {"Code": c["code"], "Exchange": c["exchange"], "Name": c["name"], "Sector": c["sector"],
+                    "CurrencyCode": "EUR", "ISIN": c["isin"], "UpdatedAt": "2026-12-01"},
+        "Highlights": {"ReturnOnEquityTTM": round(operating * 0.75 / c["equity"], 4),
+                       "EarningsShare": round(operating * 0.75 / c["shares"], 2)},
+        "SharesStats": {"SharesOutstanding": c["shares"]},
+        "Financials": {
+            "Income_Statement": {"yearly": {
+                "2025-12-31": {"totalRevenue": str(r0), "operatingIncome": str(operating),
+                               "grossProfit": str(round(r0 * (c["margin"] + 0.3))),
+                               "incomeTaxExpense": str(round(operating * 0.25)),
+                               "incomeBeforeTax": str(operating), "currency_symbol": "EUR"},
+                "2024-12-31": {"totalRevenue": r1, "currency_symbol": "EUR"},
+                "2023-12-31": {"totalRevenue": r2, "currency_symbol": "EUR"}}},
+            "Balance_Sheet": {"yearly": {"2025-12-31": {
+                "cashAndShortTermInvestments": c["cash"], "shortLongTermDebtTotal": c["debt"],
+                "totalStockholderEquity": c["equity"]}}},
+            "Cash_Flow": {"yearly": {"2025-12-31": {"freeCashFlow": c["fcf"]}}},
+        },
+    }
+
+
+class DemoEodhd:
+    """Interface de core.decryptage_providers.EodhdTransport."""
+
+    def search(self, query, *, timeout_s):
+        CALLS.hit("eodhd.search")
+        return _search_rows(query)
+
+    def fundamentals(self, symbol, *, timeout_s):
+        CALLS.hit("eodhd.fundamentals")
+        c = BY_SYMBOL.get(symbol)
+        return copy.deepcopy(_fundamentals(c)) if c else None
+
+    def realtime(self, symbol, *, timeout_s):
+        CALLS.hit("eodhd.realtime")
+        c = BY_SYMBOL.get(symbol)
+        return {"code": symbol, "timestamp": int(time.time()), "close": c["price"]} if c else None
+
+
+class DemoFmp:
+    """Interface de core.decryptage_providers.FmpTransport."""
+
+    def profile(self, symbol, *, timeout_s):
+        CALLS.hit("fmp.profile")
+        c = BY_SYMBOL.get(symbol)
+        return [{"symbol": symbol, "companyName": c["name"], "sector": c["sector"], "currency": "EUR",
+                 "price": c["price"], "isin": c["isin"]}] if c else []
+
+    def ratios(self, symbol, *, timeout_s):
+        CALLS.hit("fmp.ratios")
+        c = BY_SYMBOL.get(symbol)
+        if not c:
+            return []
+        return [{"symbol": symbol, "date": "2025-12-31", "period": "FY", "reportedCurrency": "EUR",
+                 "operatingProfitMargin": c["margin"], "grossProfitMargin": c["margin"] + 0.3,
+                 "returnOnEquity": 0.12, "debtEquityRatio": round(c["debt"] / c["equity"], 3),
+                 "freeCashFlowPerShare": round(c["fcf"] / c["shares"], 2)}]
+
+
+# --------------------------------------------------------------------------
+# Claude simulé
+# --------------------------------------------------------------------------
+
+OPEN_STEP_RE = re.compile(r"Étape ACTUELLEMENT OUVERTE : Composante ([1-5])")
+NEXT_STEP = {None: "business", "1": "moat", "2": "chiffres", "3": "valorisation", "4": "risques",
+             "5": "swot_final"}
+SIMULATED_PREFIX = "[Réponse IA simulée — démonstration Oryx, aucune analyse réelle] "
+QUESTIONS = {
+    "business": "Commençons par le **business**. Avec tes mots : que vend cette entreprise, et à qui ?",
+    "moat": "Passons à l'**avantage concurrentiel**. Qu'est-ce qui empêcherait un concurrent de la copier ?",
+    "chiffres": "Regardons les **chiffres clés**. Que t'inspirent la croissance du chiffre d'affaires et la marge ?",
+    "valorisation": "Parlons **valorisation**. Le prix actuel te paraît-il exigeant au regard de ces chiffres ?",
+    "risques": "Dernière étape avant la synthèse : quels **risques** pourraient invalider ta thèse ?",
+    "swot_final": "Voici la **synthèse** de ton raisonnement. Ta thèse est enregistrée : tu pourras la relire.",
+}
+
+
+# J3-B : demande d'aide sur l'étape moat => la réponse reste sur la MÊME étape et
+# fournit elle-même un raisonnement (une aide d'Oryx, jamais une preuve utilisateur).
+HELP_REQUEST = "Aide-moi"
+HELP_ON_MOAT = ("Changer de logiciel de supervision obligerait chaque usine à migrer ses données et à refaire ses "
+                "automatismes : ce coût de changement protège l'entreprise.")
+
+
+# J3-D1 : réponse suivant les consignes reçues. Pour chaque point, un rappel
+# court (point d'appui) ou une explication (point à expliciter) ; textes écrits
+# à la main, choisis par le LIBELLÉ présent dans les consignes. Un point sans
+# texte est rendu avec la définition que les consignes fournissent.
+GUIDANCE_MARK = "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE"
+POINTS = {
+    "Moteur de revenus": (
+        "Côté ventes, l'effet dépend du poids réel des clients perdus dans le chiffre d'affaires.",
+        "**D'où viennent les ventes.** Le chiffre d'affaires, c'est un nombre de clients, multiplié par ce que chacun "
+        "consomme, multiplié par un prix. Perdre une part des clients retire leurs volumes, pas forcément la même part "
+        "des ventes : un grand site compte plus qu'un petit. La part de chaque clientèle ne figure pas dans les "
+        "données fournies ; elle se cherche dans le rapport annuel."),
+    "Structure de coûts & levier opérationnel": (
+        "Côté marge, les coûts fixes restent quand les ventes reculent : la marge se réduit.",
+        "**Pourquoi la marge réagit davantage.** Une partie des coûts est fixe : réseau, maintenance, équipes. Ils ne "
+        "diminuent pas quand un client part. Les mêmes coûts pèsent alors sur moins de ventes, et le résultat recule "
+        "plus vite que le chiffre d'affaires : c'est le levier opérationnel. Il joue aussi dans l'autre sens, quand "
+        "les ventes progressent."),
+}
+FIGURES = (("marge opérationnelle", re.compile(r"^Marge opérationnelle : (.+)$", re.M)),
+           ("croissance annuelle du chiffre d'affaires", re.compile(r"^Croissance CA \(CAGR\) : (.+)$", re.M)))
+OPEN_STEPS = {"1": "business", "2": "moat", "3": "chiffres", "4": "valorisation", "5": "risques"}
+
+
+def _points(instructions: str, title: str) -> list:
+    """[(libellé, définition)] de la liste ouverte par `title`."""
+    found, reading = [], False
+    for line in instructions.splitlines():
+        if line.startswith("- "):
+            reading = line.startswith(f"- {title}")
+        elif reading and line.startswith("  - "):
+            label, _, definition = line[4:].partition(" — ")
+            found.append((label, definition))
+    return found
+
+
+def guided_reply(system: str, open_step) -> str:
+    """Réponse étiquetée, fonction des seules consignes et données reçues dans
+    le prompt système. L'étape ouverte est reproposée, jamais avancée."""
+    instructions = system.rpartition(GUIDANCE_MARK)[2]
+    explained = _points(instructions, "Points à expliciter")
+    relied = [p for p in _points(instructions, "Points d'appui") if p[0] not in dict(explained)]
+    blocks = [POINTS[label][0] for label, _ in relied if label in POINTS]
+    blocks += [POINTS[label][1] if label in POINTS else f"**{label}.** {definition}" for label, definition in explained]
+    figures = [f"{name} {m.group(1).strip()}" for name, m in ((n, r.search(system)) for n, r in FIGURES) if m]
+    if figures:
+        blocks.append(f"Données fournies : {' ; '.join(figures)}.")
+    if "À laisser à l'utilisateur" in instructions or "sans livrer la conclusion" in instructions:
+        blocks.append("À toi de relier ces repères : quelle conclusion en tires-tu ?")
+    step = OPEN_STEPS.get(open_step, "business")
+    blocks.append(f"Si tu veux poursuivre l'analyse : {QUESTIONS[step]}")
+    return f"{SIMULATED_PREFIX.strip()}\n\n" + "\n\n".join(blocks) + f"\n<!--ORYX_STEP:{step}-->"
+
+
+# J3-D2 : textes d'Éducation, même règle (rappel court ou explication selon les
+# consignes). Exemple chiffré fictif commun : ventes 100, coûts variables 30,
+# coûts fixes 60, résultat 10.
+EDUCATION_MARK = "Tu es Oryx Invest — Coach pédagogique d'investisseur"
+EDUCATION_POINTS = {
+    "Moteur de revenus": (
+        "Pars des ventes : elles reculent parce que les volumes baissent, ou parce que le prix baisse.",
+        "**Regarde d'abord d'où vient la baisse des ventes.** Le chiffre d'affaires, c'est un volume multiplié par un "
+        "prix. Prends 100 de ventes, 30 de coûts variables, 60 de coûts fixes : résultat 10. Si les volumes baissent "
+        "de 10 %, une partie des coûts variables disparaît aussi : 90 − 27 − 60 = 3. Si c'est le prix qui baisse de "
+        "10 %, aucun coût ne suit : 90 − 30 − 60 = 0. Même recul des ventes, deux effets différents sur le résultat."),
+    "Structure de coûts & levier opérationnel": (
+        "Garde en tête la structure de coûts : les coûts fixes restent quand les ventes reculent.",
+        "**Regarde ensuite ce que deviennent les coûts.** Les coûts variables suivent l'activité (matières, "
+        "livraisons) ; les coûts fixes restent (loyers, équipes, machines). Prends 100 de ventes, 30 de coûts "
+        "variables, 60 de coûts fixes : résultat 10. Si l'activité baisse de 10 % : 90 − 27 − 60 = 3. Les ventes ont "
+        "perdu 10 %, le résultat 70 %. C'est le levier opérationnel, et il joue aussi à la hausse."),
+}
+EDUCATION_PLAIN = ("Réponse Éducation sans accompagnement personnalisé : le raisonnement complet serait donné ici, sans "
+                   "rien supposer de ce que tu sais déjà.")
+EDUCATION_MODEL = ("Modèle mental : résultat = ventes − coûts qui suivent − coûts qui restent. Si tu veux continuer, "
+                   "prends une entreprise que tu connais : quels coûts resteraient ?")
+
+
+# J3-D3 : exercices, posés seulement si l'utilisateur en demande un ET si le
+# protocole de tâche est dans le prompt reçu. Le générateur simulé n'évalue
+# rien : il pose l'énoncé, donne un indice si on le lui demande, ou prend acte.
+EXERCISE_REWORD = "Donne-moi un exercice pour vérifier si je sais l'expliquer moi-même."
+EXERCISE_NEW_CASE = "Donne-moi un exercice sur un cas nouveau."
+EXERCISE_REVENUE = "Donne-moi un exercice sur les ventes d'une entreprise."
+DEFINITION = "C'est quoi, un coût fixe ?"
+UNDERSTOOD = "J'ai compris."
+TASKS = {
+    EXERCISE_REWORD: "Explique avec tes propres mots pourquoi un résultat peut reculer plus vite que les ventes.",
+    EXERCISE_NEW_CASE: "Une salle de sport vit de ses abonnements mensuels et perd un quart de ses abonnés. Que devient "
+                       "son résultat, et pourquoi ? Et si elle gardait ses abonnés mais baissait son prix d'un quart ?",
+    EXERCISE_REVENUE: "Une agence de nettoyage perd un client sur dix. Que devient son chiffre d'affaires ?",
+}
+HINTS = {DEFINITION: "Un coût fixe est une dépense qui ne dépend pas de l'activité du mois.",
+         UNDERSTOOD: "Très bien. Prends le temps d'écrire ton raisonnement."}
+NOTED = "C'est noté, merci. On peut continuer quand tu veux."
+
+
+def exercise_reply(user: str) -> str | None:
+    """Réponse liée à un exercice, d'après le seul message transmis, ou None."""
+    history, _, message = user.rpartition("NOUVEAU MESSAGE UTILISATEUR :\n")
+    if message in TASKS:
+        return f"Voici un exercice.\n<!--ORYX_TASK:new-->\n{TASKS[message]}"
+    posed = min((i for i in map(history.find, TASKS.values()) if i >= 0), default=-1)  # du plus récent au plus ancien
+    if posed < 0 or 0 <= history.find(NOTED) < posed:
+        return None
+    return HINTS.get(message) or f"{NOTED}\n<!--ORYX_TASK:done-->"
+
+
+def education_reply(system: str, user: str = "") -> str:
+    """Réponse Éducation étiquetée, fonction des seules consignes reçues."""
+    exercise = exercise_reply(user) if TASK_PROTOCOL in system else None
+    if exercise is not None:
+        return f"{SIMULATED_PREFIX.strip()}\n\n{exercise}"
+    system = system.replace(TASK_PROTOCOL, "")
+    if GUIDANCE_MARK not in system:
+        return f"{SIMULATED_PREFIX.strip()}\n\n{EDUCATION_PLAIN}"
+    instructions = system.rpartition(GUIDANCE_MARK)[2]
+    explained = _points(instructions, "Points à expliciter")
+    relied = [p for p in _points(instructions, "Points d'appui") if p[0] not in dict(explained)]
+    if "sans livrer la conclusion" in instructions:
+        blocks = [f"Repère à utiliser : {label}." for label, _ in relied + explained]
+        blocks.append("À toi de relier ces repères : quelle conclusion en tires-tu ?")
+    else:
+        blocks = [EDUCATION_POINTS[label][0] for label, _ in relied if label in EDUCATION_POINTS]
+        blocks += [EDUCATION_POINTS[label][1] if label in EDUCATION_POINTS else f"**{label}.** {definition}"
+                   for label, definition in explained]
+        blocks.append(EDUCATION_MODEL)
+    return f"{SIMULATED_PREFIX.strip()}\n\n" + "\n\n".join(blocks)
+
+
+def simulated_reply(system: str, user: str = "") -> str:
+    if EDUCATION_MARK in (system or ""):
+        return education_reply(system, user)
+    match = OPEN_STEP_RE.search(system or "")
+    if GUIDANCE_MARK in (system or ""):
+        return guided_reply(system, match.group(1) if match else None)
+    if match and match.group(1) == "2" and user.rpartition("NOUVEAU MESSAGE UTILISATEUR :\n")[2].startswith(HELP_REQUEST):
+        return f"{SIMULATED_PREFIX}{HELP_ON_MOAT}\n<!--ORYX_STEP:moat-->"
+    step = NEXT_STEP[match.group(1) if match else None]
+    return f"{SIMULATED_PREFIX}{QUESTIONS[step]}\n<!--ORYX_STEP:{step}-->"
+
+
+class DemoClaude:
+    """Interface de core.decryptage_providers.ClaudeTransport."""
+
+    def create_message(self, *, model, system, user, max_tokens, timeout_s):
+        CALLS.hit("claude.create_message")
+        return {"stop_reason": "end_turn", "content": [{"type": "text", "text": simulated_reply(system, user)}]}

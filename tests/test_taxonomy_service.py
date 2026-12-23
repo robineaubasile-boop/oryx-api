@@ -307,6 +307,12 @@ def test_service_is_not_wired_to_the_application():
             # R1-D1 : runtime d'évaluation interne (sans route) ; seulement
             # des primitives publiques T4-B (voir tests/test_r1d1_runtime.py).
             assert "_validate_run_capability_mappings" not in source, rel
+        elif rel == "core/pedagogical_orchestrator.py":
+            # J3-B : orchestrateur non branché ; le statut actif et l'exception
+            # de base du service, jamais une de ses opérations (voir
+            # tests/test_pedagogical_orchestrator.py).
+            for name in (*PUBLIC_API, "_validate_run_capability_mappings"):
+                assert name not in source, (rel, name)
         elif rel not in ("core/taxonomy_service.py", "core/observation_service.py"):
             assert "taxonomy_service" not in source, rel
             assert "_validate_run_capability_mappings" not in source, rel

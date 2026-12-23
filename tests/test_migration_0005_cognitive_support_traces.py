@@ -451,7 +451,9 @@ def test_t2a_tables_are_not_wired_to_the_application():
                # AnalysisSession de l'event d'ancrage R1-C4 d'une conversation
                # (tests/test_authz_f2_boundary.py, inventaire nominatif
                # _PREPARATION_CONTEXT ; tests/test_authz_f2_pr9b2.py).
-               "core/authz_f2/_adapters.py"}
+               "core/authz_f2/_adapters.py",
+               # J3-D3 : capture Éducation (écrit par les primitives T2), inactive par défaut.
+               "core/education_cognitive_runtime.py"}
     needles = ("CognitiveEvent", "SupportTrace", "cognitive_event", "support_trace")
     checked = 0
     for path in REPO_ROOT.rglob("*"):

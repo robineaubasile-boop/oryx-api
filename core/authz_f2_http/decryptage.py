@@ -132,6 +132,7 @@ from core.authz_f2 import decryptage_generation as dg
 from core.authz_f2 import decryptage_reservation as dr
 from core.authz_f2.decryptage_candidate import MODEL_MAX_CHARS
 from core.authz_f2.decryptage_fingerprint import DecryptageKeyring
+from core.authz_f2.decryptage_guidance import DecryptageGuidance
 from core.authz_f2.principal import AuthorizedPrincipal
 from core.authz_f2.runner import (
     AUTHORIZED,
@@ -209,7 +210,8 @@ class DecryptageHttpConfig:
     """Configuration COMPLÈTE de C3 : trousseau Décrypter DÉDIÉ, transports
     conformes aux interfaces B2, modèle explicite, horloge monotone (budget C3
     et budget B2) et seuil facultatif de fraîcheur du cours (B2, None par
-    défaut : comportement B2 inchangé). Toute pièce manquante ou invalide :
+    défaut : comportement B2 inchangé). guidance (J3-D1) : DecryptageGuidance
+    ou None (défaut : aucun accompagnement pédagogique). Toute pièce manquante ou invalide :
     refus à la construction. Jamais sérialisée, repr() sans contenu."""
     decryptage_keyring: DecryptageKeyring
     eodhd: object
@@ -218,6 +220,7 @@ class DecryptageHttpConfig:
     model: str
     monotonic: object = time.monotonic
     price_recent_max_age: object = None
+    guidance: object = None
 
     def __post_init__(self):
         if type(self.decryptage_keyring) is not DecryptageKeyring:
@@ -235,6 +238,8 @@ class DecryptageHttpConfig:
         if self.price_recent_max_age is not None and (type(self.price_recent_max_age) is not timedelta
                                                       or self.price_recent_max_age <= timedelta(0)):
             raise ValueError("C3 : seuil de fraîcheur du cours hors contrat")
+        if self.guidance is not None and type(self.guidance) is not DecryptageGuidance:
+            raise TypeError("C3 : accompagnement pédagogique hors contrat")
 
     def __repr__(self) -> str:
         return "DecryptageHttpConfig(<private>)"
@@ -745,6 +750,30 @@ def _response(label: str, reply) -> Response:
     return json_response(reply.status, reply.body)
 
 
+async def admit(request: Request, deps: PersonalDependencies, limit: int, parse):
+    """Contrôles 2 à 11 : (justificatif, génération, commande) ou Refusal.
+    Partagée avec la route Éducation facultative (J3-D2, education.py)."""
+    try:
+        origin = personal_mutation_origin(request.headers, deps.allowed_origins)
+    except ProvenanceRejected:
+        raise Refusal(403, "origin_refused") from None
+    try:
+        cookies = parse_cookie_headers(request.headers.getlist("cookie"))
+    except CookieHeaderRejected:
+        raise Refusal(400, "invalid_request") from None
+    _check_csrf(request, deps, origin, cookies)
+    generation_id = _generation_id(request)
+    if request.scope.get("query_string"):
+        raise Refusal(400, "invalid_request")
+    _check_content_type(request)
+    announced = _announced_length(request, limit=limit)
+    command = parse(await _read_body(request, announced, limit=limit))
+    secret = cookies.actives.get(generation_id)
+    if secret is None:
+        raise Refusal(401, "session_invalid")
+    return SessionCredential(generation_id, Redacted(secret)), generation_id, command
+
+
 def build_decryptage_router(deps: PersonalDependencies, config: DecryptageHttpConfig) -> APIRouter:
     """Les trois routes C3 autour du runner UNIQUE de la composition :
     l'orchestrateur B2 est construit ICI avec deps.runner (jamais fourni de
@@ -756,38 +785,17 @@ def build_decryptage_router(deps: PersonalDependencies, config: DecryptageHttpCo
     generator = dg.DecryptageGenerationOrchestrator(deps.runner, eodhd=config.eodhd, fmp=config.fmp,
                                                     claude=config.claude, model=config.model,
                                                     clock=config.monotonic,
-                                                    price_recent_max_age=config.price_recent_max_age)
+                                                    price_recent_max_age=config.price_recent_max_age,
+                                                    guidance=config.guidance)
     flow = _Orchestration(deps.runner, generator, config.monotonic)
     capacity = _TurnCapacity(MAX_CONCURRENT_TURNS)
     router = APIRouter(prefix=NAMESPACE)
-
-    async def admit(request: Request, limit: int, parse):
-        """Contrôles 2 à 11 : (justificatif, génération, commande) ou Refusal."""
-        try:
-            origin = personal_mutation_origin(request.headers, deps.allowed_origins)
-        except ProvenanceRejected:
-            raise Refusal(403, "origin_refused") from None
-        try:
-            cookies = parse_cookie_headers(request.headers.getlist("cookie"))
-        except CookieHeaderRejected:
-            raise Refusal(400, "invalid_request") from None
-        _check_csrf(request, deps, origin, cookies)
-        generation_id = _generation_id(request)
-        if request.scope.get("query_string"):
-            raise Refusal(400, "invalid_request")
-        _check_content_type(request)
-        announced = _announced_length(request, limit=limit)
-        command = parse(await _read_body(request, announced, limit=limit))
-        secret = cookies.actives.get(generation_id)
-        if secret is None:
-            raise Refusal(401, "session_invalid")
-        return SessionCredential(generation_id, Redacted(secret)), generation_id, command
 
     @router.post(TURNS, include_in_schema=False)
     async def turns(request: Request):
         label = "decryptage.turns"
         try:
-            credential, generation_id, command = await admit(request, TURN_MAX_BODY_BYTES, turn_command)
+            credential, generation_id, command = await admit(request, deps, TURN_MAX_BODY_BYTES, turn_command)
             slot = capacity.try_acquire()
             if slot is None:
                 raise Refusal(503, "capacity_unavailable")  # avant tout appel B1
@@ -821,7 +829,7 @@ def build_decryptage_router(deps: PersonalDependencies, config: DecryptageHttpCo
     async def single(label: str, request: Request, cls, perform):
         try:
             credential, generation_id, command = await admit(
-                request, IDENTITY_MAX_BODY_BYTES, lambda body: identity_command(body, cls))
+                request, deps, IDENTITY_MAX_BODY_BYTES, lambda body: identity_command(body, cls))
         except Refusal as refusal:
             logger.info("authz_f2 http %s status=%s code=%s", label, refusal.http_status, refusal.code)
             return error_response(refusal.http_status, refusal.code)

@@ -19,10 +19,11 @@ worker interne (core/evaluation_worker.py).
    taxonomie canonique (release active, release retired, changement de
    release en cours de run), cutoff d'admission, boucle du worker.
 
-Depuis R1-D1F, les nouveaux runs sont V3 : les réponses simulées suivent le
+Depuis R1-D1G, les nouveaux runs sont V4 : les réponses simulées suivent le
 contrat D1B V2 (stage_basis) et D1D V3 (prémisses analytiques par
 capacité). Bundles et recovery des runs V1 / V2 legacy :
-tests/test_r1d1e_runtime_bundles.py et tests/test_r1d1f_runtime_bundles.py.
+tests/test_r1d1e_runtime_bundles.py et tests/test_r1d1f_runtime_bundles.py ;
+règle propre à V4 et runs V3 legacy : tests/test_r1d1g_attribution_coherence.py.
 """
 import ast
 import dataclasses
@@ -136,15 +137,15 @@ class Crash(BaseException):
 # --------------------------------------------------------------------------
 
 def test_pipeline_versions_are_explicit_and_frozen():
-    """Nouveaux runs initiaux : versions V3 (R1-D1F) ; D1A et normalisation
-    restent V1, le stade local reste V2 (sémantique inchangée)."""
+    """Nouveaux runs initiaux : versions V4 (R1-D1G) ; D1A et normalisation
+    restent V1, le stade local V2, le mapping et les prompts V3 (inchangés)."""
     assert (rt.EVALUATION_INPUT_SCHEMA_VERSION, rt.NORMALIZATION_VERSION, rt.LOCAL_STAGE_VERSION,
             rt.CAPABILITY_MAPPING_VERSION, rt.EVALUATION_SCHEMA_VERSION, rt.EVALUATOR_VERSION,
             rt.PROMPT_SPEC_VERSION) == (
         "decryptage-evaluation-input-v1", "decryptage-normalization-v1", "decryptage-local-stage-v2",
-        "decryptage-capability-mapping-v3", "decryptage-evaluation-schema-v3",
-        "decryptage-local-evaluation-pipeline-v3", "decryptage-t3-prompt-bundle-v3")
-    assert dict(rt.RUN_VERSIONS) == dict(rt.CURRENT_V3_BUNDLE.versions) == {
+        "decryptage-capability-mapping-v3", "decryptage-evaluation-schema-v4",
+        "decryptage-local-evaluation-pipeline-v4", "decryptage-t3-prompt-bundle-v3")
+    assert dict(rt.RUN_VERSIONS) == dict(rt.CURRENT_V4_BUNDLE.versions) == {
         "normalization_version": rt.NORMALIZATION_VERSION, "local_stage_version": rt.LOCAL_STAGE_VERSION,
         "capability_mapping_version": rt.CAPABILITY_MAPPING_VERSION,
         "evaluation_schema_version": rt.EVALUATION_SCHEMA_VERSION, "evaluator_version": rt.EVALUATOR_VERSION,
@@ -154,7 +155,7 @@ def test_pipeline_versions_are_explicit_and_frozen():
     assert rt.INITIAL_TRIGGER == "initial"
 
 
-def _manifest(pipeline=rt.CURRENT_V3_BUNDLE, **overrides):
+def _manifest(pipeline=rt.CURRENT_V4_BUNDLE, **overrides):
     values = {"source_fingerprint": "s" * 64, "taxonomy_version_key": "oryx-v1",
               "taxonomy_spec_fingerprint": EXPECTED_V1_FINGERPRINT, "model_id": MODEL}
     values.update(overrides)
@@ -185,7 +186,7 @@ def test_input_fingerprint_changes_with_any_input(change):
 @pytest.mark.parametrize("name", ["evaluation_input_schema_version", *rt.RUN_VERSIONS])
 def test_input_fingerprint_changes_with_any_pipeline_version(name):
     before = rt.compute_input_fingerprint(_manifest())
-    current = rt.CURRENT_V3_BUNDLE
+    current = rt.CURRENT_V4_BUNDLE
     if name == "evaluation_input_schema_version":
         changed = dataclasses.replace(current, evaluation_input_schema_version="next")
     else:
@@ -516,7 +517,7 @@ def test_pg_full_pipeline_one_c7_observation_localized_on_two_capabilities(engin
     assert (run["lease_token"], run["lease_expires_at"], run["failure_code"]) == (None, None, None)
     assert run["pedagogical_taxonomy_release_id"] == release and run["model_id"] == MODEL
     assert {k: run[k] for k in rt.RUN_VERSIONS} == dict(rt.RUN_VERSIONS)
-    manifest = rt.build_input_manifest(pipeline=rt.CURRENT_V3_BUNDLE,
+    manifest = rt.build_input_manifest(pipeline=rt.CURRENT_V4_BUNDLE,
                                        source_fingerprint=expected_bundle.source_fingerprint,
                                        taxonomy_version_key="oryx-v1",
                                        taxonomy_spec_fingerprint=EXPECTED_V1_FINGERPRINT, model_id=MODEL)
@@ -643,7 +644,7 @@ def test_pg_unexpected_provider_or_validation_errors_fail_the_run_instead_of_loo
     def broken(*args, **kwargs):
         raise KeyError("bug")
 
-    monkeypatch.setattr(rt, "CURRENT_V3_BUNDLE", dataclasses.replace(rt.CURRENT_V3_BUNDLE, validate_d1b=broken))
+    monkeypatch.setattr(rt, "CURRENT_V4_BUNDLE", dataclasses.replace(rt.CURRENT_V4_BUNDLE, validate_d1b=broken))
     assert _process(Sessions, second, FakeProvider(D1B_ONE)) == rt.FAILED
     assert _runs(engine, second)[0]["failure_code"] == "internal_validation_error"
 

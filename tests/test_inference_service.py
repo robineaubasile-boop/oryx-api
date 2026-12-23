@@ -650,6 +650,12 @@ def test_service_is_the_only_writer_of_t6_tables():
         # tests/test_progress_history.py). 6-4C2 / 6-4C3 n'en lisent que
         # des vocabulaires.
         "core/progress_history.py": {"get_validated_user_competency_state", "get_inference_lineage"}}
+    # J3-B : orchestrateur T5 -> T6 non branché (voir
+    # tests/test_pedagogical_orchestrator.py) : il passe par le service
+    # (start / complete / lecture du run actif), jamais par un modèle ni une
+    # table T6-A, jamais par le cache brut.
+    orchestrator = {"core/pedagogical_orchestrator.py": {
+        "start_competency_inference", "complete_competency_inference", "get_active_competency_inference"}}
     needles = (*(m.__name__ for m in T6A_MODELS), *T6A_TABLES, "inference_service")
     checked = 0
     for path in REPO_ROOT.rglob("*"):
@@ -663,8 +669,10 @@ def test_service_is_the_only_writer_of_t6_tables():
         checked += 1
         if rel not in allowed:
             for needle in needles:
+                if rel in orchestrator and needle == "inference_service":
+                    continue
                 assert needle not in source, (rel, needle)
-            for name in PUBLIC_API - step6_readers.get(rel, set()):
+            for name in PUBLIC_API - step6_readers.get(rel, set()) - orchestrator.get(rel, set()):
                 assert name not in source, (rel, name)
     for rel, reads in step6_readers.items():
         tokens = _code_tokens((REPO_ROOT / rel).read_text(encoding="utf-8")).split()

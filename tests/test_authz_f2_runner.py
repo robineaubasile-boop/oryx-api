@@ -351,8 +351,10 @@ def test_registry_is_closed_and_unknown_commands_are_refused_before_any_transact
                                        c.ReadDecryptagePreparationContext,  # R1 PR 9-B2
                                        c.FinalizeDecryptageCandidate,  # R1 PR 9-C1-B
                                        # R1 PR 9-C2 : replay canonique et ACK
-                                       c.ReadCanonicalDecryptageDelivery, c.AcknowledgeDecryptageDelivery}
-    assert len(_adapters.REGISTRY) == 20
+                                       c.ReadCanonicalDecryptageDelivery, c.AcknowledgeDecryptageDelivery,
+                                       c.ReadPedagogicalGuidanceContext,  # J3-D1
+                                       c.RecordEducationTurn, c.AcknowledgeEducationDelivery}  # J3-D3
+    assert len(_adapters.REGISTRY) == 23
     with pytest.raises(TypeError):
         _adapters.REGISTRY[object] = None
 

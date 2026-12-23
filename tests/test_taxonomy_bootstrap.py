@@ -236,13 +236,19 @@ def test_t4c_is_not_wired_to_the_application():
                    # vérification stricte de la release persistée
                    # (verify_taxonomy_v1) ; jamais bootstrap ni activate.
                    "core/evaluation_runtime.py": ("load_taxonomy_v1", "verify_taxonomy_v1")}
+    # J3-B : orchestrateur T5 -> T6 non branché ; vérification stricte de la
+    # release persistée avant toute écriture, jamais bootstrap ni activate.
+    verifier = "core/pedagogical_orchestrator.py"
     checked = 0
     for rel, source in _application_sources():
         checked += 1
         for name in step6_reads.get(rel, ()):
             assert name in source, (rel, name)
             source = source.replace(name, "")
-        if rel not in allowed:
+        if rel == verifier:
+            for needle in ("bootstrap_taxonomy_v1", "activate_taxonomy_v1", "load_taxonomy_v1", "oryx-v1"):
+                assert needle not in source, (rel, needle)
+        elif rel not in allowed:
             for needle in ("core.pedagogy", "taxonomy_bootstrap", "taxonomy_v1", "bootstrap_taxonomy_v1",
                            "verify_taxonomy_v1", "activate_taxonomy_v1", "oryx-v1"):
                 assert needle not in source, (rel, needle)

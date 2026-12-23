@@ -157,14 +157,29 @@ class ResourceOwner:
 
 
 class F2Resources:
-    """Ressources construites par build_f2_resources (voir le module)."""
+    """Ressources construites par build_f2_resources (voir le module).
 
-    __slots__ = ("engine", "supabase", "mailer", "eodhd", "fmp", "claude", "_owner")
+    guidance (J3-D1) : accompagnement pédagogique de Décrypter, None par
+    défaut. build_f2_resources ne le fournit JAMAIS et aucune variable
+    d'environnement ne l'active : seule une fabrique injectée (démonstration
+    isolée, tests) peut le faire.
+
+    education (J3-D2) : True monte la route Éducation facultative ; False par
+    défaut, sous exactement les mêmes règles que guidance.
+
+    education_capture (J3-D3) : True enregistre les tours Éducation et capture
+    les tâches ; False par défaut, mêmes règles, sans effet sans education."""
+
+    __slots__ = ("engine", "supabase", "mailer", "eodhd", "fmp", "claude", "guidance", "education",
+                 "education_capture", "_owner")
 
     def __init__(self, owner: ResourceOwner, **resources):
         self._owner = owner
         for name in ("engine", "supabase", "mailer", "eodhd", "fmp", "claude"):
             setattr(self, name, resources[name])
+        self.guidance = resources.get("guidance")
+        self.education = resources.get("education") is True
+        self.education_capture = resources.get("education_capture") is True
 
     def __repr__(self) -> str:
         return "F2Resources(<private>)"

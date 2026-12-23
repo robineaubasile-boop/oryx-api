@@ -573,12 +573,34 @@ def _support_trace(db, event: CognitiveEvent, delivery: AssistantDelivery):
     )
 
 
-def _append_contribution(db, *, event: CognitiveEvent, delivery: AssistantDelivery, user_text: str) -> None:
+def _external_support_refs(db, *, event_id, texts: tuple, known: set) -> tuple:
+    traces = {}
+    for trace in cognitive_capture.get_support_traces(db, event_id=event_id):
+        traces.setdefault(trace.support_payload["visible_content"], trace.id)
+    refs = []
+    for text in dict.fromkeys(texts):
+        if text not in traces:
+            traces[text] = cognitive_capture.add_support_trace(
+                db, event_id=event_id, support_kind=SUPPORT_KIND, support_payload={"visible_content": text}).id
+        if traces[text] not in known:
+            refs.append(traces[text])
+    return tuple(refs)
+
+
+def _append_contribution(db, *, event: CognitiveEvent, delivery: AssistantDelivery, user_text: str,
+                         external_help: tuple = ()) -> None:
     """Contribution du tour à l'event d'ancrage, avec les seules aides
     rendues dans la conversation du tour (décision du runtime, vérifiée par
-    la primitive : aides persistées de CET event)."""
+    la primitive : aides persistées de CET event).
+
+    external_help (J3-D3, chemin F2 seulement) : textes d'autres surfaces
+    réellement affichés avant ce tour (core/cross_surface_support.py). Ils
+    deviennent des aides de l'event, une seule fois par texte ; la provenance
+    est dans private_metadata de la livraison. Vide : comportement inchangé."""
     support_refs = _conversation_support_refs(db, event_id=event.id, user_id=delivery.user_id,
                                               conversation_key=delivery.conversation_key)
+    if external_help:
+        support_refs += _external_support_refs(db, event_id=event.id, texts=external_help, known=set(support_refs))
     cognitive_capture.append_user_contribution(
         db, event_id=event.id, contribution_id=delivery.source_user_turn_id,
         source_turn_ref=delivery.source_user_turn_id, surface=SURFACE,
@@ -769,7 +791,7 @@ def _classify_user_turn(db, *, delivery: AssistantDelivery, ticker: str, user_te
 
 
 def _write_user_turn(db, *, delivery: AssistantDelivery, classification: _TurnClassification,
-                     user_text: str) -> DecryptageCognitiveLink:
+                     user_text: str, external_help: tuple = ()) -> DecryptageCognitiveLink:
     """Étape 6 de capture_user_turn, sur un classement DÉJÀ décidé sous
     verrous : contribution à l'ancre exacte (contribution_appended
     seulement), puis ligne de lien awaiting_delivery. Ne relit ni ancre, ni
@@ -778,7 +800,7 @@ def _write_user_turn(db, *, delivery: AssistantDelivery, classification: _TurnCl
     anchor_id, response_context_id = classification.anchor_id, classification.response_context_id
     input_event_id = None
     if input_action == CONTRIBUTION_APPENDED:
-        _append_contribution(db, event=anchor, delivery=delivery, user_text=user_text)
+        _append_contribution(db, event=anchor, delivery=delivery, user_text=user_text, external_help=external_help)
         input_event_id = anchor.id
 
     link = DecryptageCognitiveLink(
@@ -966,7 +988,8 @@ def prepare_locked_cognitive_turn(db, *, delivery: AssistantDelivery, ticker: st
     return PreparedCognitiveTurn(_PREPARE_TOKEN, db, delivery, ticker, user_text, classification, answered)
 
 
-def apply_prepared_cognitive_turn(db, *, prepared: PreparedCognitiveTurn) -> DecryptageCognitiveLink:
+def apply_prepared_cognitive_turn(db, *, prepared: PreparedCognitiveTurn,
+                                  external_help: tuple = ()) -> DecryptageCognitiveLink:
     """Phase Apply F2 (PR9-C1-A, dormante) : applique EXACTEMENT la décision
     préparée (mêmes mutations que capture_user_turn : contribution à l'ancre
     exacte, lien awaiting_delivery avec la même provenance). Aucune nouvelle
@@ -977,7 +1000,7 @@ def apply_prepared_cognitive_turn(db, *, prepared: PreparedCognitiveTurn) -> Dec
         raise PreparedCognitiveTurnUnusable("décision préparée attendue")
     prepared._consume(db)
     return _write_user_turn(db, delivery=prepared.delivery, classification=prepared._classification,
-                            user_text=prepared.user_text)
+                            user_text=prepared.user_text, external_help=external_help)
 
 
 def record_turn_progress(db, *, link: DecryptageCognitiveLink, progress_action: str | None) -> None:

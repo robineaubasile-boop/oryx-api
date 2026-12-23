@@ -148,7 +148,7 @@ def test_the_router_never_accepts_an_external_orchestrator_or_runner():
     runner = AuthorizedTransactionRunner(_engine(), make_keyring(), decryptage_keyring=config.decryptage_keyring)
     with pytest.raises(TypeError):
         c3.build_decryptage_router(PersonalDependencies(runner, frozenset({ORIGIN})), {"model": MODEL})
-    assert list(inspect.signature(build_isolated_personal_app).parameters)[-1] == "decryptage"
+    assert list(inspect.signature(build_isolated_personal_app).parameters)[-2:] == ["decryptage", "education"]  # J3-D2
 
 
 @pytest.mark.parametrize("value", [object(), {"decryptage_keyring": None}, "c3", True])
@@ -194,7 +194,8 @@ def test_the_configuration_is_closed_and_secret_free():
     with pytest.raises(TypeError):
         __import__("pickle").dumps(config)
     assert [f.name for f in dataclasses.fields(c3.DecryptageHttpConfig)] == [
-        "decryptage_keyring", "eodhd", "fmp", "claude", "model", "monotonic", "price_recent_max_age"]
+        "decryptage_keyring", "eodhd", "fmp", "claude", "model", "monotonic", "price_recent_max_age",
+        "guidance"]  # J3-D1 : None par défaut
     assert c3.valid_model("claude-opus-5-5") and c3.valid_model("us.anthropic.claude-x:0")
     assert _config(price_recent_max_age=timedelta(minutes=20)).price_recent_max_age == timedelta(minutes=20)
 
@@ -417,6 +418,7 @@ def test_c3_imports_are_closed():
     assert core == {"core.auth_f2.crypto", "core.auth_f2.service", "core.auth_f2_http.cookies",
                     "core.auth_f2_http.provenance", "core.auth_f2_http.routes", "core.authz_f2",
                     "core.authz_f2.decryptage_candidate", "core.authz_f2.decryptage_fingerprint",
+                    "core.authz_f2.decryptage_guidance",  # J3-D1 : type de la configuration
                     "core.authz_f2.principal", "core.authz_f2.runner", "core.authz_f2_http.provenance",
                     "core.authz_f2_http.routes"}
     tokens = set(_code_tokens(C3_MODULE.read_text(encoding="utf-8")).split("\n"))
@@ -544,13 +546,18 @@ C3_PRODUCTION_MARKERS = ("/api/v2/me/decryptage", "DecryptageHttpConfig", "build
                          "instrument_unavailable", "reservation_blocked")
 
 
+# J3-D2 : la route Éducation facultative reprend deux codes d'erreur fermés ;
+# ni route C3, ni configuration, ni routeur C3.
+EDUCATION_MARKERS = {"core/authz_f2_http/education.py": ["capacity_unavailable", "provider_unavailable"]}
+
+
 def c3_offences(relative: str, text: str) -> list:
     """(fichier, marqueur) C3 hors tests / docs / modules C3. ACT-L1 / F04-C
     (arbitrage E-1) : le point d'entrée dormant construit la configuration
     complète DecryptageHttpConfig ; ses marqueurs doivent être EXACTEMENT ceux
     autorisés (aucune route C3, aucun code d'erreur C3, aucun routeur)."""
     found = [m for m in C3_PRODUCTION_MARKERS if m in text]
-    nominative = F04C_C3_MARKERS.get(relative)
+    nominative = {**F04C_C3_MARKERS, **EDUCATION_MARKERS}.get(relative)
     if nominative is not None and found == nominative:
         return []
     return [(relative, m) for m in found]
@@ -584,12 +591,16 @@ def test_only_the_f04c_entrypoint_may_build_the_c3_configuration():
         assert c3_offences(other, text), other
     for extra in ('"/api/v2/me/decryptage/turns"', "build_decryptage_router", '"capacity_unavailable"'):
         assert c3_offences(F04C_ENTRYPOINT, text + extra), extra
+    [(education, markers)] = EDUCATION_MARKERS.items()
+    text = (REPO_ROOT / education).read_text(encoding="utf-8")
+    assert c3_offences(education, text) == [] and [m for _, m in c3_offences("api.py", text)] == markers
+    assert c3_offences(education, text + '"/api/v2/me/decryptage/turns"')
 
 
 def test_no_new_command_plan_operation_or_migration():
-    from tests.test_authz_f2_pr9c2_boundary import test_twenty_commands_three_operations_three_contracts
-    test_twenty_commands_three_operations_three_contracts()
-    assert len(_adapters.REGISTRY) == 20
+    from tests.test_authz_f2_pr9c2_boundary import test_twenty_three_commands_six_operations_three_contracts
+    test_twenty_three_commands_six_operations_three_contracts()
+    assert len(_adapters.REGISTRY) == 23  # J3-D1 : + lecture pédagogique ; J3-D3 : + tour et ACK Éducation
     assert c.PLANS == (c.READ, c.PROFILE_MUTATION, c.PORTFOLIO_MUTATION, c.DECRYPTAGE_MUTATION)
     versions = sorted(p.name for p in (REPO_ROOT / "alembic" / "versions").glob("*.py"))
     assert len(versions) == 24 and versions[-4:] == ["0021_decryptage_turn_reservations.py",

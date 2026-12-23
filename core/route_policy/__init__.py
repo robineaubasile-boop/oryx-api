@@ -1,4 +1,4 @@
-"""Politique de routage fermée F-02A V0.2 — DORMANTE.
+"""Politique de routage fermée F-02A V0.4 — DORMANTE.
 
 Paquet isolé, destiné à la future composition ASGI F-04 :
 

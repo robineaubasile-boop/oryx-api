@@ -28,6 +28,7 @@ import json
 import re
 import threading
 import uuid
+from datetime import datetime, timezone
 
 import pytest
 import sqlalchemy as sa
@@ -165,12 +166,16 @@ def every_registered_command(env, alice):
         c.ListAnalysisOverviewPage(10, None), c.ListThesesPage(10, None, None, None), c.ReadThesis(1),
         reserve_command(), c.RecordDecryptageAttemptFailure.from_lease(lease, dr.GENERATION_UNAVAILABLE),
         c.ReadDecryptagePreparationContext.from_lease(lease, command, "MC.PA"),
-        c.FinalizeDecryptageCandidate(candidate), finalized.replay(), finalized.ack()]
-    assert {type(command) for command in commands} == set(_adapters.REGISTRY) and len(commands) == 20
+        c.FinalizeDecryptageCandidate(candidate), finalized.replay(), finalized.ack(),
+        c.ReadPedagogicalGuidanceContext(),
+        # J3-D3 : tour et ACK Éducation
+        c.RecordEducationTurn("conv-act-l1-edu", uuid.uuid4(), datetime.now(timezone.utc), "Une question", "", "Une réponse", "none"),
+        c.AcknowledgeEducationDelivery("conv-act-l1-edu", uuid.uuid4())]
+    assert {type(command) for command in commands} == set(_adapters.REGISTRY) and len(commands) == 23
     return commands
 
 
-def test_an_unlinked_invitation_session_is_refused_for_all_twenty_commands(env, alice, invited):
+def test_an_unlinked_invitation_session_is_refused_for_all_twenty_three_commands(env, alice, invited):
     owner = env.owner(invited)
     assert env.identities(owner) == []
     commands = every_registered_command(env, alice)

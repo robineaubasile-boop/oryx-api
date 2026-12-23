@@ -48,8 +48,8 @@ Exemple de valeurs : `POLL=30`, `LEASE=600`, `TIMEOUT=300`.
 
 1. **Recovery d'abord** : runs `running / candidate` sans lease valide
    (absente ou expirée) repris — même run, jamais un nouveau — uniquement si
-   leurs versions correspondent EXACTEMENT à un bundle supporté (V2 courant
-   ou V1 legacy, voir ci-dessous) et leur model_id et release à ceux du
+   leurs versions correspondent EXACTEMENT à un bundle supporté (V4 courant
+   ou V1 / V2 / V3 legacy, voir ci-dessous) et leur model_id et release à ceux du
    worker (sinon `unsupported_version`, aucune mutation). La release
    utilisée est celle du run (même `retired`), jamais la release active
    courante.
@@ -64,24 +64,30 @@ Exemple de valeurs : `POLL=30`, `LEASE=600`, `TIMEOUT=300`.
 4. Arrêt : SIGTERM / SIGINT terminent l'élément en cours. Un crash ne fait
    jamais échouer un run : sa lease expire et il est repris.
 
-## Versions et bundles d'exécution (R1-D1E, R1-D1F)
+## Versions et bundles d'exécution (R1-D1E, R1-D1F, R1-D1G)
 
 L'exécution d'un run (prompts, contrats et validation D1B / D1D) est
 sélectionnée par un bundle versionné ; les versions PERSISTÉES du run
 déterminent le bundle de sa recovery.
 
-| Version | `LEGACY_V1_BUNDLE` (R1-D1) | `LEGACY_V2_BUNDLE` (R1-D1E) | `CURRENT_V3_BUNDLE` (R1-D1F) |
-| --- | --- | --- | --- |
-| evaluation_input_schema | `decryptage-evaluation-input-v1` | `decryptage-evaluation-input-v1` | `decryptage-evaluation-input-v1` |
-| normalization | `decryptage-normalization-v1` | `decryptage-normalization-v1` | `decryptage-normalization-v1` |
-| local_stage | `decryptage-local-stage-v1` | `decryptage-local-stage-v2` | `decryptage-local-stage-v2` |
-| capability_mapping | `decryptage-capability-mapping-v1` | `decryptage-capability-mapping-v2` | `decryptage-capability-mapping-v3` |
-| evaluation_schema | `decryptage-evaluation-schema-v1` | `decryptage-evaluation-schema-v2` | `decryptage-evaluation-schema-v3` |
-| evaluator | `decryptage-local-evaluation-pipeline-v1` | `decryptage-local-evaluation-pipeline-v2` | `decryptage-local-evaluation-pipeline-v3` |
-| prompt_spec | `decryptage-t3-prompt-bundle-v1` | `decryptage-t3-prompt-bundle-v2` | `decryptage-t3-prompt-bundle-v3` |
+| Version | `LEGACY_V1_BUNDLE` (R1-D1) | `LEGACY_V2_BUNDLE` (R1-D1E) | `LEGACY_V3_BUNDLE` (R1-D1F) | `CURRENT_V4_BUNDLE` (R1-D1G) |
+| --- | --- | --- | --- | --- |
+| evaluation_input_schema | `decryptage-evaluation-input-v1` | `decryptage-evaluation-input-v1` | `decryptage-evaluation-input-v1` | `decryptage-evaluation-input-v1` |
+| normalization | `decryptage-normalization-v1` | `decryptage-normalization-v1` | `decryptage-normalization-v1` | `decryptage-normalization-v1` |
+| local_stage | `decryptage-local-stage-v1` | `decryptage-local-stage-v2` | `decryptage-local-stage-v2` | `decryptage-local-stage-v2` |
+| capability_mapping | `decryptage-capability-mapping-v1` | `decryptage-capability-mapping-v2` | `decryptage-capability-mapping-v3` | `decryptage-capability-mapping-v3` |
+| evaluation_schema | `decryptage-evaluation-schema-v1` | `decryptage-evaluation-schema-v2` | `decryptage-evaluation-schema-v3` | `decryptage-evaluation-schema-v4` |
+| evaluator | `decryptage-local-evaluation-pipeline-v1` | `decryptage-local-evaluation-pipeline-v2` | `decryptage-local-evaluation-pipeline-v3` | `decryptage-local-evaluation-pipeline-v4` |
+| prompt_spec | `decryptage-t3-prompt-bundle-v1` | `decryptage-t3-prompt-bundle-v2` | `decryptage-t3-prompt-bundle-v3` | `decryptage-t3-prompt-bundle-v3` |
 
-- **Nouveaux runs initiaux : V3 uniquement.** D1B est celui de V2
-  (inchangé) : `stage_basis` (quatre booléens descriptifs) pour une
+- **Nouveaux runs initiaux : V4 uniquement.** Prompts et D1D sont ceux de V3,
+  inchangés ; V4 ajoute UNE règle de validation D1B (cohérence
+  d'attribution) : une observation supportive qui déclare `answer_given`, un
+  `operations_left_to_user` vide ET un `stage_basis` donnant un stade autre
+  que `none` se contredit ; le run échoue en `invalid_d1b_output`, rien n'est
+  persisté, aucun stade n'est abaissé en silence. `support_level` seul n'est
+  jamais un plafond.
+- D1B est celui de V2 : `stage_basis` (quatre booléens descriptifs) pour une
   observation supportive, `local_stage` dérivé serveur (application ->
   comprehension -> discovery -> none, jamais mastery). D1D V3 ne décide
   plus `supported` : pour chaque capacité candidate le modèle émet des
@@ -91,19 +97,21 @@ déterminent le bundle de sa recovery.
   satisfaite, au moins un include, aucun exclude et `boundary_status =
   clear`) et `localized` / `competency_only`. Seuls le stade et la
   localisation dérivés sont persistés : aucune colonne, aucune migration.
+- **Run V3 `running / candidate`** (laissé par le worker R1-D1F) : repris
+  avec le bundle V3 exact, donc SANS la règle V4.
 - **Run V2 `running / candidate`** (laissé par le worker R1-D1E) : repris
   avec le bundle V2 exact (mêmes prompts, contrats, `input_fingerprint`),
   jamais avec V3.
 - **Run V1 `running / candidate`** (laissé par le worker R1-D1) : repris
   avec le bundle V1 exact.
-- **Run V1 / V2 `completed` / `failed`** : intact ; jamais de retry, jamais
+- **Run V1 / V2 / V3 `completed` / `failed`** : intact ; jamais de retry, jamais
   de second run initial pour son event (un seul run initial par event,
   toutes versions confondues).
 - **Combinaison de versions inconnue ou mixte** : `unsupported_version`,
   aucune mutation.
 - Toujours au plus deux appels LLM par run (D1B, puis D1D batch si au
   moins une observation). Journaux `run_started` / `recovery` : nom du
-  bundle (`current-v3` / `legacy-v2` / `legacy-v1`).
+  bundle (`current-v4` / `legacy-v3` / `legacy-v2` / `legacy-v1`).
 
 ## Journaux
 

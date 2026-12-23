@@ -1,7 +1,11 @@
-"""Tests de R1-D1F : bundle courant V3 et recovery V1 / V2 / V3
+"""Tests de R1-D1F : bundle V3 et recovery V1 / V2 / V3
 (core/evaluation_runtime.py).
 
-1. Sans base : CURRENT_V3_BUNDLE (versions exactes : D1A, normalisation V1
+Depuis R1-D1G, le bundle V3 est LEGACY_V3_BUNDLE et les nouveaux runs initiaux
+sont V4 : ce module simule le worker R1-D1F (_pre_d1g_worker). Bundle V4 :
+tests/test_r1d1g_attribution_coherence.py.
+
+1. Sans base : LEGACY_V3_BUNDLE (versions exactes : D1A, normalisation V1
    et stade local V2 inchangés ; mapping, schéma, évaluateur, prompt V3),
    contrats D1B V2 / D1D V3, LEGACY_V2_BUNDLE et LEGACY_V1_BUNDLE figés
    (input_fingerprint V1 et V2 identiques à ceux calculés AVANT D1F, V3
@@ -78,7 +82,18 @@ V3_VERSIONS = {
 # (R1-D1E) AVANT R1-D1F avec CURRENT_V2_BUNDLE : le bundle legacy V2 doit le
 # reproduire exactement.
 V2_REFERENCE_INPUT_FINGERPRINT = "a2f1281c6815c7a1c360625d6e74eeac157598bd7bd8df0f6fca671ac0ed8c7b"
+# Idem pour V3, calculé sur a51fe48 AVANT R1-D1G avec CURRENT_V3_BUNDLE.
+V3_REFERENCE_INPUT_FINGERPRINT = "c3bb719ad30a59047a2ac4c46a70b9ba6a9673301b1c8fb260294d669f1282b2"
+CURRENT_V4 = rt.CURRENT_V4_BUNDLE  # avant _pre_d1g_worker
 ALL_VERSIONS = {"v1": V1_VERSIONS, "v2": V2_VERSIONS, "v3": V3_VERSIONS}
+
+
+@pytest.fixture(autouse=True)
+def _pre_d1g_worker(monkeypatch):
+    """Ce module joue le worker R1-D1F déployé AVANT D1G : ses nouveaux runs
+    initiaux utilisent le bundle V3, legacy depuis (la recovery, elle, suit les
+    versions persistées)."""
+    monkeypatch.setattr(rt, "CURRENT_V4_BUNDLE", rt.LEGACY_V3_BUNDLE)
 
 
 def _reference_manifest(pipeline, **overrides):
@@ -96,17 +111,11 @@ def _fingerprint(pipeline, **overrides):
 # 1. Sans base — bundles
 # --------------------------------------------------------------------------
 
-def test_the_current_bundle_is_v3_with_unchanged_d1a_normalization_and_stage():
-    current = rt.CURRENT_V3_BUNDLE
-    assert current.name == "current-v3"
-    assert dict(current.versions) == V3_VERSIONS == dict(rt.RUN_VERSIONS)
+def test_the_v3_bundle_has_unchanged_d1a_normalization_and_stage():
+    current = rt.LEGACY_V3_BUNDLE
+    assert current.name == "legacy-v3"
+    assert dict(current.versions) == V3_VERSIONS != dict(rt.RUN_VERSIONS)
     assert current.evaluation_input_schema_version == "decryptage-evaluation-input-v1"
-    assert (rt.EVALUATION_INPUT_SCHEMA_VERSION, rt.NORMALIZATION_VERSION, rt.LOCAL_STAGE_VERSION,
-            rt.CAPABILITY_MAPPING_VERSION, rt.EVALUATION_SCHEMA_VERSION, rt.EVALUATOR_VERSION,
-            rt.PROMPT_SPEC_VERSION) == (
-        "decryptage-evaluation-input-v1", "decryptage-normalization-v1", "decryptage-local-stage-v2",
-        "decryptage-capability-mapping-v3", "decryptage-evaluation-schema-v3",
-        "decryptage-local-evaluation-pipeline-v3", "decryptage-t3-prompt-bundle-v3")
     # Stade V2 inchangé : MÊME D1B que le bundle V2 ; seul D1D change.
     legacy = rt.LEGACY_V2_BUNDLE
     assert current.versions["local_stage_version"] == legacy.versions["local_stage_version"]
@@ -125,15 +134,15 @@ def test_legacy_bundles_keep_their_exact_versions_and_contracts():
     assert (v1.build_d1b_request, v1.validate_d1b, v1.build_d1d_request, v1.validate_d1d) == (
         le.build_evaluator_request, le.validate_local_evaluation_result, cm.build_mapping_request,
         cm.validate_capability_mapping_result)
-    assert rt.SUPPORTED_BUNDLES == (rt.CURRENT_V3_BUNDLE, v2, v1)
+    assert rt.SUPPORTED_BUNDLES == (CURRENT_V4, rt.LEGACY_V3_BUNDLE, v2, v1, rt.EDUCATION_V1_BUNDLE)  # J3-D3
     for pipeline in rt.SUPPORTED_BUNDLES:
         assert set(pipeline.versions) == set(rt.RUN_VERSIONS)
-    assert not hasattr(rt, "CURRENT_V2_BUNDLE")
+    assert not hasattr(rt, "CURRENT_V2_BUNDLE") and not hasattr(rt, "CURRENT_V3_BUNDLE")
 
 
 def test_bundles_are_immutable():
     with pytest.raises(dataclasses.FrozenInstanceError):
-        rt.CURRENT_V3_BUNDLE.name = "x"
+        rt.LEGACY_V3_BUNDLE.name = "x"
     with pytest.raises(TypeError):
         rt.LEGACY_V2_BUNDLE.versions["capability_mapping_version"] = "decryptage-capability-mapping-v3"
     with pytest.raises(TypeError):
@@ -141,17 +150,18 @@ def test_bundles_are_immutable():
 
 
 def test_historical_input_fingerprints_are_unchanged_and_v3_has_its_own():
-    v1, v2, v3 = (_fingerprint(p) for p in (rt.LEGACY_V1_BUNDLE, rt.LEGACY_V2_BUNDLE, rt.CURRENT_V3_BUNDLE))
+    v1, v2, v3 = (_fingerprint(p) for p in (rt.LEGACY_V1_BUNDLE, rt.LEGACY_V2_BUNDLE, rt.LEGACY_V3_BUNDLE))
     assert v1 == V1_REFERENCE_INPUT_FINGERPRINT
     assert v2 == V2_REFERENCE_INPUT_FINGERPRINT
+    assert v3 == V3_REFERENCE_INPUT_FINGERPRINT
     assert len({v1, v2, v3}) == 3
-    assert set(_reference_manifest(rt.CURRENT_V3_BUNDLE)) == set(_reference_manifest(rt.LEGACY_V2_BUNDLE))
+    assert set(_reference_manifest(rt.LEGACY_V3_BUNDLE)) == set(_reference_manifest(rt.LEGACY_V2_BUNDLE))
     event_id = uuid.uuid4()
     assert len({rt.compute_evaluation_dedup_key(event_id=event_id, input_fingerprint=f) for f in (v1, v2, v3)}) == 3
 
 
 def test_bundle_selection_is_by_exact_persisted_versions():
-    assert rt.bundle_for_versions(dict(V3_VERSIONS)) is rt.CURRENT_V3_BUNDLE
+    assert rt.bundle_for_versions(dict(V3_VERSIONS)) is rt.LEGACY_V3_BUNDLE
     assert rt.bundle_for_versions(dict(V2_VERSIONS)) is rt.LEGACY_V2_BUNDLE
     assert rt.bundle_for_versions(dict(V1_VERSIONS)) is rt.LEGACY_V1_BUNDLE
     for unknown in ({}, {**V3_VERSIONS, "capability_mapping_version": "decryptage-capability-mapping-v4"},
@@ -177,7 +187,7 @@ def _fake_run(versions, **overrides):
 
 
 def test_check_run_supported_returns_the_bundle_of_the_run_never_the_current_one():
-    assert rt.check_run_supported(_fake_run(V3_VERSIONS), MODEL) is rt.CURRENT_V3_BUNDLE
+    assert rt.check_run_supported(_fake_run(V3_VERSIONS), MODEL) is rt.LEGACY_V3_BUNDLE
     assert rt.check_run_supported(_fake_run(V2_VERSIONS), MODEL) is rt.LEGACY_V2_BUNDLE
     assert rt.check_run_supported(_fake_run(V1_VERSIONS), MODEL) is rt.LEGACY_V1_BUNDLE
     for overrides in ({"trigger": "engine_upgrade"}, {"re_evaluates_run_id": "other"}, {"model_id": "other"},
@@ -209,7 +219,7 @@ def test_pg_a_new_initial_run_is_v3_with_v3_prompts_and_derived_results(engine, 
     [run] = _runs(engine, event_id)
     assert {k: run[k] for k in rt.RUN_VERSIONS} == V3_VERSIONS
     source = bundle(Sessions, event_id).source_fingerprint
-    expected = _fingerprint(rt.CURRENT_V3_BUNDLE, source_fingerprint=source)
+    expected = _fingerprint(rt.LEGACY_V3_BUNDLE, source_fingerprint=source)
     assert run["input_fingerprint"] == expected
     assert expected not in (_fingerprint(rt.LEGACY_V2_BUNDLE, source_fingerprint=source),
                             _fingerprint(rt.LEGACY_V1_BUNDLE, source_fingerprint=source))
@@ -283,7 +293,7 @@ def test_pg_a_crashed_v3_run_is_recovered_with_the_v3_bundle(engine, Sessions, e
     provider = FakeProvider(D1B_ONE, D1D_TWO)
     with caplog.at_level("INFO", logger="core.evaluation_runtime"):
         assert _recover(Sessions, crashed["id"], provider) == rt.COMPLETED
-    assert "bundle=current-v3" in caplog.text
+    assert "bundle=legacy-v3" in caplog.text
     run = _assert_recovered_as(engine, event_id, crashed, V3_VERSIONS)
     assert [r.system for r in provider.requests] == [le.SYSTEM_PROMPT_V2, cm.SYSTEM_PROMPT_V3]
     assert [row[1] for row in _mappings(engine, run["id"])] == ["C7_A", "C7_B"]

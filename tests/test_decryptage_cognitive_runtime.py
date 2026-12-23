@@ -124,7 +124,8 @@ def test_public_api_is_exact_and_keyword_only():
         "answered_step", "record_turn_progress", "prepare_locked_cognitive_turn", "apply_prepared_cognitive_turn"}
     assert list(inspect.signature(dcr.prepare_locked_cognitive_turn).parameters) == [
         "db", "delivery", "ticker", "user_text"]
-    assert list(inspect.signature(dcr.apply_prepared_cognitive_turn).parameters) == ["db", "prepared"]
+    assert list(inspect.signature(dcr.apply_prepared_cognitive_turn).parameters) == [
+        "db", "prepared", "external_help"]  # J3-D3 : aides affichées sur l'autre surface, vide par défaut
     for name in ("prepare_locked_cognitive_turn", "apply_prepared_cognitive_turn"):
         params = list(inspect.signature(getattr(dcr, name)).parameters.values())[1:]
         assert all(p.kind is inspect.Parameter.KEYWORD_ONLY for p in params), name
@@ -193,7 +194,8 @@ def test_runtime_writes_t2_only_through_cognitive_capture_primitives():
               and n.func.value.id == "cognitive_capture"}
     assert called == {"cognitive_capture.open_event_idempotent", "cognitive_capture.append_user_contribution",
                       "cognitive_capture.add_support_trace", "cognitive_capture.finalize_event",
-                      "cognitive_capture.abandon_event"}
+                      "cognitive_capture.abandon_event",
+                      "cognitive_capture.get_support_traces"}  # J3-D3 : LECTURE des aides de l'event
     constructed = {n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
                    and n.func.id[:1].isupper()}
     # R1 PR 9-C1-A : décision préparée (non ORM), ses refus et les erreurs

@@ -74,6 +74,13 @@ A2_DIFF_PREFIX = "docs/evidence/v0_t08_a2/"
 A2_MERGED = "cc9ecb97c7a4ec78116d415293988e94289d7f54"
 A3_PRODUCTION = []
 A3_DIFF = {"docs/v0_t08_a3.md", "tests/test_activity_orchestrator_closure_b1_evidence.py", "tests/test_v0_t08_a3.py"}
+# Borne de l'intervalle A3 : commit de fusion de la PR #263 (identité vérifiée par le test : fusion à deux parents,
+# premier parent A2_MERGED, second parent la tête A3_HEAD de la PR, arbre A3_MERGED_TREE, ancêtre de la tête testée).
+# L'inventaire A3 ci-dessus reste vérifié À L'IDENTIQUE sur l'intervalle A2 mergé → A3 mergé ; les chantiers
+# postérieurs à cette fusion relèvent de leurs propres contrôles, pas du référentiel historique B1/A1/A2/A3.
+A3_MERGED = "5c6aa591ad6954a7104727827920b525036cc9e1"
+A3_HEAD = "2ef33b285b76157d0f7b41f1e3c21957ef08ae97"
+A3_MERGED_TREE = "ba6cb6c47d300c78049b794aad3b03d1647f53dd"
 PREFIX = "B1-EVIDENCE| "
 LINE = re.compile(r"^(PASSED|FAILED|ERROR) tests/test_activity_orchestrator_closure_b1\.py::(\S+)")
 SUMMARY = re.compile(r"^(?:=+ )?(?P<body>[0-9]+ [a-z]+(?:, [0-9]+ [a-z]+)*) in [0-9.]+s")
@@ -202,13 +209,18 @@ def test_the_tested_tree_differs_from_the_initial_sha_only_by_the_b1_files(capsy
     stat = _git("diff", "--stat", INITIAL, B1_MERGED, "--", "core", "alembic", "api.py", "ci", ".github")
     after = _git("diff", "--name-only", B1_MERGED, A1_MERGED).split()
     a2 = _git("diff", "--name-only", A1_MERGED, A2_MERGED).split()
-    a3 = _git("diff", "--name-only", A2_MERGED, "HEAD").split()
+    # Identité du commit de fusion A3 (PR #263) avant tout usage comme borne.
+    assert _git("rev-parse", f"{A3_MERGED}^{{commit}}").strip() == A3_MERGED
+    assert _git("rev-list", "--parents", "-n", "1", A3_MERGED).split() == [A3_MERGED, A2_MERGED, A3_HEAD]
+    assert _git("rev-parse", f"{A3_MERGED}^{{tree}}").strip() == A3_MERGED_TREE
+    a3 = _git("diff", "--name-only", A2_MERGED, A3_MERGED).split()
     _publish(capsys, "REFERENTIAL", f"tested commit {revision}\ntested tree {tree}\ninitial {INITIAL}\n"
              f"B1 merged tree {B1_MERGED}\nA1 merged tree {A1_MERGED}\nA2 merged tree {A2_MERGED}\n"
+             f"A3 merged commit {A3_MERGED} (PR #263, parents {A2_MERGED} {A3_HEAD}, tree {A3_MERGED_TREE})\n"
              "files changed from initial to the B1 merged tree:\n" + "\n".join(names) + "\nproduction/CI diff stat:\n"
              + stat + "\nfiles changed from the B1 merged tree to the A1 merged tree (V0-T08/A1):\n" + "\n".join(after)
              + "\nfiles changed from the A1 merged tree to the A2 merged tree (V0-T08/A2):\n" + "\n".join(a2)
-             + "\nfiles changed since the A2 merged tree (V0-T08/A3):\n" + "\n".join(a3))
+             + "\nfiles changed from the A2 merged tree to the A3 merged commit (V0-T08/A3):\n" + "\n".join(a3))
     assert names and all(name in ALLOWED_DIFF or name.startswith(ALLOWED_DIFF_PREFIX) for name in names), names
     assert [name for name in names if name.startswith(("core/", "alembic/", "ci/", ".github/"))] == [DIAGNOSTICS]
     assert set(after) <= A1_DIFF, sorted(set(after) - A1_DIFF)
@@ -216,6 +228,7 @@ def test_the_tested_tree_differs_from_the_initial_sha_only_by_the_b1_files(capsy
     assert all(name in A2_DIFF or name.startswith(A2_DIFF_PREFIX) for name in a2), sorted(set(a2) - A2_DIFF)
     assert [name for name in a2 if not name.startswith(("tests/", "docs/"))] == A2_PRODUCTION, a2
     assert subprocess.run(["git", "merge-base", "--is-ancestor", A2_MERGED, "HEAD"], cwd=REPO_ROOT).returncode == 0
+    assert subprocess.run(["git", "merge-base", "--is-ancestor", A3_MERGED, "HEAD"], cwd=REPO_ROOT).returncode == 0
     assert set(a3) <= A3_DIFF, sorted(set(a3) - A3_DIFF)
     assert [name for name in a3 if not name.startswith(("tests/", "docs/"))] == A3_PRODUCTION, a3
 

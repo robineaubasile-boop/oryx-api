@@ -36,7 +36,8 @@ from tests.test_migration_0002_analysis_sessions import REPO_ROOT
 
 AUTHZ = REPO_ROOT / "core" / "authz_f2"
 B2_BOUNDARY = ("decryptage_context", "decryptage_instrument", "decryptage_market_data", "decryptage_candidate",
-               "decryptage_generation")
+               "decryptage_generation", "decryptage_guidance", "pedagogical_context",
+               "education_generation")  # + J3-D1, J3-D2
 B2_FILES = [AUTHZ / f"{name}.py" for name in B2_BOUNDARY]
 PROVIDERS = REPO_ROOT / "core" / "decryptage_providers.py"
 FORBIDDEN_REACH = ("yfinance", "core.data_fetcher", "core.ticker_resolver", "core.market_lookup", "api", "fastapi",
@@ -91,14 +92,17 @@ def test_the_production_registry_has_seventeen_commands_and_one_new_read():
     # la lecture B2 et les onze lectures READ sont inchangées.
     # R1 PR 9-C2 : vingt commandes ; une lecture READ de plus (replay canonique,
     # SANS trousseau) et l'ACK ; la lecture B2 est inchangée.
-    assert len(_adapters.REGISTRY) == 20
+    # J3-D1 : vingt et une ; une lecture READ de plus (contexte pédagogique).
+    # J3-D3 : vingt-trois ; deux mutations Éducation, aucune lecture.
+    assert len(_adapters.REGISTRY) == 23
     spec = _adapters.REGISTRY[c.ReadDecryptagePreparationContext]
     assert spec.plan is c.READ and spec.lock is _adapters._no_business_lock
     assert spec.execute is _adapters._read_preparation_context and spec.decryptage_keyed and not spec.keyed
     assert c.PLANS == (c.READ, c.PROFILE_MUTATION, c.PORTFOLIO_MUTATION, c.DECRYPTAGE_MUTATION)
     assert c.READ == c.LockPlan("read", "FOR KEY SHARE", ())
     reads = {cmd for cmd, s in _adapters.REGISTRY.items() if s.plan is c.READ}
-    assert len(reads) == 12 and c.ReadCanonicalDecryptageDelivery in reads
+    assert len(reads) == 13 and {c.ReadCanonicalDecryptageDelivery, c.ReadPedagogicalGuidanceContext} <= reads
+    assert not _adapters.REGISTRY[c.ReadPedagogicalGuidanceContext].decryptage_keyed
     assert not _adapters.REGISTRY[c.ReadCanonicalDecryptageDelivery].decryptage_keyed
     assert dr.FAILURE_CLASSES == ("market_data_unavailable", "generation_unavailable", "generation_unusable")
     assert dr.LEASE_DURATION.total_seconds() == 360 and dr.MAX_ATTEMPTS == 3
