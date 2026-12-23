@@ -148,7 +148,8 @@ def test_the_router_never_accepts_an_external_orchestrator_or_runner():
     runner = AuthorizedTransactionRunner(_engine(), make_keyring(), decryptage_keyring=config.decryptage_keyring)
     with pytest.raises(TypeError):
         c3.build_decryptage_router(PersonalDependencies(runner, frozenset({ORIGIN})), {"model": MODEL})
-    assert list(inspect.signature(build_isolated_personal_app).parameters)[-2:] == ["decryptage", "education"]  # J3-D2
+    assert list(inspect.signature(build_isolated_personal_app).parameters)[-3:] == [
+        "decryptage", "education", "coach"]  # J3-D2, J3-E
 
 
 @pytest.mark.parametrize("value", [object(), {"decryptage_keyring": None}, "c3", True])

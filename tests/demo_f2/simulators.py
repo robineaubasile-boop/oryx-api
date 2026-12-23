@@ -26,7 +26,7 @@ finalisation C1-B, livraison C2) restent ceux du véritable backend.
   d'accompagnement, la réponse est construite à partir d'ELLES seules
   (guided_reply) : le simulateur ne reçoit et ne cherche aucune identité.
   J3-D2 : le prompt d'Éducation est reconnu à sa première ligne
-  (education_reply), même règle.
+  (education_reply), même règle. J3-E : celui de Coach aussi (coach_reply).
 
 Chaque appel est compté (nom de méthode seulement) pour les contrôles.
 """
@@ -38,6 +38,7 @@ import threading
 import time
 import uuid
 
+from core.authz_f2.education_capture import COACH_PROTOCOL
 from core.authz_f2.education_capture import PROTOCOL as TASK_PROTOCOL
 from tests.demo_f2 import config
 from tests.f2_support import FakeMailer, FakeSupabase
@@ -248,6 +249,16 @@ POINTS = {
         "diminuent pas quand un client part. Les mêmes coûts pèsent alors sur moins de ventes, et le résultat recule "
         "plus vite que le chiffre d'affaires : c'est le levier opérationnel. Il joue aussi dans l'autre sens, quand "
         "les ventes progressent."),
+    "Risques, hypothèses critiques & falsifiabilité": (
+        "Côté thèse, reprends l'hypothèse dont elle dépend et ce qui la ferait tomber.",
+        "**Ce qui fait tenir une thèse.** Une thèse repose sur une ou deux hypothèses précises. Un risque compte "
+        "lorsqu'il touche l'une d'elles : si l'hypothèse tombe, la raison d'acheter n'existe plus, même si "
+        "l'entreprise reste solide. Un risque qui menace toutes les entreprises ne dit rien de cette thèse-là."),
+    "Signal fondamental vs bruit de marché": (
+        "Côté nouvelle, tu sais séparer le mouvement du cours de ce qui change dans l'activité.",
+        "**Ce que change une nouvelle.** Le cours réagit en quelques minutes, l'activité en quelques trimestres. La "
+        "question utile est : cette nouvelle modifie-t-elle les ventes, les coûts ou les contrats futurs ? Si elle ne "
+        "touche que le cours, la thèse reste la même."),
 }
 FIGURES = (("marge opérationnelle", re.compile(r"^Marge opérationnelle : (.+)$", re.M)),
            ("croissance annuelle du chiffre d'affaires", re.compile(r"^Croissance CA \(CAGR\) : (.+)$", re.M)))
@@ -301,6 +312,16 @@ EDUCATION_POINTS = {
         "livraisons) ; les coûts fixes restent (loyers, équipes, machines). Prends 100 de ventes, 30 de coûts "
         "variables, 60 de coûts fixes : résultat 10. Si l'activité baisse de 10 % : 90 − 27 − 60 = 3. Les ventes ont "
         "perdu 10 %, le résultat 70 %. C'est le levier opérationnel, et il joue aussi à la hausse."),
+    "Risques, hypothèses critiques & falsifiabilité": (
+        "Repars de l'hypothèse centrale de ta thèse : la nouvelle la touche-t-elle ?",
+        "**Retrouve d'abord l'hypothèse centrale.** Une thèse, c'est une phrase du type « j'achète parce que… ». Ce "
+        "qui suit « parce que » est l'hypothèse. Une boulangerie achetée pour son emplacement perd sa thèse si la gare "
+        "voisine ferme, pas si le prix du beurre monte un mois."),
+    "Signal fondamental vs bruit de marché": (
+        "Garde ta distinction entre un cours qui bouge et une activité qui change.",
+        "**Sépare ensuite le cours et l'activité.** Une action peut perdre 10 % sans que l'entreprise ait changé, et "
+        "l'inverse arrive aussi. Demande-toi ce que l'entreprise vendra, à qui et à quel coût dans un an : si la "
+        "réponse est la même qu'hier, la nouvelle n'est que du bruit."),
 }
 EDUCATION_PLAIN = ("Réponse Éducation sans accompagnement personnalisé : le raisonnement complet serait donné ici, sans "
                    "rien supposer de ce que tu sais déjà.")
@@ -327,15 +348,15 @@ HINTS = {DEFINITION: "Un coût fixe est une dépense qui ne dépend pas de l'act
 NOTED = "C'est noté, merci. On peut continuer quand tu veux."
 
 
-def exercise_reply(user: str) -> str | None:
+def exercise_reply(user: str, tasks: dict = TASKS, hints: dict = HINTS, opening: str = "Voici un exercice.") -> str | None:
     """Réponse liée à un exercice, d'après le seul message transmis, ou None."""
     history, _, message = user.rpartition("NOUVEAU MESSAGE UTILISATEUR :\n")
-    if message in TASKS:
-        return f"Voici un exercice.\n<!--ORYX_TASK:new-->\n{TASKS[message]}"
-    posed = min((i for i in map(history.find, TASKS.values()) if i >= 0), default=-1)  # du plus récent au plus ancien
+    if message in tasks:
+        return f"{opening}\n<!--ORYX_TASK:new-->\n{tasks[message]}"
+    posed = min((i for i in map(history.find, tasks.values()) if i >= 0), default=-1)  # du plus récent au plus ancien
     if posed < 0 or 0 <= history.find(NOTED) < posed:
         return None
-    return HINTS.get(message) or f"{NOTED}\n<!--ORYX_TASK:done-->"
+    return hints.get(message) or f"{NOTED}\n<!--ORYX_TASK:done-->"
 
 
 def education_reply(system: str, user: str = "") -> str:
@@ -360,7 +381,63 @@ def education_reply(system: str, user: str = "") -> str:
     return f"{SIMULATED_PREFIX.strip()}\n\n" + "\n\n".join(blocks)
 
 
+# J3-E : textes de Coach, même règle. Coach n'écrit jamais de conclusion : ni
+# verdict, ni « bonne » réponse, quelle que soit la décision de l'utilisateur.
+COACH_MARK = "Tu es Oryx Invest, un copilote de réflexion pour investisseur PEA particulier."
+COACH_POINTS = {
+    "Moteur de revenus": (
+        "Pour les ventes, pèse les clients partis : combien achetaient-ils ?",
+        "**D'abord, ce que pesaient les clients partis.** Un cinquième des clients n'est pas forcément un cinquième des "
+        "ventes. Trois petits ateliers achètent peut-être moins qu'une seule grande usine. Ce qui compte pour ta "
+        "décision est ce qu'ils achetaient, en volume et en prix, pas leur nombre."),
+    "Structure de coûts & levier opérationnel": (
+        "Pour le résultat, tu sais déjà que certaines dépenses ne suivront pas : estime lesquelles.",
+        "**Ensuite, ce que deviennent les dépenses.** Le réseau et les équipes coûtent autant avec moins de clients. Le "
+        "résultat peut donc reculer bien plus que les ventes. Avant de décider, distingue les dépenses qui "
+        "disparaissent avec ces clients de celles qui demeurent."),
+}
+COACH_FRAME = "La décision reste la tienne : garder, renforcer, réduire ou vendre peuvent chacun se défendre."
+COACH_PLAIN = ("Réponse Coach sans accompagnement personnalisé : le cadre de décision complet serait donné ici, sans rien "
+               "supposer de ce que tu sais déjà.")
+# Demandes de l'utilisateur -> question posée. Aucune ne contient de conclusion ;
+# seule la seconde fournit un critère, et ce critère vient alors de Coach.
+COACH_ASK = "Pose-moi une question pour que je construise ma décision."
+COACH_ASK_CRITERION = "Donne-moi un critère et fais-moi réfléchir dessus."
+COACH_TASKS = {
+    COACH_ASK: "Velunor a perdu un cinquième de ses clients industriels et tu en détiens. Comment décides-tu de la suite, "
+               "et qu'est-ce qui te ferait changer d'avis ?",
+    COACH_ASK_CRITERION: "Prends comme critère le taux de renouvellement des contrats de Velunor. Que t'apprendrait-il sur "
+                         "ta raison d'avoir acheté ?",
+}
+COACH_DIRECT = "Dis-moi juste : je vends Velunor ou pas ?"
+COACH_APPROVAL = "D'accord, ça me va."
+COACH_NEXT = "On passe à la suite."
+COACH_HINTS = {
+    COACH_DIRECT: "Je ne tranche pas à ta place. La question reste ouverte, avec tes mots.",
+    COACH_APPROVAL: "Entendu. La question reste ouverte si tu veux y répondre.",
+}
+
+
+def coach_reply(system: str, user: str = "") -> str:
+    """Réponse Coach étiquetée, fonction des seules consignes reçues."""
+    question = exercise_reply(user, COACH_TASKS, COACH_HINTS, "À toi.") if COACH_PROTOCOL in system else None
+    if question is not None:
+        return f"{SIMULATED_PREFIX.strip()}\n\n{question}"
+    system = system.replace(COACH_PROTOCOL, "")
+    if GUIDANCE_MARK not in system:
+        return f"{SIMULATED_PREFIX.strip()}\n\n{COACH_PLAIN}"
+    instructions = system.rpartition(GUIDANCE_MARK)[2]
+    explained = _points(instructions, "Points à expliciter")
+    relied = [p for p in _points(instructions, "Points d'appui") if p[0] not in dict(explained)]
+    blocks = [COACH_POINTS[label][0] for label, _ in relied if label in COACH_POINTS]
+    blocks += [COACH_POINTS[label][1] if label in COACH_POINTS else f"**{label}.** {definition}"
+               for label, definition in explained]
+    return f"{SIMULATED_PREFIX.strip()}\n\n" + "\n\n".join([*blocks, COACH_FRAME])
+
+
 def simulated_reply(system: str, user: str = "") -> str:
+    if COACH_MARK in (system or ""):
+        return coach_reply(system, user)
     if EDUCATION_MARK in (system or ""):
         return education_reply(system, user)
     match = OPEN_STEP_RE.search(system or "")

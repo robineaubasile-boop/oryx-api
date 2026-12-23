@@ -994,16 +994,26 @@ class ReadPedagogicalGuidanceContext(Command):
 
 
 # --------------------------------------------------------------------------
-# J3-D3 : livraison et ACK d'un tour Éducation (plan DECRYPTAGE_MUTATION)
+# J3-D3, J3-E : livraison et ACK d'un tour Éducation ou Coach (plan DECRYPTAGE_MUTATION)
 # --------------------------------------------------------------------------
+
+# Égal à core.assistant_delivery.CONVERSATION_SURFACES (vérifié par les tests).
+CONVERSATION_SURFACES = ("education", "coach")
+
+
+def _require_conversation_surface(surface) -> None:
+    if type(surface) is not str or surface not in CONVERSATION_SURFACES:
+        raise ValueError("surface conversationnelle hors contrat")
+
 
 @dataclass(frozen=True, slots=True, repr=False)
 class RecordEducationTurn(Command):
     """Enregistre la réponse canonique d'un tour Éducation (pending) et, si
     une tâche était affichée à la réception du message, celui-ci comme
     contribution. received_at : instant SERVEUR de réception, avant toute
-    génération, jamais transmis par le client. Aucun propriétaire. repr() ne
-    révèle aucun texte."""
+    génération, jamais transmis par le client. surface (J3-E) : « education » ou
+    « coach », fixée par la route, jamais par le client. Aucun propriétaire.
+    repr() ne révèle aucun texte."""
     conversation_key: str
     client_turn_id: uuid.UUID
     received_at: datetime
@@ -1012,6 +1022,7 @@ class RecordEducationTurn(Command):
     response: str
     task_state: str
     task_offset: object = None
+    surface: str = CONVERSATION_SURFACES[0]
 
     def __post_init__(self):
         try:
@@ -1021,6 +1032,7 @@ class RecordEducationTurn(Command):
             raise ValueError(str(exc)) from None
         if type(self.client_turn_id) is not uuid.UUID or texts != (self.question, self.context) or not self.question:
             raise ValueError("tour Éducation hors contrat")
+        _require_conversation_surface(self.surface)
         if type(self.received_at) is not datetime or self.received_at.utcoffset() is None:
             raise ValueError("received_at : datetime avec fuseau attendu")
         if type(self.response) is not str or not self.response.strip() or "\x00" in self.response \
@@ -1036,9 +1048,11 @@ class RecordEducationTurn(Command):
 @dataclass(frozen=True, slots=True)
 class AcknowledgeEducationDelivery(Command):
     """Confirme l'affichage déclaré par l'interface (jamais une lecture ni une
-    compréhension). ACK rejoué : no-op."""
+    compréhension). ACK rejoué : no-op. surface : celle de la route ; la
+    livraison d'une autre surface est introuvable."""
     conversation_key: str
     assistant_turn_id: uuid.UUID
+    surface: str = CONVERSATION_SURFACES[0]
 
     def __post_init__(self):
         try:
@@ -1047,6 +1061,7 @@ class AcknowledgeEducationDelivery(Command):
             raise ValueError(str(exc)) from None
         if type(self.assistant_turn_id) is not uuid.UUID:
             raise ValueError("assistant_turn_id : uuid.UUID attendu")
+        _require_conversation_surface(self.surface)
 
 
 @dataclass(frozen=True, slots=True, repr=False)

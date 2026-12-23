@@ -96,15 +96,19 @@ from core.models import AnalysisSession, AssistantDelivery, User
 ASSISTANT_DELIVERY_SCHEMA_VERSION = "assistant-delivery-v1"
 DECRYPTAGE_REQUEST_FINGERPRINT_SCHEMA_VERSION = "decryptage-request-fingerprint-v2"
 EDUCATION_REQUEST_FINGERPRINT_SCHEMA_VERSION = "education-request-fingerprint-v1"
+COACH_REQUEST_FINGERPRINT_SCHEMA_VERSION = "coach-request-fingerprint-v1"
 
 PENDING = "pending"
 DELIVERED = "delivered"
 
 # Surfaces imposées par le serveur (jamais choisies par le client). Éducation
-# (J3-D3) n'est écrite que par la capture facultative F2, inactive par défaut.
+# (J3-D3) et Coach (J3-E) ne sont écrites que par la capture facultative F2,
+# inactive par défaut.
 DECRYPTAGE_SURFACE = "decryptage"
 EDUCATION_SURFACE = "education"
-SUPPORTED_SURFACES = (DECRYPTAGE_SURFACE, EDUCATION_SURFACE)
+COACH_SURFACE = "coach"
+CONVERSATION_SURFACES = (EDUCATION_SURFACE, COACH_SURFACE)  # même contrat de tour, chacune sa provenance
+SUPPORTED_SURFACES = (DECRYPTAGE_SURFACE, *CONVERSATION_SURFACES)
 
 TURN_UNIQUE_CONSTRAINT = "uq_assistant_deliveries_turn_ordinal"
 
@@ -323,14 +327,16 @@ def decryptage_request_fingerprint(
 
 
 def education_request_fingerprint(*, user_id: str, conversation_key: str, client_turn_id: uuid.UUID, question: str,
-                                  context: str) -> str:
+                                  context: str, surface: str = EDUCATION_SURFACE) -> str:
     """Même rôle que decryptage_request_fingerprint pour un tour Éducation
-    (J3-D3) : intention logique du client, fonction pure."""
+    (J3-D3) ou Coach (J3-E) : intention logique du client, fonction pure."""
+    schema_version = {EDUCATION_SURFACE: EDUCATION_REQUEST_FINGERPRINT_SCHEMA_VERSION,
+                      COACH_SURFACE: COACH_REQUEST_FINGERPRINT_SCHEMA_VERSION}[surface]
     _require_identifier(user_id, "user_id")
     _require_identifier(conversation_key, "conversation_key")
     _require_uuid(client_turn_id, "client_turn_id")
     return _sha256_canonical_json({
-        "schema_version": EDUCATION_REQUEST_FINGERPRINT_SCHEMA_VERSION, "surface": EDUCATION_SURFACE,
+        "schema_version": schema_version, "surface": surface,
         "user_id": user_id, "conversation_key": conversation_key, "client_turn_id": str(client_turn_id),
         "question": _require_text(question, "question"), "context": _require_text(context, "context")})
 

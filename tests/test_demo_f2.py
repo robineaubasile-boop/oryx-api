@@ -236,6 +236,51 @@ def test_the_bidirectional_browser_demo_uses_the_texts_of_the_python_demo():
     assert all(copy in explanation for copy in bidirectional.COPIES)
 
 
+def test_the_coach_browser_demo_uses_the_texts_of_the_python_demo():
+    """coach_check.js (J3-E) : mêmes demandes, mêmes productions, mêmes repères."""
+    import re
+
+    from tests.demo_f2 import guidance_classifiers, pedagogy_evaluator
+
+    with open(os.path.join(REPO_ROOT, "tests", "demo_f2", "web", "coach_check.js"), encoding="utf-8") as handle:
+        script = handle.read()
+    for text in (guidance_classifiers.COACH_HOLD, guidance_classifiers.VELUNOR_THESIS, guidance_classifiers.NEWS_THESIS,
+                 simulators.COACH_ASK, simulators.COACH_TASKS[simulators.COACH_ASK], simulators.COACH_DIRECT,
+                 pedagogy_evaluator.ALICE_KEEPS, pedagogy_evaluator.CHLOE_COPY):
+        assert f'"{text}"' in script, text
+    thesis = "Risques, hypothèses critiques & falsifiabilité"
+    for start, points, label in (("const COACH_REVENUE", simulators.COACH_POINTS, "Moteur de revenus"),
+                                 ("const COACH_COSTS", simulators.COACH_POINTS, "Structure de coûts & levier opérationnel"),
+                                 ("\tdecrypter:", simulators.POINTS, thesis),
+                                 ("\teducation:", simulators.EDUCATION_POINTS, thesis)):
+        (line,) = [line for line in script.splitlines() if line.startswith(start)]
+        marks = [a or b for a, b in re.findall(r"""'([^']+)'|"([^"]+)["]""", line)]
+        assert len(marks) == 2 and all(mark in text for mark, text in zip(marks, points[label])), start
+    # Une copie est un extrait EXACT de l'explication d'Oryx, jamais une paraphrase.
+    assert pedagogy_evaluator.CHLOE_COPY in simulators.POINTS[thesis][1]
+
+
+def test_the_coach_simulator_follows_its_instructions_and_never_decides():
+    """J3-E : question de construction sous protocole seulement ; aucun verdict."""
+    from core.authz_f2.coach_generation import COACH
+    from core.authz_f2.education_capture import split_reply, with_protocol
+
+    base = COACH.build_system(None, "debutant")
+    message = "NOUVEAU MESSAGE UTILISATEUR :\n"
+    assert simulators.COACH_PLAIN in simulators.simulated_reply(base, message + simulators.COACH_ASK)
+
+    def reply(user):
+        return split_reply(simulators.DemoClaude().create_message(
+            model="simulé", system=with_protocol(base, COACH.protocol), user=user, max_tokens=1, timeout_s=1))
+
+    posed = reply(message + simulators.COACH_ASK)
+    assert posed.state == "new" and posed.text[posed.offset:].strip() == simulators.COACH_TASKS[simulators.COACH_ASK]
+    history = f"[ASSISTANT] {posed.text}\n{message}"
+    assert reply(history + simulators.COACH_DIRECT).state == "none"  # demander un verdict ne clôt rien
+    kept, reduced = reply(history + "Je garde, car…"), reply(history + "Je réduis, car…")
+    assert kept == reduced and kept.state == "done"  # la conclusion ne change rien à l'accueil
+
+
 def test_the_simulated_exercise_exists_only_under_the_task_protocol():
     """J3-D3 : sans protocole (capture inactive), la réponse J3-D2 est inchangée."""
     from core.authz_f2.education_capture import split_reply, with_protocol
@@ -266,7 +311,7 @@ def test_the_education_simulator_only_follows_the_instructions_it_receives():
 
     base = build_system_prompt(None)  # vrai prompt d'Éducation
     assert simulated_reply(base) == f"{SIMULATED_PREFIX.strip()}\n\n{EDUCATION_PLAIN}"
-    revenue, costs = EDUCATION_POINTS
+    revenue, costs = list(EDUCATION_POINTS)[:2]
     guided = simulated_reply(f"{base}{GUIDANCE_MARK}\n- Points d'appui :\n  - {revenue} — a (b)\n"
                              f"- Points à expliciter :\n  - {costs} — c")
     assert EDUCATION_POINTS[revenue][0] in guided and EDUCATION_POINTS[revenue][1] not in guided
@@ -279,7 +324,7 @@ def test_the_guided_simulator_only_follows_the_instructions_it_receives():
 
     base = "Marge opérationnelle : 9.0%\n"
     assert simulated_reply(base) == f"{SIMULATED_PREFIX}{QUESTIONS['business']}\n<!--ORYX_STEP:business-->"
-    revenue, costs = POINTS
+    revenue, costs = list(POINTS)[:2]
     guided = simulated_reply(f"{base}{GUIDANCE_MARK}\n- Points d'appui :\n  - {revenue} — a (b)\n"
                              f"- Points à expliciter :\n  - {costs} — c\n  - Autre notion — sa définition")
     assert POINTS[revenue][0] in guided and POINTS[revenue][1] not in guided and POINTS[costs][1] in guided
@@ -356,11 +401,8 @@ def test_the_pedagogical_demo_infers_two_distinct_profiles_from_decrypter(pg_url
     assert len(report["results"]) == 18 and all(r["ok"] for r in report["results"])
 
 
-def test_the_bidirectional_demo_learns_in_education_and_benefits_decrypter(pg_url, tmp_path):  # noqa: F811
-    """J3-D3 : sur les profils J3-B, un raisonnement produit dans Éducation est
-    capturé, évalué et inféré par la chaîne commune, puis change Décrypter ; la
-    copie des explications d'Oryx ne change rien."""
-    state = tmp_path / "state"
+def _demo_after_pedagogy(module, name, pg_url, tmp_path, state) -> list:  # noqa: F811
+    """Démonstration jouée sur les profils J3-B, serveur réel ; ses contrôles."""
     state.mkdir(mode=0o700)
     fd = os.open(state / "database_url", os.O_WRONLY | os.O_CREAT, 0o600)
     with os.fdopen(fd, "w") as handle:
@@ -381,11 +423,11 @@ def test_the_bidirectional_demo_learns_in_education_and_benefits_decrypter(pg_ur
             while "Application startup complete" not in server_log.read_text():
                 assert server.poll() is None and time.monotonic() < deadline, server_log.read_text()
                 time.sleep(0.2)
-            too_early = _run("tests.demo_f2.bidirectional", env)
+            too_early = _run(module, env)
             assert too_early.returncode == 3, too_early.stdout[-3000:]  # jamais de profil fabriqué
             pedagogy = _run("tests.demo_f2.pedagogy", env)
             assert pedagogy.returncode == 0, pedagogy.stdout[-6000:] + pedagogy.stderr[-3000:]
-            demo = _run("tests.demo_f2.bidirectional", env, timeout=600)
+            demo = _run(module, env, timeout=600)
             assert demo.returncode == 0, demo.stdout[-9000:] + demo.stderr[-3000:]
             stop = _run("tests.demo_f2.stop", env, timeout=120)
             assert stop.returncode == 0, stop.stdout[-3000:] + stop.stderr[-3000:]
@@ -393,9 +435,26 @@ def test_the_bidirectional_demo_learns_in_education_and_benefits_decrypter(pg_ur
         finally:
             if server.poll() is None:
                 server.kill()
-    report = json.loads((state / "bidirectional_report.json").read_text())
-    assert len(report["results"]) == 27 and all(r["ok"] for r in report["results"])
+    return json.loads((state / f"{name}_report.json").read_text())["results"]
+
+
+def test_the_bidirectional_demo_learns_in_education_and_benefits_decrypter(pg_url, tmp_path):  # noqa: F811
+    """J3-D3 : sur les profils J3-B, un raisonnement produit dans Éducation est
+    capturé, évalué et inféré par la chaîne commune, puis change Décrypter ; la
+    copie des explications d'Oryx ne change rien."""
+    state = tmp_path / "state"
+    results = _demo_after_pedagogy("tests.demo_f2.bidirectional", "bidirectional", pg_url, tmp_path, state)
+    assert len(results) == 27 and all(r["ok"] for r in results)
     assert (state / "bidirectional_comparison.md").read_text().strip()
+
+
+def test_the_coach_demo_shares_the_profile_in_both_directions(pg_url, tmp_path):  # noqa: F811
+    """J3-E : Coach s'adapte aux profils J3-B ; un raisonnement construit dans
+    Coach change ensuite Décrypter et Éducation ; les contre-épreuves, non."""
+    state = tmp_path / "state"
+    results = _demo_after_pedagogy("tests.demo_f2.coach", "coach", pg_url, tmp_path, state)
+    assert len(results) == 31 and all(r["ok"] for r in results)
+    assert (state / "coach_comparison.md").read_text().strip()
 
 
 # ---------------------------------------------------------------------------
@@ -843,8 +902,15 @@ def test_adapter_calls_only_registered_f2_routes_and_never_a_legacy_one():
     source = _adapter_source()
     calls = re.findall(r"(?:f2|portfolioMutation)\('(GET|POST|PUT|DELETE)', (?:(AUTH|V2) \+ '([^']+)'|`\$\{V2\}([^`]+)`)",
                        source)
-    assert len(calls) == 20  # J3-D2 : + tour Éducation ; J3-D3 : + son ACK
-    allowed = registry.pairs_of(registry.F2_AUTH, registry.F2_PERSONAL, registry.F2_PERSONAL_OPTIONAL)
+    assert len(calls) == 20  # J3-D2 : + tour Éducation ; J3-D3 : + son ACK ; J3-E : ces deux appels servent Coach
+    views = re.search(r"const CONVERSATION_VIEWS = \[([^\]]+)\];", source).group(1).replace("'", "").split(", ")
+    assert views == ["education", "coach"]  # seules valeurs de view, et surfaces des deux routes
+    shared = [call for call in calls if "${view}" in call[3] or "${shown.view}" in call[3]]
+    assert len(shared) == 2
+    calls = [c for c in calls if c not in shared] + [
+        (m, b, x, t.replace("${view}", view).replace("${shown.view}", view)) for m, b, x, t in shared for view in views]
+    allowed = registry.pairs_of(registry.F2_AUTH, registry.F2_PERSONAL, registry.F2_PERSONAL_OPTIONAL,
+                                registry.F2_PERSONAL_COACH)
     for method, base, suffix, template in calls:
         if base:
             path = (registry.AUTH_NAMESPACE if base == "AUTH" else registry.PERSONAL_NAMESPACE) + suffix

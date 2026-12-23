@@ -18,6 +18,10 @@
 #                                   # une seule fois par base ; ajoute une utilisatrice fictive, chloe)
 #   tests/demo_f2/demo.sh bidirectional-browser
 #                                   # J3-D3 : la même démonstration dans web-v2 (Chromium, après pedagogy seulement)
+#   tests/demo_f2/demo.sh coach     # J3-E : Coach et le profil commun, dans les deux sens (après pedagogy, une seule
+#                                   # fois par base, sans bidirectional ; ajoute une utilisatrice fictive, chloe)
+#   tests/demo_f2/demo.sh coach-browser
+#                                   # J3-E : la même démonstration dans web-v2 (Chromium, après pedagogy seulement)
 #   tests/demo_f2/demo.sh invitation alice|bruno
 #                                   # lien d'activation de l'interface (jeton dans le fragment, opérateur)
 #   tests/demo_f2/demo.sh otp EMAIL # dernier code OTP « envoyé » à EMAIL (boîte d'envoi simulée, opérateur)
@@ -47,7 +51,8 @@ state_files=("$DEMO_STATE_MARKER" database_url keys.json invitations.json outbox
              server.pid server.log server_report.json smoke_report.json pedagogy_report.json pedagogy_profiles.md
              guidance_report.json guidance_comparison.md decrypter_report.json decrypter_comparison.md
              education_report.json education_comparison.md
-             bidirectional_state.json bidirectional_report.json bidirectional_comparison.md)
+             bidirectional_state.json bidirectional_report.json bidirectional_comparison.md
+             coach_report.json coach_comparison.md)
 
 server_active() {
   # 0 : serveur actif ; 1 : aucun ; autre : indéterminé (traité comme actif).
@@ -93,14 +98,17 @@ case "${1:-}" in
   bidirectional)
     "${run[@]}" "$python" -m tests.demo_f2.bidirectional
     ;;
-  bidirectional-browser)
+  coach)
+    "${run[@]}" "$python" -m tests.demo_f2.coach
+    ;;
+  bidirectional-browser|coach-browser)
     # Opérateur (préparation, puis évaluation) et navigateur alternent.
     "${run[@]}" "$python" -m tests.demo_f2.bidirectional prepare
-    "$0" bidirectional-page avant
+    "$0" "${1%-browser}-page" avant
     "${run[@]}" "$python" -m tests.demo_f2.bidirectional evaluate
-    "$0" bidirectional-page apres
+    "$0" "${1%-browser}-page" apres
     ;;
-  browser|bidirectional-page|decrypter-browser|education-browser)
+  browser|bidirectional-page|coach-page|decrypter-browser|education-browser)
     script="${1%-browser}"  # browser, decrypter ou education
     script="${script%-page}"
     # Outil local hors CI : Node et le module playwright de la machine.
@@ -138,7 +146,7 @@ print('https://localhost:%s/demo-f2/#invitation=%s' % (os.environ['ORYX_DEMO_POR
     rmdir -- "$state" 2>/dev/null || echo "répertoire d'état non vide (fichiers étrangers à la démonstration) : laissé en place" >&2
     ;;
   *)
-    echo "usage: tests/demo_f2/demo.sh up|check|pedagogy|profiles|guidance|decrypter|education|browser|decrypter-browser|education-browser|bidirectional|bidirectional-browser|invitation NAME|otp EMAIL|down|destroy" >&2
+    echo "usage: tests/demo_f2/demo.sh up|check|pedagogy|profiles|guidance|decrypter|education|browser|decrypter-browser|education-browser|bidirectional|bidirectional-browser|coach|coach-browser|invitation NAME|otp EMAIL|down|destroy" >&2
     exit 2
     ;;
 esac

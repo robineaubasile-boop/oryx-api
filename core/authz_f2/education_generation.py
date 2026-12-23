@@ -28,6 +28,10 @@ n'est montée que si la composition fournit un EducationHttpConfig
   décide ni de ce qui est capturé, ni de ce qui sera évalué.
 - Le contexte envoyé par le client sert à la continuité de la réponse. Il
   n'est pas structuré en tours : il n'est pas transmis aux classificateurs.
+- Surface (J3-E). ConversationSurface réunit ce qui distingue Coach d'Éducation
+  dans un tour : prompt et message de la surface, articulation, protocole de
+  tâche, nom journalisé. Coach : core/authz_f2/coach_generation.py. Le
+  déroulement, les budgets, les refus et les relectures F2 sont les mêmes.
 """
 import logging
 import time
@@ -54,6 +58,20 @@ En cas de tension entre les règles d'Éducation ci-dessus et les consignes d'ac
 3. Tu restes Éducation : explique, réponds librement et aide à construire un modèle mental, avec un exemple concret. N'impose ni quiz, ni évaluation, ni parcours. La question d'engagement est une invitation, jamais une condition pour obtenir la réponse.
 4. Les consignes d'accompagnement choisissent seulement ce que tu expliques et ce que tu peux utiliser sans le réexpliquer. Une méthode canonique reste ta structure, sans redévelopper les points d'appui.
 5. Le niveau déclaré règle le vocabulaire et le rythme. Il ne dit rien de ce que l'utilisateur sait démontrer, et ces consignes ne le modifient pas."""
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationSurface:
+    """name : surface de livraison ; build_system : (méthode canonique ou None,
+    niveau du profil) -> prompt ; build_user : (question, contexte) -> message."""
+    name: str
+    build_system: object
+    build_user: object
+    articulation: str
+    protocol: str
+
+
+EDUCATION = ConversationSurface("education", build_system_prompt, build_user_message, ARTICULATION, ecap.PROTOCOL)
 
 # Issues fermées d'un tour.
 ANSWERED = "answered"
@@ -90,11 +108,13 @@ class _ProviderFailure(Exception):
 class EducationOrchestrator:
     """runner : AuthorizedTransactionRunner de la composition ; claude :
     create_message(*, model, system, user, max_tokens, timeout_s) ; guidance :
-    DecryptageGuidance (raccordement J3 commun) ou None."""
+    DecryptageGuidance (raccordement J3 commun) ou None ; surface : Éducation
+    par défaut."""
 
-    __slots__ = ("_runner", "_claude", "_model", "_clock", "_guidance")
+    __slots__ = ("_runner", "_claude", "_model", "_clock", "_guidance", "_surface")
 
-    def __init__(self, runner, *, claude, model: str, clock=time.monotonic, guidance=None):
+    def __init__(self, runner, *, claude, model: str, clock=time.monotonic, guidance=None,
+                 surface: ConversationSurface = EDUCATION):
         if type(runner) is not AuthorizedTransactionRunner:
             raise TypeError("AuthorizedTransactionRunner attendu")
         if not callable(getattr(claude, "create_message", None)):
@@ -103,7 +123,10 @@ class EducationOrchestrator:
             raise TypeError("modèle et horloge attendus")
         if guidance is not None and type(guidance) is not dguid.DecryptageGuidance:
             raise TypeError("accompagnement pédagogique : DecryptageGuidance ou None")
+        if type(surface) is not ConversationSurface:
+            raise TypeError("surface conversationnelle attendue")
         self._runner, self._claude, self._model, self._clock, self._guidance = runner, claude, model, clock, guidance
+        self._surface = surface
 
     def __repr__(self) -> str:
         return "EducationOrchestrator()"
@@ -122,7 +145,7 @@ class EducationOrchestrator:
             outcome = EducationOutcome(REFUSED, refusal.reason)
         except _ProviderFailure:
             outcome = EducationOutcome(PROVIDER_FAILED)
-        logger.info("education_f2 answer status=%s reason=%s", outcome.status, outcome.reason)
+        logger.info("%s_f2 answer status=%s reason=%s", self._surface.name, outcome.status, outcome.reason)
         return outcome
 
 
@@ -193,7 +216,7 @@ class _Run:
         except Exception as exc:  # noqa: BLE001 — accompagnement facultatif : jamais un échec du tour
             error = type(exc).__name__
         status = "unavailable" if guidance is None else "applied" if guidance.instructions else "empty"
-        logger.info("education_f2 guidance status=%s error=%s classifier_calls=%s", status, error,
+        logger.info("%s_f2 guidance status=%s error=%s classifier_calls=%s", self._o._surface.name, status, error,
                     self._classifier_calls)
         return guidance
 
@@ -207,7 +230,7 @@ class _Run:
         except dg.BudgetExhausted:
             raise _Refusal(UNAVAILABLE) from None
         except Exception as exc:  # noqa: BLE001 — panne ou délai du générateur : aucun détail journalisé
-            logger.warning("education_f2 provider error=%s", type(exc).__name__)
+            logger.warning("%s_f2 provider error=%s", self._o._surface.name, type(exc).__name__)
             raise _ProviderFailure from None
         try:
             return self._budget.call(dg.VALIDATION, lambda t: validate(raw))
@@ -217,14 +240,16 @@ class _Run:
             raise _Refusal(UNAVAILABLE) from None
 
     def perform(self, question, context, record=None):
+        surface = self._o._surface
         self._profile()
         guidance = self._guide(question)
         level = self._profile().level  # session revalidée après les classificateurs
         method = lookup_method(question, context=context, allow_these_lock=False, log=False)
-        system = dguid.guided_prompt(build_system_prompt(method, level), guidance, ARTICULATION)
-        user = build_user_message(question, context)
+        system = dguid.guided_prompt(surface.build_system(method, level), guidance, surface.articulation)
+        user = surface.build_user(question, context)
         if record is not None:  # l'enregistrement revalide lui-même la session, dans sa transaction
-            return self._f2(record(self._generate(ecap.with_protocol(system), user, ecap.split_reply)))
+            return self._f2(record(self._generate(ecap.with_protocol(system, surface.protocol), user,
+                                                   ecap.split_reply)))
         text = self._generate(system, user, validate_response).visible_text
         self._profile()  # session révoquée pendant la génération : rien n'est remis
         return text

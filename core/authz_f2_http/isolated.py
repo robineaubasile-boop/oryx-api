@@ -43,6 +43,11 @@ accepté par la composition F04-C (qui vérifie app.state.oryx_f2_submitter).
 J3-D2 : paramètre facultatif education (EducationHttpConfig, type exact).
 Absent (défaut, production) : aucune route Éducation. Présent : exactement
 POST /api/v2/me/education/turns et (J3-D3) /ack, autour du même runner.
+
+J3-E : paramètre facultatif coach, mêmes règles : exactement POST
+/api/v2/me/coach/turns et /ack. Si les deux sont présents, leur capture doit
+être la même : une surface qui répond sans enregistrer ses réponses donnerait
+des aides inconnues aux productions évaluées de l'autre.
 """
 import time
 
@@ -52,6 +57,8 @@ from core.auth_f2.keys import PURPOSES
 from core.auth_f2_http.csrf import CsrfKeyring
 from core.auth_f2_http.isolated import _NoStore
 from core.auth_f2_http.provenance import validate_allowed_origins
+from core.authz_f2.coach_generation import COACH
+from core.authz_f2.education_generation import EDUCATION
 from core.authz_f2.portfolio_fingerprint import PortfolioKeyring
 from core.authz_f2.runner import AuthorizationConfigError, AuthorizedTransactionRunner
 from core.authz_f2_http.consultation import build_consultation_router
@@ -67,7 +74,7 @@ class PersonalHttpConfigError(ValueError):
 
 def build_isolated_personal_app(*, engine, keyring, allowed_origins, csrf_keyring, clock=None, fault_hook=None,
                                 wall_clock=time.time, portfolio_keyring=None, submitter=None,
-                                decryptage=None, education=None) -> FastAPI:
+                                decryptage=None, education=None, coach=None) -> FastAPI:
     try:
         origins = validate_allowed_origins(allowed_origins)
     except ValueError as exc:
@@ -82,6 +89,10 @@ def build_isolated_personal_app(*, engine, keyring, allowed_origins, csrf_keyrin
         raise PersonalHttpConfigError("configuration C3 attendue")
     if education is not None and type(education) is not EducationHttpConfig:
         raise PersonalHttpConfigError("configuration Éducation attendue")
+    if coach is not None and type(coach) is not EducationHttpConfig:
+        raise PersonalHttpConfigError("configuration Coach attendue")
+    if education is not None and coach is not None and education.capture is not coach.capture:
+        raise PersonalHttpConfigError("capture identique attendue pour Éducation et Coach")
     if submitter is not None and not callable(submitter):
         raise PersonalHttpConfigError("soumetteur appelable attendu")
     kwargs = {"fault_hook": fault_hook, "portfolio_keyring": portfolio_keyring}
@@ -112,12 +123,11 @@ def build_isolated_personal_app(*, engine, keyring, allowed_origins, csrf_keyrin
             if csrf_keyring.has_key_value(portfolio_keyring.key(version)):
                 raise PersonalHttpConfigError("clé portefeuille identique à une clé CSRF")
     deps = PersonalDependencies(runner, origins, csrf_keyring, wall_clock, submitter)
-    optional = None
-    if education is not None:
-        try:
-            optional = build_education_router(deps, education)  # J3-D2 : même runner
-        except (TypeError, ValueError) as exc:
-            raise PersonalHttpConfigError(str(exc)) from None
+    try:  # J3-D2, J3-E : même runner
+        optional = tuple(build_education_router(deps, config, surface)
+                         for config, surface in ((education, EDUCATION), (coach, COACH)) if config is not None)
+    except (TypeError, ValueError) as exc:
+        raise PersonalHttpConfigError(str(exc)) from None
     if decryptage is None:
         return _personal_app(deps, None, optional)
     # R1 PR 9-C3 : clés Décrypter indépendantes des clés CSRF (F2 et
@@ -142,15 +152,15 @@ def make_personal_app(deps: PersonalDependencies) -> FastAPI:
     return _personal_app(deps, None)
 
 
-def _personal_app(deps: PersonalDependencies, decryptage_router, education_router=None) -> FastAPI:
+def _personal_app(deps: PersonalDependencies, decryptage_router, optional_routers=()) -> FastAPI:
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
     app.include_router(build_personal_router(deps))
     app.include_router(build_portfolio_router(deps))
     app.include_router(build_consultation_router(deps))
     if decryptage_router is not None:
         app.include_router(decryptage_router)
-    if education_router is not None:
-        app.include_router(education_router)
+    for router in optional_routers:
+        app.include_router(router)
     app.add_middleware(_NoStore)
     app.state.oryx_f2_submitter = deps.submit  # F04-C : soumetteur effectivement injecté
     return app

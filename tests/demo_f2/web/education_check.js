@@ -122,10 +122,11 @@ async function main() {
 	check('requetes_identiques', turns.length === 4 && new Set(turns.map(t => JSON.stringify([t.question, t.context]))).size === 1
 		&& turns.every(t => Object.keys(t).sort().join() === 'client_turn_id,context,conversation_key,question'), { requetes: turns.length });
 
-	// Coach partage /web-chat avec Éducation dans web-v2 : il n'est pas raccordé.
+	// Coach partage /web-chat avec Éducation dans web-v2 : depuis J3-E il a ses propres routes.
 	await alice.page.evaluate(() => showView('coach'));
 	const coach = await ask(alice.page, 'coach', QUESTION);
-	check('coach_non_raccorde', coach.includes('Non raccordé') && turns.length === 4);
+	check('coach_ne_passe_pas_par_education', coach.includes('Réponse IA simulée') && turns.length === 4
+		&& paths.has('/api/v2/me/coach/turns'));
 
 	check('routes_f2_seulement', [...paths].every(p => /^\/(demo-f2|api\/auth\/f2|api\/v2)\//.test(p)), { paths: [...paths].length });
 	check('aucune_erreur_navigateur', errors.length === 0, { errors: errors.slice(0, 3) });

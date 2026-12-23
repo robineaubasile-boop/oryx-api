@@ -561,7 +561,7 @@
 
 	async function decryptageTurn(body) {
 		await ready;
-		await settleEducationDisplay();  // aide Éducation affichée : confirmée avant ce tour
+		await settleConversationDisplay();  // aide Éducation ou Coach affichée : confirmée avant ce tour
 		const turnBody = { conversation_key: body.conversation_key, client_turn_id: body.client_turn_id, ticker_input: body.ticker,
 			question: body.question || '', context: body.context || '', last_method_id: body.last_method_id || null };
 		let r = null;
@@ -582,114 +582,117 @@
 		return json(r.status, { detail: { error: code || 'refused', retryable: false } });
 	}
 
-	// J3-D2 — Éducation. web-v2 envoie Éducation ET Coach à /web-chat, avec un
-	// session_id propre à chaque vue : seule une session de la vue Éducation est
-	// raccordée. Coach n'a aucune route F2 : refus local, comme avant.
+	// J3-D2, J3-E — Éducation et Coach. web-v2 envoie les deux à /web-chat, avec un
+	// session_id propre à chaque vue : c'est lui, jamais le texte du message, qui
+	// choisit la route F2. Une session inconnue est refusée localement.
 	// L'historique (texte des échanges) reste en mémoire dans cette page, au
 	// format du contexte historique (du plus récent au plus ancien).
-	const EDUCATION_SESSION_KEY = 'oryx_v2_session_education';
-	const EDUCATION_MAX_ENTRIES = 12;
-	const EDUCATION_CONTEXT_MAX_BYTES = 32000;  // borne serveur : 32 Kio
-	const educationHistories = new Map();  // session_id -> [{ role, text }]
-	const EDUCATION_MESSAGES = {
+	const CONVERSATION_VIEWS = ['education', 'coach'];
+	const CONVERSATION_MAX_ENTRIES = 12;
+	const CONVERSATION_CONTEXT_MAX_BYTES = 32000;  // borne serveur : 32 Kio
+	const conversations = new Map();  // session_id -> { view, history: [{ role, text }] }
+	const CONVERSATION_MESSAGES = {
 		provider_unavailable: "Je n'ai pas réussi à générer une réponse, réessaie dans quelques instants.",
 		capacity_unavailable: 'Service momentanément occupé : réessaie.',
 		temporarily_unavailable: 'Service momentanément indisponible : réessaie.',
 		invalid_request: 'Message vide ou trop long.',
 	};
 
-	function noteEducationSession() {
-		const id = localStorage.getItem(EDUCATION_SESSION_KEY);
-		if (id && !educationHistories.has(id)) educationHistories.set(id, []);
+	function noteConversationSessions() {
+		for (const view of CONVERSATION_VIEWS) {
+			const id = localStorage.getItem('oryx_v2_session_' + view);
+			if (id && !conversations.has(id)) conversations.set(id, { view, history: [] });
+		}
 	}
 
-	function educationContext(history) {
+	function conversationContext(history) {
 		const lines = history.map(entry => `[${entry.role}] ${entry.text}`).reverse();
-		while (new Blob([lines.join('\n')]).size > EDUCATION_CONTEXT_MAX_BYTES) lines.pop();
+		while (new Blob([lines.join('\n')]).size > CONVERSATION_CONTEXT_MAX_BYTES) lines.pop();
 		return lines.join('\n');
 	}
 
 	// J3-D3 — accusé d'affichage. Chaque réponse reçue attend SON élément :
-	// un message assistant inséré par web-v2 dans #msgs-education, dont le rendu
+	// un message assistant inséré par web-v2 dans la vue de CETTE surface, dont le rendu
 	// est exactement celui de cette réponse. Un élément confirme une livraison au
 	// plus, jamais un nombre de messages. Deux réponses au même rendu attendues
 	// ensemble sont indiscernables : aucune n'est confirmée. Sans élément dans le
 	// délai, ou si l'ACK se perd (rechargement, panne), la réponse reste
 	// « pending » : le serveur exclut alors les productions suivantes de
 	// l'évaluation, sans rien supposer.
-	const EDUCATION_DISPLAY_TIMEOUT_MS = 2000;
-	const awaitingDisplay = new Set();  // { html, delivery, ambiguous, settle } : reçues, pas encore insérées
-	const displayedEducation = [];      // livraisons insérées, ACK pas encore accepté
-	let educationFlush = Promise.resolve();
+	const DISPLAY_TIMEOUT_MS = 2000;
+	const awaitingDisplay = new Set();  // { view, html, delivery, ambiguous, settle } : reçues, pas encore insérées
+	const displayedReplies = [];      // livraisons insérées, ACK pas encore accepté
+	let conversationFlush = Promise.resolve();
 
-	function onEducationMessages(records) {
+	function onConversationMessages(view, records) {
 		for (const record of records) {
 			for (const node of record.addedNodes) {
 				if (node.nodeType !== 1 || !node.matches('.msg.assistant')) continue;
 				for (const entry of [...awaitingDisplay]) {
-					if (entry.html === node.innerHTML) entry.settle(!entry.ambiguous);
+					if (entry.view === view && entry.html === node.innerHTML) entry.settle(!entry.ambiguous);
 				}
 			}
 		}
 	}
 
 	// À appeler AVANT de rendre la réponse à web-v2.
-	function awaitEducationDisplay(response, route, delivery) {
+	function awaitConversationDisplay(view, response, delivery) {
 		const rendered = el('div');
 		rendered.innerHTML = formatChatMessage(response);  // eslint-disable-line no-undef -- fonction globale de web-v2
-		rendered.appendChild(el('span', { class: 'route-tag' }, '/' + route));
-		const entry = { html: rendered.innerHTML, delivery, ambiguous: false };
+		rendered.appendChild(el('span', { class: 'route-tag' }, '/' + view));
+		const entry = { view, html: rendered.innerHTML, delivery, ambiguous: false };
 		for (const other of awaitingDisplay) {
-			if (other.html === entry.html) other.ambiguous = entry.ambiguous = true;
+			if (other.view === view && other.html === entry.html) other.ambiguous = entry.ambiguous = true;
 		}
 		entry.settled = new Promise(resolve => {
-			const timer = setTimeout(() => entry.settle(false), EDUCATION_DISPLAY_TIMEOUT_MS);
+			const timer = setTimeout(() => entry.settle(false), DISPLAY_TIMEOUT_MS);
 			entry.settle = (shown) => {
 				clearTimeout(timer);
 				awaitingDisplay.delete(entry);
-				if (shown) displayedEducation.push(delivery);
+				if (shown) displayedReplies.push({ view, delivery });
 				resolve();
 			};
 		});
 		awaitingDisplay.add(entry);
-		entry.settled.then(flushEducationAck).catch(() => {});  // réessayé avant le tour suivant
+		entry.settled.then(flushConversationAcks).catch(() => {});  // réessayé avant le tour suivant
 	}
 
 	// Un envoi à la fois : jamais deux ACK simultanés de la même livraison.
-	function flushEducationAck() {
-		educationFlush = educationFlush.catch(() => {}).then(async () => {
-			for (const delivery of [...displayedEducation]) {
-				const r = await f2('POST', V2 + '/me/education/ack', { body: delivery });
-				if (r.status === 200 || r.status === 404) displayedEducation.splice(displayedEducation.indexOf(delivery), 1);
+	function flushConversationAcks() {
+		conversationFlush = conversationFlush.catch(() => {}).then(async () => {
+			for (const shown of [...displayedReplies]) {
+				const r = await f2('POST', `${V2}/me/${shown.view}/ack`, { body: shown.delivery });
+				if (r.status === 200 || r.status === 404) displayedReplies.splice(displayedReplies.indexOf(shown), 1);
 			}
 		});
-		return educationFlush;
+		return conversationFlush;
 	}
 
 	// Avant tout tour suivant : affichages en cours constatés, puis confirmés.
-	async function settleEducationDisplay() {
+	async function settleConversationDisplay() {
 		await Promise.all([...awaitingDisplay].map(entry => entry.settled));
-		await flushEducationAck();
+		await flushConversationAcks();
 	}
 
 	async function webChat(path, body) {
-		noteEducationSession();  // « Nouvelle conversation » : nouvel identifiant
-		const history = educationHistories.get(body.session_id);
-		if (!history) return refuse('POST', path, 'not_connected_to_f2');
+		noteConversationSessions();  // « Nouvelle conversation » : nouvel identifiant
+		const conversation = conversations.get(body.session_id);
+		if (!conversation) return refuse('POST', path, 'not_connected_to_f2');
+		const { view, history } = conversation;
 		await ready;
 		// Niveau local ignoré : F2 lit celui du profil.
 		const question = String(body.message || '');
-		await settleEducationDisplay();
-		const r = await f2('POST', V2 + '/me/education/turns', { body: { conversation_key: body.session_id,
-			client_turn_id: crypto.randomUUID(), question, context: educationContext(history) } });
+		await settleConversationDisplay();
+		const r = await f2('POST', `${V2}/me/${view}/turns`, { body: { conversation_key: body.session_id,
+			client_turn_id: crypto.randomUUID(), question, context: conversationContext(history) } });
 		if (r.status === 200 && r.data && typeof r.data.response === 'string') {
-			awaitEducationDisplay(r.data.response, 'education', { conversation_key: body.session_id, assistant_turn_id: r.data.assistant_turn_id });
+			awaitConversationDisplay(view, r.data.response, { conversation_key: body.session_id, assistant_turn_id: r.data.assistant_turn_id });
 			history.push({ role: 'USER', text: question }, { role: 'ASSISTANT', text: r.data.response });
-			history.splice(0, Math.max(0, history.length - EDUCATION_MAX_ENTRIES));
-			return json(200, { success: true, response: r.data.response, route_used: 'education', ticker: null });
+			history.splice(0, Math.max(0, history.length - CONVERSATION_MAX_ENTRIES));
+			return json(200, { success: true, response: r.data.response, route_used: view, ticker: null });
 		}
 		const code = r.data && r.data.error;
-		return json(200, { success: false, error: EDUCATION_MESSAGES[code] || 'Demande refusée' + (code ? ' (' + code + ')' : '') + '.' });
+		return json(200, { success: false, error: CONVERSATION_MESSAGES[code] || 'Demande refusée' + (code ? ' (' + code + ')' : '') + '.' });
 	}
 
 	async function deliveryAck(assistantTurnId, body) {
@@ -776,8 +779,10 @@
 	// Mise en place de l'interface (avant le script web-v2)
 	// -----------------------------------------------------------------------
 	function adaptInterface() {
-		const education = document.getElementById('msgs-education');
-		if (education) new MutationObserver(onEducationMessages).observe(education, { childList: true });
+		for (const view of CONVERSATION_VIEWS) {
+			const messages = document.getElementById('msgs-' + view);
+			if (messages) new MutationObserver(records => onConversationMessages(view, records)).observe(messages, { childList: true });
+		}
 		document.body.appendChild(panel);
 		document.body.appendChild(bar);
 		document.body.appendChild(notice);
@@ -824,7 +829,7 @@
 	// remplacée une fois ce script chargé.
 	document.addEventListener('DOMContentLoaded', () => {
 		window.savePortfolio = showConfirmedPortfolio;
-		noteEducationSession();
+		noteConversationSessions();
 		localStorage.removeItem('oryx_v2_portfolio');
 	});
 	window.__oryxDemoF2 = Object.freeze({

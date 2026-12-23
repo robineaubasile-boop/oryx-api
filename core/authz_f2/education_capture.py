@@ -1,4 +1,4 @@
-"""Protocole de tâche d'Éducation (J3-D3) — module PUR, INACTIF PAR DÉFAUT.
+"""Protocole de tâche d'Éducation (J3-D3) et de Coach (J3-E) — module PUR, INACTIF PAR DÉFAUT.
 
 Distingue une conversation d'une tâche pédagogique sans jamais interpréter le
 message de l'utilisateur : le générateur signale, par un marqueur privé, qu'il
@@ -9,6 +9,11 @@ l'évaluateur (core/education_cognitive_runtime.py).
 
 Un marqueur ambigu (plusieurs, inconnu, énoncé vide) ne segmente rien : la
 réponse est affichée, aucune tâche n'est ouverte ni close.
+
+Marqueurs, séparation et refus sont communs. Seul le texte donné au générateur
+change : Éducation pose des exercices ; Coach, lui, demande de construire une
+décision (COACH_PROTOCOL), ce qu'il distingue de sa question finale habituelle,
+qui oriente seulement la conversation.
 """
 import re
 from dataclasses import dataclass
@@ -28,6 +33,16 @@ Ce suivi ne change ni ton rôle, ni le contenu de ta réponse. N'impose jamais d
 - Jamais plus d'un marqueur par réponse."""
 
 
+COACH_PROTOCOL = """SUIVI DES RAISONNEMENTS (interne : ne jamais le citer)
+
+Ce suivi ne change ni ton rôle, ni le contenu de ta réponse. N'impose jamais cette étape : si l'utilisateur demande une information ou un cadre, donne-le.
+- Si tu demandes à l'utilisateur de construire lui-même une partie de sa décision (ses critères, un arbitrage, ce qui le ferait changer d'avis), écris <!--ORYX_TASK:new--> seul sur une ligne, juste avant cette question. La question termine ta réponse : faits, chiffres et explications viennent avant le marqueur.
+- Cette question ne suggère ni conclusion, ni critère attendu : tout critère que tu cites sera considéré comme venant de toi.
+- Quand l'utilisateur a répondu à cette question, ou l'abandonne, écris <!--ORYX_TASK:done--> seul sur la dernière ligne de ta réponse.
+- Dans tous les autres cas (information, précision sur la question en cours, question finale qui propose seulement la suite), n'écris aucun marqueur.
+- Jamais plus d'un marqueur par réponse."""
+
+
 @dataclass(frozen=True, slots=True, repr=False)
 class TaskReply:
     """text : exactement ce que l'interface affichera ; offset : début de
@@ -42,8 +57,8 @@ class TaskReply:
     __str__ = __repr__
 
 
-def with_protocol(system_prompt: str) -> str:
-    return f"{system_prompt}\n\n{PROTOCOL}"
+def with_protocol(system_prompt: str, protocol: str = PROTOCOL) -> str:
+    return f"{system_prompt}\n\n{protocol}"
 
 
 def split_reply(raw) -> TaskReply:

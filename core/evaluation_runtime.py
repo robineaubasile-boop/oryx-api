@@ -98,6 +98,7 @@ from core.capability_mapper import (
     validate_capability_mapping_result_v3,
 )
 from core.evaluation_input import (
+    COACH_EVENT_ORIGIN,
     EDUCATION_EVENT_ORIGIN,
     SUPPORTED_EVENT_ORIGIN,
     SUPPORTED_EVENT_VERSIONS,
@@ -110,10 +111,12 @@ from core.evaluation_input import (
 from core.local_evaluator import (
     EvaluationOutputInvalid,
     EvaluatorRequest,
+    build_coach_evaluator_request,
     build_competency_reference_context,
     build_evaluator_request,
     build_evaluator_request_v2,
     parse_json_object,
+    validate_coach_evaluation_result,
     validate_local_evaluation_result,
     validate_local_evaluation_result_v2,
     validate_local_evaluation_result_v3,
@@ -254,9 +257,28 @@ EDUCATION_V1_BUNDLE = EvaluationRuntimeBundle(
     validate_d1d=CURRENT_V4_BUNDLE.validate_d1d,
 )
 
+# J3-E : events Coach. Même pipeline, même stade local, même D1D ; le prompt D1B
+# ajoute la doctrine de Coach (processus de décision, jamais la conclusion) et la
+# validation refuse plus d'une compétence principale ou secondaire. D'où ses
+# propres versions de prompt, de schéma, d'évaluateur et de normalisation.
+COACH_V1_BUNDLE = EvaluationRuntimeBundle(
+    name="coach-v1",
+    evaluation_input_schema_version="coach-evaluation-input-v1",
+    versions=MappingProxyType({**CURRENT_V4_BUNDLE.versions,
+                               "normalization_version": "coach-normalization-v1",
+                               "evaluation_schema_version": "coach-evaluation-schema-v1",
+                               "evaluator_version": "coach-local-evaluation-pipeline-v1",
+                               "prompt_spec_version": "coach-t3-prompt-bundle-v1"}),
+    build_d1b_request=build_coach_evaluator_request,
+    validate_d1b=validate_coach_evaluation_result,
+    build_d1d_request=CURRENT_V4_BUNDLE.build_d1d_request,
+    validate_d1d=CURRENT_V4_BUNDLE.validate_d1d,
+)
+
 # Versions des nouveaux runs initiaux Décrypter ; bundles reconnus en recovery.
 RUN_VERSIONS = CURRENT_V4_BUNDLE.versions
-SUPPORTED_BUNDLES = (CURRENT_V4_BUNDLE, LEGACY_V3_BUNDLE, LEGACY_V2_BUNDLE, LEGACY_V1_BUNDLE, EDUCATION_V1_BUNDLE)
+SUPPORTED_BUNDLES = (CURRENT_V4_BUNDLE, LEGACY_V3_BUNDLE, LEGACY_V2_BUNDLE, LEGACY_V1_BUNDLE, EDUCATION_V1_BUNDLE,
+                     COACH_V1_BUNDLE)
 
 # failure_code persistés (vocabulaire fermé). lost_lease n'est jamais écrit :
 # un worker qui a perdu sa lease ne mute plus rien.
@@ -495,7 +517,7 @@ def discover_recovery_runs(db, *, limit: int, exclude=frozenset()) -> list:
 
 
 def discover_new_events(db, *, cutoff: datetime, limit: int, exclude=frozenset()) -> list:
-    """Events finalized (Décrypter, Éducation), fermés à partir du cutoff
+    """Events finalized (Décrypter, Éducation, Coach), fermés à partir du cutoff
     (>=), des versions T2 supportées, sans exclusion d'évaluation (J3-D3) et
     sans AUCUN run initial (running, completed, failed). Lecture seule ;
     l'éligibilité fine (snapshots, provenance) est revérifiée par D1A."""
@@ -686,12 +708,13 @@ def execute_run(sessions, *, run_id: uuid.UUID, lease_token: uuid.UUID, bundle: 
 
 def _initial_bundle(event_origin: str) -> EvaluationRuntimeBundle:
     """Bundle courant d'une origine admise (D1A a déjà refusé toute autre)."""
-    return {SUPPORTED_EVENT_ORIGIN: CURRENT_V4_BUNDLE, EDUCATION_EVENT_ORIGIN: EDUCATION_V1_BUNDLE}[event_origin]
+    return {SUPPORTED_EVENT_ORIGIN: CURRENT_V4_BUNDLE, EDUCATION_EVENT_ORIGIN: EDUCATION_V1_BUNDLE,
+            COACH_EVENT_ORIGIN: COACH_V1_BUNDLE}[event_origin]
 
 
 def process_new_event(sessions, *, event_id: uuid.UUID, provider, lease_seconds: int) -> str:
     """Nouveau run initial pour un event découvert, TOUJOURS avec le bundle
-    courant de son origine (Décrypter : V4 ; Éducation : V1). Lève EvaluationInputError (D1A), TaxonomyUnavailable /
+    courant de son origine (Décrypter : V4 ; Éducation, Coach : V1). Lève EvaluationInputError (D1A), TaxonomyUnavailable /
     TaxonomyMismatch (aucun run démarré)."""
     with sessions() as db:
         bundle = build_evaluation_input(db, event_id=event_id)

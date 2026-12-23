@@ -88,8 +88,9 @@ def resources_factory(f2_config):
         # de production (build_f2_resources) n'en fournit jamais.
         # J3-D3 : tours Éducation enregistrés et tâches capturées, ici seulement.
         # J3-D2 : même accompagnement pour Éducation, dont la route facultative n'est montée qu'ici.
+        # J3-E : Coach, même accompagnement et même capture, monté ici seulement.
         return F2Resources(owner, engine=engine, guidance=served_guidance(simulators.CALLS.hit), education=True,
-                           education_capture=True, **providers)
+                           coach=True, education_capture=True, **providers)
     except BaseException:
         owner.close()
         raise

@@ -113,7 +113,7 @@ def test_bundles_have_the_exact_versions_and_contracts():
         le.build_evaluator_request_v2, le.validate_local_evaluation_result_v2, cm.build_mapping_request_v2,
         cm.validate_capability_mapping_result_v2)
     assert rt.SUPPORTED_BUNDLES == (rt.CURRENT_V4_BUNDLE, rt.LEGACY_V3_BUNDLE, current, legacy,
-                                    rt.EDUCATION_V1_BUNDLE)  # J3-D3
+                                    rt.EDUCATION_V1_BUNDLE, rt.COACH_V1_BUNDLE)  # J3-D3, J3-E
 
 
 def test_bundles_are_immutable():

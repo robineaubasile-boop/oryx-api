@@ -1,4 +1,4 @@
-"""Aides réellement affichées à un utilisateur, toutes surfaces (J3-D3).
+"""Aides réellement affichées à un utilisateur, toutes surfaces (J3-D3, J3-E).
 
 Répond à UNE question factuelle : quelles réponses d'Oryx l'interface a-t-elle
 déclaré avoir affichées à cet utilisateur avant une production donnée ? « Avant »
@@ -16,6 +16,9 @@ l'historique envoyé par le navigateur, le plan de support ni les consignes.
 - Livraison générée après received_at : ni aide, ni motif d'exclusion.
 - Messages enregistrés dans un autre ordre que celui de leur réception :
   chronologie des productions inconnue, exclusion (UNORDERED_TURN).
+- Surfaces (v3, J3-E) : Décrypter, Éducation et Coach. Une surface ajoutée ici
+  l'est pour toutes : une aide reçue dans Coach compte ensuite dans Éducation et
+  dans Décrypter, et réciproquement.
 - Bornes : les réponses de la conversation demandée, sans limite d'âge, et
   toutes les autres des WINDOW dernières heures. Au-delà de MAX_HELP aides, le
   catalogue n'est pas tronqué en silence : exclusion (TOO_MUCH_HELP).
@@ -30,10 +33,10 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import or_, select
 
-from core.assistant_delivery import DECRYPTAGE_SURFACE, DELIVERED, EDUCATION_SURFACE
+from core.assistant_delivery import COACH_SURFACE, DECRYPTAGE_SURFACE, DELIVERED, EDUCATION_SURFACE
 from core.models import AssistantDelivery
 
-SUPPORT_ATTRIBUTION_VERSION = "cross-surface-support-v2"
+SUPPORT_ATTRIBUTION_VERSION = "cross-surface-support-v3"
 WINDOW = timedelta(hours=24)
 MAX_HELP = 40
 
@@ -47,7 +50,8 @@ UNORDERED_TURN = "unordered_turn"
 EXCLUSIONS = (GUIDED_RESPONSE, UNCONFIRMED_HELP, TOO_MUCH_HELP, UNORDERED_TURN)
 
 # Champ du payload public qui porte le texte affiché.
-VISIBLE_FIELD = {DECRYPTAGE_SURFACE: "analysis", EDUCATION_SURFACE: "response"}
+VISIBLE_FIELD = {DECRYPTAGE_SURFACE: "analysis", EDUCATION_SURFACE: "response", COACH_SURFACE: "response"}
+ALL_SURFACES = tuple(VISIBLE_FIELD)
 
 
 @dataclass(frozen=True, slots=True, repr=False)

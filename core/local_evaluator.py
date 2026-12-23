@@ -49,7 +49,7 @@ sources, aides, actions contributives) sont ordonnés par phase / ordre
 d'apparition déterministe ; aucune valeur n'est inventée, corrigée ou
 déduite.
 
-Trois contrats versionnés coexistent (sélectionnés par le runtime selon les
+Quatre contrats versionnés coexistent (sélectionnés par le runtime selon les
 versions persistées du run, jamais mélangés) :
 
 - V1 (decryptage-local-stage-v1, LEGACY : recovery des runs V1 seulement) :
@@ -68,6 +68,9 @@ versions persistées du run, jamais mélangés) :
 - V3 (evaluation-schema-v4, R1-D1G) : prompt, clés et dérivation de V2,
   inchangés ; validate_local_evaluation_result_v3 refuse en plus UNE
   contradiction interne de l'évaluateur (_check_attribution).
+- Coach V1 (coach-evaluation-schema-v1, J3-E) : même prompt, plus COACH_RULES ;
+  mêmes clés, même dérivation, mêmes refus que V3 ; refuse en plus plus d'une
+  compétence principale ou plus d'une secondaire par démonstration.
 """
 import json
 import re
@@ -307,6 +310,36 @@ valeur par défaut) :
 ou {{"observations": []}}. Aucune autre clé."""
 
 
+# J3-E : doctrine propre à Coach, INSÉRÉE dans le prompt commun (aucune règle
+# commune retirée ni réécrite). Elle dit quoi observer dans une décision ; elle
+# ne décrit ni la personne, ni une réponse attendue.
+COACH_RULES = """RÈGLES PROPRES À COACH
+La question posée invite l'utilisateur à construire une décision d'investissement.
+- Évalue la qualité du processus (critères, arbitrages, hypothèses, conditions qui feraient changer d'avis), \
+JAMAIS la décision elle-même. Il n'existe aucune conclusion attendue : garder, renforcer, réduire, vendre ou \
+attendre peuvent reposer sur des raisonnements également solides. Une conclusion différente de celle d'Oryx, ou de \
+celle que tu préférerais, n'est ni une erreur ni une observation contradictory.
+- Demander une décision (« dois-je vendre ? »), approuver, remercier, choisir une option proposée ou passer à la \
+suite ne démontre rien et ne contredit rien : aucune observation.
+- Un critère présent dans "stimulus" ou dans une aide a été fourni par Oryx : le reprendre n'est pas l'avoir \
+sélectionné ("substantive_selection_adaptation_interpretation" ne peut pas s'appuyer sur ce choix). Ce que \
+l'utilisateur en fait ensuite lui-même (l'adapter au cas, le relier, le discuter) lui appartient. Un critère absent \
+de "stimulus" et des aides vient de lui.
+- Un chiffre ou un fait fourni est une donnée, pas une aide au raisonnement : l'utiliser laisse support_level à \
+"none" si le raisonnement construit autour est le sien.
+- Une incertitude argumentée (ce qui manque, pourquoi cela compte, ce qui trancherait) est un raisonnement comme un \
+autre et peut être supportive. « Je ne sais pas » sans argument ne démontre rien.
+- Émotion, urgence, confiance, assiduité ou fréquence des demandes sont des signaux de comportement : jamais une \
+compétence C1..C12, jamais une observation.
+- Une compétence principale, et au plus UNE compétence secondaire, pour tout l'événement : toutes les observations \
+"primary" portent sur la même compétence, toutes les "secondary" sur une même autre compétence."""
+
+_OUTPUT_SECTION = "\n\nSORTIE\n"
+if SYSTEM_PROMPT_V2.count(_OUTPUT_SECTION) != 1:
+    raise AssertionError("section SORTIE introuvable dans le prompt commun")
+COACH_SYSTEM_PROMPT = SYSTEM_PROMPT_V2.replace(_OUTPUT_SECTION, f"\n\n{COACH_RULES}{_OUTPUT_SECTION}")
+
+
 def _request(system: str, evaluator_payload: dict, competency_reference: list) -> EvaluatorRequest:
     user = json.dumps({"competency_reference": competency_reference, "evaluation_input": evaluator_payload},
                       sort_keys=True, ensure_ascii=False, allow_nan=False, indent=1)
@@ -322,6 +355,11 @@ def build_evaluator_request(evaluator_payload: dict, competency_reference: list)
 def build_evaluator_request_v2(evaluator_payload: dict, competency_reference: list) -> EvaluatorRequest:
     """Requête D1B V2 : même données que V1, prompt stage_basis."""
     return _request(SYSTEM_PROMPT_V2, evaluator_payload, competency_reference)
+
+
+def build_coach_evaluator_request(evaluator_payload: dict, competency_reference: list) -> EvaluatorRequest:
+    """Requête D1B Coach (J3-E) : mêmes données que V2, prompt commun + COACH_RULES."""
+    return _request(COACH_SYSTEM_PROMPT, evaluator_payload, competency_reference)
 
 
 # --------------------------------------------------------------------------
@@ -597,6 +635,18 @@ def validate_local_evaluation_result_v3(raw, evaluator_payload: dict) -> list:
     candidates = validate_local_evaluation_result_v2(raw, evaluator_payload)
     for index, candidate in enumerate(candidates):
         _check_attribution(index, candidate)
+    return candidates
+
+
+def validate_coach_evaluation_result(raw, evaluator_payload: dict) -> list:
+    """Coach (J3-E) : contrat V3, plus « une compétence principale et au plus
+    une secondaire » pour l'événement. Aucune réparation : le serveur ne choisit
+    pas quelle observation retirer. EvaluationOutputInvalid sinon. Pure."""
+    candidates = validate_local_evaluation_result_v3(raw, evaluator_payload)
+    primary, secondary = ({c["competency_code"] for c in candidates if c["observation_role"] == role}
+                          for role in OBSERVATION_ROLES)
+    if len(primary) > 1 or len(secondary) > 1 or primary & secondary:
+        _fail("observations : une compétence principale et au plus une compétence secondaire attendues")
     return candidates
 
 

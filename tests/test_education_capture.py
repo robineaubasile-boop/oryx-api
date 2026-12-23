@@ -73,13 +73,8 @@ class Script:
         return reply(answer)
 
 
-@pytest.fixture
-def surface(env):  # noqa: F811
-    clock = FakeClock()
-    script = Script(clock)
-    app = build_isolated_personal_app(
-        engine=env.engine, keyring=env.keyring, allowed_origins=[ORIGIN], csrf_keyring=csrf_keyring(),
-        fault_hook=env.hook, education=EducationHttpConfig(claude=script, model=MODEL, monotonic=clock, capture=True))
+def conversation(app, script, turns=TURNS, ack=ACK):
+    """Client d'une surface de conversation, par ses vraies routes."""
 
     class Surface:
         generator = script
@@ -87,14 +82,14 @@ def surface(env):  # noqa: F811
         @staticmethod
         def turn(issued, question, answer=PLAIN, *, conv=CONV, turn_id=None, context="", during=None):
             script.next, script.during = answer, during
-            return post(app, TURNS, json.dumps({
+            return post(app, turns, json.dumps({
                 "conversation_key": conv, "client_turn_id": str(turn_id or uuid.uuid4()), "question": question,
                 "context": context}).encode(), c3_headers(issued))
 
         @staticmethod
         def ack(issued, response, *, conv=CONV):
             turn_id = response if isinstance(response, str) else response.json()["assistant_turn_id"]
-            return post(app, ACK, json.dumps({"conversation_key": conv, "assistant_turn_id": turn_id}).encode(),
+            return post(app, ack, json.dumps({"conversation_key": conv, "assistant_turn_id": turn_id}).encode(),
                         c3_headers(issued))
 
         def shown(self, issued, question, answer=PLAIN, **kwargs):
@@ -109,7 +104,17 @@ def surface(env):  # noqa: F811
     return Surface()
 
 
-def events(Sessions, origin=ecr.EVENT_ORIGIN):  # noqa: N803, F811
+@pytest.fixture
+def surface(env):  # noqa: F811
+    clock = FakeClock()
+    script = Script(clock)
+    return conversation(build_isolated_personal_app(
+        engine=env.engine, keyring=env.keyring, allowed_origins=[ORIGIN], csrf_keyring=csrf_keyring(),
+        fault_hook=env.hook, education=EducationHttpConfig(claude=script, model=MODEL, monotonic=clock, capture=True)),
+        script)
+
+
+def events(Sessions, origin=ecr.EDUCATION.event_origin):  # noqa: N803, F811
     with Sessions() as db:
         return list(db.execute(sa.select(CognitiveEvent).where(CognitiveEvent.event_origin == origin)
                                .order_by(CognitiveEvent.started_at)).scalars())
@@ -183,8 +188,9 @@ def test_an_unusable_reply_is_never_shown(raw):
 
 def test_versions_and_keys_are_the_same_on_both_sides():
     assert (ei.EDUCATION_EVENT_ORIGIN, ei.EDUCATION_EVENT_BUILDER_VERSION, ei.EDUCATION_ADMISSION_VERSION,
-            ei.EDUCATION_CAPTURE_VERSION) == (ecr.EVENT_ORIGIN, ecr.EVENT_BUILDER_VERSION, ecr.ADMISSION_VERSION,
-                                              ecr.CAPTURE_VERSION)
+            ei.EDUCATION_CAPTURE_VERSION) == (
+        ecr.EDUCATION.event_origin, ecr.EDUCATION.event_builder_version, ecr.EDUCATION.admission_version,
+        ecr.EDUCATION.capture_version)
     assert ei.SUPPORT_ATTRIBUTION_VERSION == css.SUPPORT_ATTRIBUTION_VERSION
     assert (ei.EXCLUSION_KEY, ei.GUIDED_EXCLUSION) == (css.EXCLUSION_KEY, css.GUIDED_RESPONSE)
     assert dict(ei._VISIBLE_FIELD) == css.VISIBLE_FIELD

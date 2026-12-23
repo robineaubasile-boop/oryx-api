@@ -163,19 +163,23 @@ def compose_f2(config, resources, submitter):
         allowed_origins=config.allowed_origins, submitter=submitter)
     # J3-D2 : route Éducation facultative, jamais activée par build_f2_resources ;
     # même transport, même modèle configuré et même accompagnement que Décrypter.
-    education = EducationHttpConfig(claude=resources.claude, model=config.decryptage_model,
-                                    guidance=resources.guidance,
-                                    capture=resources.education_capture) if resources.education else None
+    # J3-E : Coach, mêmes règles, même capture.
+    education, coach = (EducationHttpConfig(claude=resources.claude, model=config.decryptage_model,
+                                            guidance=resources.guidance,
+                                            capture=resources.education_capture) if enabled else None
+                        for enabled in (resources.education, resources.coach))
     personal = build_isolated_personal_app(
         engine=resources.engine, keyring=config.keyring, allowed_origins=config.allowed_origins,
         csrf_keyring=config.csrf_keyring, portfolio_keyring=config.portfolio_keyring,
         decryptage=DecryptageHttpConfig(decryptage_keyring=config.decryptage_keyring, eodhd=resources.eodhd,
                                         fmp=resources.fmp, claude=resources.claude, model=config.decryptage_model,
                                         guidance=resources.guidance),
-        education=education, submitter=submitter)
+        education=education, coach=coach, submitter=submitter)
     verify_composition(auth, registry.F2_AUTH, submitter, "auth")
     verify_composition(personal, registry.F2_PERSONAL, submitter, "personnel",
-                       optional=(registry.F2_PERSONAL_OPTIONAL,) if education is not None else ())
+                       optional=tuple(category for category, mounted in ((registry.F2_PERSONAL_OPTIONAL, education),
+                                                                         (registry.F2_PERSONAL_COACH, coach))
+                                      if mounted is not None))
     return RoutePolicyGate(f2_auth_app=auth, f2_personal_app=personal), auth, personal
 
 

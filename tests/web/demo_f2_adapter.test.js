@@ -99,6 +99,9 @@ function fakeF2(script = {}) {
 		}
 		if (p === '/api/v2/me/education/turns') return jsonResponse(200, { response: 'Réponse Éducation à : ' + call.body.question,
 			assistant_turn_id: call.body.client_turn_id, delivery_status: 'pending' });
+		if (p === '/api/v2/me/coach/turns') return jsonResponse(200, { response: 'Réponse Coach à : ' + call.body.question,
+			assistant_turn_id: call.body.client_turn_id, delivery_status: 'pending' });
+		if (p === '/api/v2/me/coach/ack') return jsonResponse(200, { assistant_turn_id: call.body.assistant_turn_id, delivery_status: 'delivered' });
 		if (p === '/api/v2/me/education/ack') return jsonResponse(200, { assistant_turn_id: call.body.assistant_turn_id, delivery_status: 'delivered' });
 		if (p === '/api/v2/me/decryptage/ack') return jsonResponse(200, { assistant_turn_id: call.body.assistant_turn_id, delivery_status: 'delivered' });
 		if (p === '/api/v2/me/analysis-overview') {
@@ -474,15 +477,47 @@ test('Éducation : contexte borné ; échec F2 -> message, aucun repli, rien dan
 	assert.ok(!last.context.includes('Perdue'));
 });
 
-test('Coach partage /web-chat avec Éducation : refus local, aucune requête', async () => {
+test('Coach : ses propres routes, sa propre conversation ; ACK de la vue Coach seulement', async () => {
+	const t = mount();
+	await waitFor(() => t.demo() && t.demo().isReady());
+	await settle();
+	const sent = view => t.calls.filter(c => c.path.startsWith(`/api/v2/me/${view}/`));
+	const send = async (view, text) => {
+		const n = sent(view).length;
+		t.document.getElementById('input-' + view).value = text;
+		t.document.getElementById('send-' + view).click();
+		await waitFor(() => sent(view).length === n + 2 && !t.document.getElementById('send-' + view).disabled);
+	};
+	await send('coach', 'Je garde ?');
+	await send('education', 'Un coût fixe ?');
+	await send('coach', 'Et ensuite ?');
+	assert.deepStrictEqual(sent('coach').map(c => c.path.split('/').pop()), ['turns', 'ack', 'turns', 'ack']);
+	assert.deepStrictEqual(sent('education').map(c => c.path.split('/').pop()), ['turns', 'ack']);
+	const [first, firstAck, second] = sent('coach');
+	assert.deepStrictEqual(Object.keys(first.body).sort(), ['client_turn_id', 'context', 'conversation_key', 'question']);
+	assert.strictEqual(firstAck.body.assistant_turn_id, first.body.client_turn_id);
+	assert.strictEqual(second.body.context, '[ASSISTANT] Réponse Coach à : Je garde ?\n[USER] Je garde ?');  // rien d'Éducation
+	assert.notStrictEqual(first.body.conversation_key, sent('education')[0].body.conversation_key);
+	assertOnlyF2(t.calls);
+});
+
+test('Coach : même texte inséré dans la vue Éducation -> jamais un affichage de Coach', async () => {
+	const { t } = await mountedEducation();
+	const session_id = t.window.localStorage.getItem('oryx_v2_session_coach');
+	const reply = await (await t.window.fetch('/web-chat', { method: 'POST', body: JSON.stringify({ session_id, message: 'Perdue ?' }) })).json();
+	insertElsewhere(t, reply.response);
+	t.window.eval(`addMessage('msgs-education', ${JSON.stringify(reply.response)}, 'assistant', 'coach')`);
+	await new Promise(resolve => setTimeout(resolve, 2300));
+	assert.ok(!t.calls.some(c => c.path.endsWith('/coach/ack') || c.path.endsWith('/education/ack')));
+});
+
+test('/web-chat : une session d\u2019aucune vue connue reste refusée localement', async () => {
 	const t = mount();
 	await waitFor(() => t.demo() && t.demo().isReady());
 	await settle();
 	const before = t.calls.length;
-	t.document.getElementById('input-coach').value = 'Bonjour';
-	t.document.getElementById('send-coach').click();
-	await waitFor(() => t.document.querySelector('#msgs-coach .msg.system'));
-	assert.ok(t.document.querySelector('#msgs-coach .msg.system').textContent.includes('Non raccordé'));
+	const body = JSON.stringify({ session_id: 'inconnue', message: 'Bonjour' });
+	assert.strictEqual((await (await t.window.fetch('/web-chat', { method: 'POST', body })).json()).success, false);
 	assert.strictEqual(t.calls.length, before);
 });
 

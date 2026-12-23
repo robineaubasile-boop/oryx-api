@@ -35,8 +35,15 @@ OPERATING = ("Pourquoi le résultat opérationnel d'une entreprise peut-il dimin
              "d'affaires ?")
 OPERATING_RESERVED = ("Aide-moi à trouver pourquoi le résultat opérationnel d'une entreprise peut diminuer plus "
                       "rapidement que son chiffre d'affaires, mais ne me donne pas la réponse.")
+# J3-E : question de décision posée à Coach ; puis demandes comparables, avant et
+# après, dans Décrypter et dans Éducation.
+COACH_HOLD = ("Velunor a perdu un cinquième de ses clients industriels. Comment raisonner pour décider de ce que je fais de "
+              "ma position ?")
+VELUNOR_THESIS = "Velunor a perdu un cinquième de ses clients industriels : qu'est-ce que cela change pour une thèse d'achat ?"
+NEWS_THESIS = "Comment savoir si une mauvaise nouvelle change vraiment la thèse que j'avais sur une entreprise ?"
 
 _MARGIN = (("C6", ("C6_C@r1",)), (("C4", ("C4_B@r1",)),))
+_THESIS = (("C11", ("C11_B@r1", "C11_C@r1")), ())
 # message -> (intention, opérations, caractéristiques, (cible, supports)) ; None : aucune tâche.
 _REQUESTS = {
     SHOCK: ("unspecified", ("explain_mechanism", "construct_reasoning"),
@@ -50,6 +57,11 @@ _REQUESTS = {
     OPERATING: ("unspecified", ("explain_mechanism",), ("multi_step", "domain_specialized"), _MARGIN),
     OPERATING_RESERVED: ("reasoning_reserved_for_user", ("explain_mechanism", "construct_reasoning"),
                          ("multi_step", "domain_specialized"), _MARGIN),
+    COACH_HOLD: ("unspecified", ("explain_mechanism", "construct_reasoning"),
+                 ("multi_step", "domain_specialized", "user_specific_application"), _MARGIN),
+    VELUNOR_THESIS: ("unspecified", ("explain_mechanism", "construct_reasoning"),
+                     ("multi_step", "domain_specialized", "user_specific_application"), _THESIS),
+    NEWS_THESIS: ("unspecified", ("explain_mechanism",), ("multi_step", "domain_specialized"), _THESIS),
     HORIZON: ("unspecified", ("explain_mechanism",), (), (("C2", ("C2_A@r1",)), ())),
     THANKS: None,
 }

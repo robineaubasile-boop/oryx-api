@@ -101,6 +101,11 @@ services : EducationTurnRecording (livraison pending et contribution
 La finalisation Décrypter lit en plus les aides Éducation affichées et
 inscrit dans private_metadata le motif qui interdit d'évaluer ce tour.
 
+J3-E : ces deux opérations servent aussi Coach. La surface vient de la commande
+(vocabulaire fermé, fixé par la route), choisit la provenance de capture et doit
+être celle de la livraison confirmée. Les aides Coach affichées comptent, comme
+celles d'Éducation, pour un tour Décrypter. Aucune opération nouvelle.
+
 R1 PR 9-C1-B — capacités et contrats communs (F-01) : ce module n'importe
 plus core/authz_f2/_adapters.py (exceptions, sentinelles et contrats dans
 core/authz_f2/_bridge_contracts.py). Chaque opération reçoit une capacité
@@ -966,20 +971,20 @@ def _delivery_request_fingerprint(candidate) -> str:
 
 
 def _help_at_reception(db, user_id: str, operation) -> css.HelpReading:
-    """J3-D3 : aides Éducation affichées quand le message a été REÇU. Une
+    """J3-D3, J3-E : aides Éducation et Coach affichées quand le message a été REÇU. Une
     réponse Décrypter de la conversation confirmée depuis (reprise d'un tour,
     autre onglet) rend le contexte propre du message incertain."""
     conversation_key = operation.candidate.turn.conversation_key
     if css.confirmed_since(db, user_id=user_id, surface=ad.DECRYPTAGE_SURFACE, conversation_key=conversation_key,
                            received_at=operation.received_at):
         return css.HelpReading(exclusion=css.UNCONFIRMED_HELP)
-    return css.displayed_help(db, user_id=user_id, surfaces=(ad.EDUCATION_SURFACE,),
+    return css.displayed_help(db, user_id=user_id, surfaces=ad.CONVERSATION_SURFACES,
                               received_at=operation.received_at)
 
 
 def _attributed_metadata(metadata, operation, help_reading) -> dict:
     """private_metadata historique, plus (J3-D3) la provenance des aides
-    Éducation et les motifs d'exclusion. Rien de cela : dict historique."""
+    Éducation et Coach et les motifs d'exclusion. Rien de cela : dict historique."""
     exclusions = ([css.GUIDED_RESPONSE] if operation.candidate.guided else []) \
         + ([help_reading.exclusion] if help_reading.exclusion is not None else []) \
         + ([css.UNORDERED_TURN] if operation.overtaken else [])
@@ -1122,7 +1127,7 @@ def _read_pedagogical_context(db, user_id: str, operation: PedagogicalContextRea
 
 
 # --------------------------------------------------------------------------
-# J3-D3 : tour Éducation
+# J3-D3, J3-E : tour Éducation ou Coach
 # --------------------------------------------------------------------------
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -1142,9 +1147,10 @@ class EducationTurnRecording:
 class EducationAcknowledgement:
     assistant_turn_id: uuid.UUID
     conversation_key: str
+    surface: str = ad.EDUCATION_SURFACE
 
     def __post_init__(self):
-        c.AcknowledgeEducationDelivery(self.conversation_key, self.assistant_turn_id)  # même contrat fermé
+        c.AcknowledgeEducationDelivery(self.conversation_key, self.assistant_turn_id, self.surface)  # même contrat fermé
 
 
 def _education_view(delivery) -> c.EducationDeliveryView:
@@ -1157,14 +1163,14 @@ def _record_education_turn(db, user_id: str, operation: EducationTurnRecording, 
     contribution. Même tour, autre demande : IDEMPOTENCY_CONFLICT."""
     turn = operation.command
     prepared = ecr.prepare_user_turn(db, user_id=user_id, conversation_key=turn.conversation_key,
-                                     received_at=turn.received_at)
+                                     received_at=turn.received_at, capture=ecr.CAPTURES[turn.surface])
     try:
         delivery, created = ad.claim_delivery(
-            db, user_id=user_id, conversation_key=turn.conversation_key, surface=ad.EDUCATION_SURFACE,
+            db, user_id=user_id, conversation_key=turn.conversation_key, surface=turn.surface,
             source_user_turn_id=turn.client_turn_id, delivery_ordinal=DELIVERY_ORDINAL,
             request_fingerprint=ad.education_request_fingerprint(
                 user_id=user_id, conversation_key=turn.conversation_key, client_turn_id=turn.client_turn_id,
-                question=turn.question, context=turn.context),
+                question=turn.question, context=turn.context, surface=turn.surface),
             visible_content_fingerprint=ad.visible_content_fingerprint(turn.response),
             response_payload={"response": turn.response},
             private_metadata=prepared.private_metadata(turn.task_state, turn.task_offset),
@@ -1185,8 +1191,9 @@ def _acknowledge_education(db, user_id: str, operation: EducationAcknowledgement
                                           conversation_key=operation.conversation_key)
     except ad.AssistantDeliveryNotFound:
         return contracts.ABSENT
-    if delivery.surface != ad.EDUCATION_SURFACE:
-        return contracts.ABSENT  # une livraison Décrypter n'est confirmée que par son ACK attesté
+    if delivery.surface != operation.surface:
+        # Une livraison n'est confirmée que par la route de SA surface ; Décrypter, par son ACK attesté.
+        return contracts.ABSENT
     if delivery.status == ad.PENDING:
         ecr.capture_delivered_response(db, delivery=delivery)
         delivery = ad.acknowledge_locked_delivery(db, delivery=delivery, user_id=user_id)

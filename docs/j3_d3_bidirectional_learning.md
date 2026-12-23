@@ -4,6 +4,9 @@ Démonstration isolée, données exclusivement synthétiques, fournisseurs et é
 dans le vrai chemin F2, **inactif par défaut** : aucune composition de production ne monte la route Éducation ni
 n'active la capture. Aucune migration, aucun privilège SQL supplémentaire.
 
+> **Depuis J3-E** (`docs/j3_e_coach_guidance.md`), les mêmes mécanismes servent Coach : les aides relevées viennent des
+> trois surfaces (attribution `cross-surface-support-v3`). Les règles ci-dessous sont inchangées.
+
 ## Résultat
 
 Même demande Décrypter, mêmes données financières, même niveau déclaré : « Si Velunor perdait un cinquième de ses

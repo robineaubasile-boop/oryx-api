@@ -2145,7 +2145,8 @@ def _record_education_turn(conn, ctx, command, locked):
 
 def _acknowledge_education(conn, ctx, command, locked):
     return _education_delivery(conn, ctx,
-                               bridge.EducationAcknowledgement(command.assistant_turn_id, command.conversation_key))
+                               bridge.EducationAcknowledgement(command.assistant_turn_id, command.conversation_key,
+                                                               command.surface))
 
 
 class SpecError(TypeError):
@@ -2207,7 +2208,7 @@ REGISTRY = MappingProxyType({
     c.AcknowledgeDecryptageDelivery: Spec(c.DECRYPTAGE_MUTATION, _no_business_lock, _acknowledge_delivery),
     # J3-D1 : lecture pédagogique, plan READ inchangé, sans trousseau ni verrou métier.
     c.ReadPedagogicalGuidanceContext: Spec(c.READ, _no_business_lock, _read_pedagogical_context),
-    # J3-D3 : tour et ACK Éducation, plan DECRYPTAGE_MUTATION inchangé (READ
+    # J3-D3 : tour et ACK Éducation (J3-E : ou Coach, même contrat), plan DECRYPTAGE_MUTATION inchangé (READ
     # COMMITTED, profil verrouillé), sans trousseau : aucun jeton à prouver.
     c.RecordEducationTurn: Spec(c.DECRYPTAGE_MUTATION, _no_business_lock, _record_education_turn),
     c.AcknowledgeEducationDelivery: Spec(c.DECRYPTAGE_MUTATION, _no_business_lock, _acknowledge_education),

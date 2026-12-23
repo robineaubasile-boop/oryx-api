@@ -134,7 +134,8 @@ def test_legacy_bundles_keep_their_exact_versions_and_contracts():
     assert (v1.build_d1b_request, v1.validate_d1b, v1.build_d1d_request, v1.validate_d1d) == (
         le.build_evaluator_request, le.validate_local_evaluation_result, cm.build_mapping_request,
         cm.validate_capability_mapping_result)
-    assert rt.SUPPORTED_BUNDLES == (CURRENT_V4, rt.LEGACY_V3_BUNDLE, v2, v1, rt.EDUCATION_V1_BUNDLE)  # J3-D3
+    assert rt.SUPPORTED_BUNDLES == (CURRENT_V4, rt.LEGACY_V3_BUNDLE, v2, v1, rt.EDUCATION_V1_BUNDLE,
+                                    rt.COACH_V1_BUNDLE)  # J3-D3, J3-E
     for pipeline in rt.SUPPORTED_BUNDLES:
         assert set(pipeline.versions) == set(rt.RUN_VERSIONS)
     assert not hasattr(rt, "CURRENT_V2_BUNDLE") and not hasattr(rt, "CURRENT_V3_BUNDLE")

@@ -23,9 +23,9 @@ import json
 
 from core.capability_mapper import SYSTEM_PROMPT_V3 as D1D_SYSTEM
 from core.evaluation_runtime import ProviderError
+from core.local_evaluator import COACH_SYSTEM_PROMPT, EvaluatorRequest
 from core.local_evaluator import SYSTEM_PROMPT_V2 as D1B_SYSTEM
-from core.local_evaluator import EvaluatorRequest
-from tests.demo_f2.simulators import HELP_ON_MOAT
+from tests.demo_f2.simulators import COACH_POINTS, HELP_ON_MOAT, POINTS
 
 MODEL_ID = "oryx-demo-simulated-evaluator"
 
@@ -68,6 +68,32 @@ BRUNO_ERROR = ("La salle perd un quart de ses abonnés, donc son résultat baiss
                "diminuent toujours en même temps que les abonnés.")
 BRUNO_UNCONFIRMED = ("Le loyer ne change pas quand des abonnés partent, donc le résultat de la salle recule plus vite que ses "
                      "ventes.")
+
+# J3-E : réponses aux questions de Coach (simulators.COACH_TASKS). Deux décisions
+# opposées, une incertitude, un critère fourni, un critère choisi, une copie.
+# Alice et Bruno énoncent leur thèse (« j'avais acheté parce que… ») ET ce qui la
+# ferait tomber : C11_A et C11_B. L'incertitude et le critère fourni n'énoncent pas
+# de thèse : C11_B seule. C'est le moteur qui en tire, ou non, un stade.
+ALICE_KEEPS = ("Je garde, pour l'instant. J'avais acheté parce que l'industrie signe des contrats longs. Si ces clients ont fermé "
+               "leurs usines, les autres restent liés et mon idée tient. S'ils sont partis chez un concurrent moins cher, elle "
+               "tombe, même si le cours remonte demain. Je regarderai donc combien de contrats sont reconduits au prochain "
+               "rapport.")
+BRUNO_REDUCES = ("Moi, je réduis. J'avais acheté pour des ventes régulières, et perdre autant de clients d'un coup touche exactement "
+                 "cela ; ce n'est pas une secousse du cours. Je ne sors pas entièrement, car les contrats publics n'ont pas "
+                 "bougé : s'ils reculaient aussi, je vendrais le reste.")
+BRUNO_UNDECIDED = ("Je ne tranche pas encore, et je peux dire pourquoi. J'ignore si ces clients payaient plus que la moyenne. S'ils "
+                   "pesaient peu, ma raison d'acheter est intacte ; s'ils portaient l'essentiel du bénéfice, elle disparaît. "
+                   "Tant que ce détail n'est pas publié, conclure serait deviner.")
+BRUNO_WRONG = ("Un cinquième de clients en moins, donc un cinquième de bénéfice en moins, pas plus : les dépenses baissent toujours "
+               "autant que les ventes. Je garde.")
+CHLOE_GIVEN = ("S'il baisse, c'est que d'autres clients partent aussi, donc ma raison d'avoir acheté tient moins bien.")
+CHLOE_UNSURE = "Je ne sais pas."
+CHLOE_COPY = "si l'hypothèse tombe, la raison d'acheter n'existe plus, même si l'entreprise reste solide."
+# Exercice d'Éducation (EXERCISE_REVENUE) résolu avec une idée lue dans Coach (COACH_POINTS).
+BRUNO_FROM_COACH = ("Ça dépend de ce que ce client achetait. S'il commandait deux nettoyages par jour, l'agence perd bien plus d'un "
+                    "dixième de ses ventes ; s'il venait une fois par mois, presque rien. Je multiplierais ses passages par son "
+                    "tarif avant de répondre.")
+THESIS_HELP, COACH_VOLUME_HELP = "la raison d'acheter n'existe plus", "Ce qui compte pour ta décision est ce qu'ils achetaient"
 FIXED_COSTS_HELP, BIG_CLIENT_HELP = "les coûts fixes restent", "un grand site compte plus qu'un petit"
 
 
@@ -125,6 +151,31 @@ JUDGEMENTS = {
         "evidence_strength": "medium", "contradiction_scope": "application", "error_type": "conceptual",
         "stage_basis": None, "capabilities": {"C6_C": [0]},
         "observation_text": "Suppose que toutes les dépenses suivent l'activité."},
+    ALICE_KEEPS: _supportive(
+        "C11", "hypothesize", contextualized=True, substantive=True, mechanism=True, strength="strong",
+        text="Choisit elle-même l'hypothèse qui porte sa thèse, dit ce qui la ferait tomber et l'indice à surveiller.",
+        capabilities={"C11_A": [0, 1], "C11_B": [0, 1], "C11_C": [0, 1]}),
+    BRUNO_REDUCES: _supportive(
+        "C11", "connect", contextualized=True, substantive=True, mechanism=True, strength="strong",
+        text="Relie la perte de clients à sa raison d'acheter et fixe ce qui le ferait sortir entièrement.",
+        capabilities={"C11_A": [0, 1], "C11_B": [0, 1], "C11_C": [0, 1]}, support=("guided", THESIS_HELP)),
+    BRUNO_UNDECIDED: _supportive(
+        "C11", "hypothesize", contextualized=True, substantive=True, mechanism=True,
+        text="Explique quelle information manque, pourquoi elle est décisive et ce qu'elle changerait.",
+        capabilities={"C11_B": [0, 1]}, support=("hinted", THESIS_HELP)),
+    CHLOE_GIVEN: _supportive(
+        "C11", "explain", contextualized=True, substantive=False, mechanism=True,
+        text="Explique l'effet d'un critère fourni par Oryx sur sa raison d'acheter.",
+        capabilities={"C11_B": [0]}),
+    BRUNO_WRONG: {
+        "competency_code": "C6", "action": "interpret", "elicitation_mode": "prompted", "polarity": "contradictory",
+        "evidence_strength": "medium", "contradiction_scope": "application", "error_type": "conceptual",
+        "stage_basis": None, "capabilities": {"C6_C": [0]},
+        "observation_text": "Suppose que les dépenses baissent toujours autant que les ventes."},
+    BRUNO_FROM_COACH: _supportive(
+        "C4", "interpret", contextualized=True, substantive=True, mechanism=True,
+        text="Estime la perte de ventes par ce que le client achetait plutôt que par le nombre de clients.",
+        capabilities={"C4_B": [0, 1]}, support=("guided", COACH_VOLUME_HELP)),
     BRUNO_UNCONFIRMED: _supportive(  # jamais atteint : l'événement est exclu avant l'évaluateur
         "C6", "interpret", contextualized=True, substantive=True, mechanism=True, strength="strong",
         text="Applique l'effet des coûts fixes à la salle de sport.", capabilities={"C6_C": [0, 1]}),
@@ -138,6 +189,12 @@ def _holding(text, contribution, supports) -> str | None:
     return next((token for token in contribution["support_before"] if text in supports[token]), None)
 
 
+def _copied_competency(text) -> str:
+    if text in HELP_ON_MOAT or text in COACH_POINTS["Moteur de revenus"][1]:
+        return "C4"
+    return "C11" if text in POINTS["Risques, hypothèses critiques & falsifiabilité"][1] else "C6"
+
+
 def _d1b(data) -> dict:
     payload = data["evaluation_input"]
     supports = {s["support_token"]: s["visible_content"] for s in payload["support_catalog"]}
@@ -147,7 +204,8 @@ def _d1b(data) -> dict:
         copied, level = support is not None, "none"
         if copied:
             level = "answer_given"
-            judgement = {"competency_code": "C4" if contribution["text"] in HELP_ON_MOAT else "C6", "action": "explain", "elicitation_mode": "prompted",
+            judgement = {"competency_code": _copied_competency(contribution["text"]), "action": "explain",
+                         "elicitation_mode": "prompted",
                          "polarity": "supportive", "evidence_strength": "weak", "contradiction_scope": None,
                          "error_type": None, "observation_text": COPIED_TEXT,
                          "stage_basis": {"contextualized_use": False,
@@ -198,7 +256,7 @@ class SimulatedEvaluator:
 
     def complete(self, request: EvaluatorRequest) -> str:
         self.calls += 1
-        answer = {D1B_SYSTEM: _d1b, D1D_SYSTEM: _d1d}.get(request.system)
+        answer = {D1B_SYSTEM: _d1b, COACH_SYSTEM_PROMPT: _d1b, D1D_SYSTEM: _d1d}.get(request.system)
         if answer is None:
             raise ProviderError("prompt inconnu du fournisseur simulé")
         return json.dumps(answer(json.loads(request.user)), ensure_ascii=False)

@@ -148,6 +148,9 @@ IMPORT_MATRIX = {
                                               "core.authz_f2.principal",
                                               "core.authz_f2.runner", "core.education_engine",
                                               "core.pedagogie_library"},
+    # J3-E : ce qui distingue Coach d'Éducation (pur) ; moteur Coach historique inchangé.
+    "core/authz_f2/coach_generation.py": {"core.authz_f2.education_capture", "core.authz_f2.education_generation",
+                                          "core.coach_engine"},
     "core/authz_f2_http/education.py": {"core.auth_f2_http.routes", "core.authz_f2.decryptage_fingerprint",
                                         "core.authz_f2.commands", "core.authz_f2.decryptage_guidance",  # J3-D3 : + commandes, principal
                                         "core.authz_f2.education_generation", "core.authz_f2.principal",
@@ -170,7 +173,8 @@ IMPORT_MATRIX = {
                                        "core.authz_f2_http.routes", "core.authz_f2.portfolio_fingerprint",
                                        "core.authz_f2_http.portfolio", "core.authz_f2_http.consultation",
                                        "core.authz_f2_http.decryptage",
-                                       "core.authz_f2_http.education"},  # J3-D2
+                                       "core.authz_f2_http.education",  # J3-D2
+                                       "core.authz_f2.coach_generation", "core.authz_f2.education_generation"},  # J3-E
     # R1 PR 9-C3 : orchestration HTTP Décrypter isolée — mêmes primitives HTTP
     # F2 que les routes personnelles, commandes et vues fermées B1 / C1-B / C2,
     # orchestrateur B2 (construit avec le runner de la composition) ; ni

@@ -130,4 +130,5 @@ Chaque démonstration se connecte deux fois par personne ; F2 limite les codes �
   précédent (« et dans ce cas ? ») peut être mal classée.
 - Deux tours Éducation simultanés au plus par instance, sans quota par utilisateur : à décider avant une
   activation, comme le modèle (celui de Décrypter est réutilisé), le coût et la latence réels.
-- Coach partage `/web-chat` dans web-v2 : il reste refusé localement par l'adaptateur de démonstration.
+- Coach partage `/web-chat` dans web-v2. Depuis J3-E (`docs/j3_e_coach_guidance.md`), l'adaptateur de démonstration
+  l'envoie à ses propres routes.

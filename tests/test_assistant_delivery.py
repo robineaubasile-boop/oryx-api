@@ -132,7 +132,7 @@ def test_versions_and_constants_are_explicit():
     assert ad.ASSISTANT_DELIVERY_SCHEMA_VERSION == "assistant-delivery-v1"
     assert ad.DECRYPTAGE_REQUEST_FINGERPRINT_SCHEMA_VERSION == "decryptage-request-fingerprint-v2"
     assert ad.DECRYPTAGE_SURFACE == "decryptage"
-    assert ad.SUPPORTED_SURFACES == ("decryptage", "education")  # J3-D3
+    assert ad.SUPPORTED_SURFACES == ("decryptage", "education", "coach")  # J3-D3, J3-E
     assert (ad.PENDING, ad.DELIVERED) == ("pending", "delivered")
     assert ad.TURN_UNIQUE_CONSTRAINT == "uq_assistant_deliveries_turn_ordinal"
     assert dp.DECRYPTAGE_STEP_MARKERS == STEPS
@@ -409,7 +409,7 @@ def test_progress_refuses_steps_outside_the_closed_vocabulary_before_db():
 # --- validation structurelle avant tout accès à la base ---------------------
 
 INVALID_CLAIMS = [
-    {"surface": "coach"}, {"surface": "Decryptage"}, {"surface": ""}, {"surface": None},
+    {"surface": "checklist"}, {"surface": "Decryptage"}, {"surface": ""}, {"surface": None},
     {"delivery_ordinal": 0}, {"delivery_ordinal": -1}, {"delivery_ordinal": True}, {"delivery_ordinal": 1.0},
     {"user_id": ""}, {"user_id": None}, {"conversation_key": " "}, {"conversation_key": "a\x00"},
     {"source_user_turn_id": str(TURN)}, {"source_user_turn_id": None},

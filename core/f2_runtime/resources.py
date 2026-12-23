@@ -168,10 +168,14 @@ class F2Resources:
     défaut, sous exactement les mêmes règles que guidance.
 
     education_capture (J3-D3) : True enregistre les tours Éducation et capture
-    les tâches ; False par défaut, mêmes règles, sans effet sans education."""
+    les tâches ; False par défaut, mêmes règles, sans effet sans education.
+
+    coach (J3-E) : True monte les routes Coach facultatives ; False par défaut,
+    mêmes règles. education_capture vaut alors pour les deux surfaces : une aide
+    affichée par l'une ne peut pas rester inconnue de l'autre."""
 
     __slots__ = ("engine", "supabase", "mailer", "eodhd", "fmp", "claude", "guidance", "education",
-                 "education_capture", "_owner")
+                 "education_capture", "coach", "_owner")
 
     def __init__(self, owner: ResourceOwner, **resources):
         self._owner = owner
@@ -180,6 +184,7 @@ class F2Resources:
         self.guidance = resources.get("guidance")
         self.education = resources.get("education") is True
         self.education_capture = resources.get("education_capture") is True
+        self.coach = resources.get("coach") is True
 
     def __repr__(self) -> str:
         return "F2Resources(<private>)"
