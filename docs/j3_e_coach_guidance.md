@@ -83,6 +83,7 @@ sont inchangées.
 | Une demande de décision n'est ni preuve ni contradiction | sans question de Coach affichée, aucun événement ; sinon l'évaluateur ne retient rien |
 | Deux conclusions peuvent être également solides | doctrine d'évaluation ; articulation : ne jamais juger une décision parce qu'elle diffère |
 | Critère fourni ≠ critère choisi | la question affichée est transmise à l'évaluateur ; le critère fourni ne compte pas comme sélection |
+| Aucune aide connue ≠ autonomie | un critère absent des aides n'est pas présumé venir de l'utilisateur ; seul le travail visible dans ses messages (justifier, adapter, relier, en tirer une condition) est crédité (prompt `coach-t3-prompt-bundle-v2`) |
 | Information financière ≠ aide au raisonnement | doctrine d'évaluation |
 | Travail propre distinct du raisonnement d'Oryx | aides affichées transmises avec leur surface ; copie sans crédit |
 | Incertitude argumentée admissible | doctrine d'évaluation ; « je ne sais pas » seul n'est rien |
@@ -101,7 +102,7 @@ sont inchangées.
 | Demande directe de décision, approbation, navigation, « Je ne sais pas » | aucune observation |
 | Recopie d'Oryx | sans stade, « réponse fournie par Oryx », reçue **dans Décrypter** : aucun crédit |
 | Critère fourni par Coach | C11 compréhension |
-| Critère choisi, conclut « garder » (Alice) | C11 application, sans aide |
+| Critère choisi, conclut « garder » (Alice) | C11 application, aucune aide connue utilisée |
 | Critère choisi, conclut « réduire » (Bruno) | C11 application, explication reçue dans Décrypter |
 | Incertitude argumentée (Bruno) | C11 application, indice reçu dans Décrypter |
 | Se trompe (Bruno) | C6 contradictoire ; son état C6 reste « application » |
@@ -139,7 +140,21 @@ Coach. Preuves dans `tests/test_coach_capture.py`, sur PostgreSQL :
 | Aide non confirmée ailleurs | `…an_unconfirmed_reply_elsewhere_excludes_the_reasoning` |
 | Aide d'un autre utilisateur | `…help_never_crosses_users` |
 | Provenance altérée | `…any_provenance_gap_is_refused` |
+| Même raisonnement répété dans deux surfaces | `…the_same_reasoning_repeated_on_two_surfaces_earns_nothing_more` |
 | Attribution enregistrée avant Coach | `…an_attribution_recorded_before_coach_stays_readable` |
+
+### Le même raisonnement, deux fois
+
+La même tâche est posée dans Éducation et dans Coach, et l'utilisateur y donne le même texte. Six variantes, par le
+vrai chemin capture → évaluation → inférence → consignes : les deux ordres, avec un raisonnement complet, un
+raisonnement partiel, et un raisonnement partiel que l'évaluateur juge différemment d'une surface à l'autre.
+
+Les deux épisodes sont enregistrés, chacun avec sa provenance. Le stade, le statut des acquis et les consignes de
+Décrypter restent ceux du premier. Aucun fait d'indépendance, de remobilisation ou de durabilité n'apparaît :
+l'indépendance est notée « non établie », et deux moitiés d'un même raisonnement ne se complètent pas. Une seule
+chose change : la note descriptive de confiance passe d'« un seul épisode » à « épisodes positifs distincts ». Le
+besoin de confirmation perd alors le motif « un seul épisode », mais reste ouvert, car l'indépendance n'est pas
+établie. Les règles existantes suffisent ; aucune n'a été modifiée.
 
 L'exclusion `guided_response` de Décrypter personnalisé est **conservée**. L'aide de Coach y est donc prouvée par les
 tests, sur des tours ordinaires, et non par la démonstration, où Décrypter est personnalisé.
@@ -190,6 +205,10 @@ Dans Chromium, sur une autre base fraîche : `up`, `pedagogy`, puis `coach-brows
 - Coach réutilise le modèle configuré pour Décrypter ; coût, latence et quotas réels sont à décider.
 - Une réponse non confirmée sur **une** surface exclut pendant 24 heures les productions des **trois**.
 - Un même texte envoyé à deux surfaces fait deux tours distincts : chacun n'est évalué que si une tâche y était
-  affichée, mais aucune règle ne rapproche les deux textes.
+  affichée. Aucune règle ne rapproche les deux textes ; la répétition n'apporte simplement aucun crédit de plus.
+- **Après une erreur, une répétition peut rétablir un stade.** Si des contradictions fortes ont fait baisser un stade, une
+  nouvelle démonstration jugée « strong » le rétablit, même avec un raisonnement déjà donné ; jugée « medium », non.
+  C'est la règle commune existante (démonstration exceptionnellement diagnostique) : elle rétablit, sans dépasser le
+  stade antérieur (`tests/test_pedagogical_orchestrator.py`). Non modifiée, à arbitrer.
 - Les autres limites de J3-D3 demeurent (fenêtre de 24 heures, « affiché » = inséré dans la page, copie littérale,
   synchronisation des horloges) : `docs/j3_d3_bidirectional_learning.md`.

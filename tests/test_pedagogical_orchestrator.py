@@ -178,6 +178,22 @@ def test_pg_repetition_and_unassessed_relations_never_raise_a_stage(Sessions, ta
     assert _stages(Sessions) == {"C4": "discovery"}
 
 
+@pytest.mark.parametrize("strength, final", [("medium", "discovery"), ("strong", "application")])
+def test_pg_repetition_after_errors_restores_at_most_the_former_stage(Sessions, taxonomy, strength, final):  # noqa: F811
+    """Règle T6 existante, constatée ici (J3-E) : après des contradictions fortes,
+    refaire la même démonstration ne rétablit le stade que si elle est jugée
+    « strong » (diagnostique), et jamais au-delà du stade antérieur."""
+    release_id, m = taxonomy
+    same = app(m["C11_A"], m["C11_B"], m["C11_C"], competency_code="C11", evidence_strength=strength)
+    seen = []
+    for spec in (same, *(contra(m["C11_A"], m["C11_B"], competency_code="C11", evidence_strength="strong",
+                                contradiction_scope=scope) for scope in ("application", "comprehension")), same):
+        _t3(Sessions, release_id, spec)
+        _refresh(Sessions)
+        seen.append(_stages(Sessions)["C11"])
+    assert seen == ["application", "comprehension", "discovery", final]
+
+
 def test_pg_support_level_alone_never_caps_a_stage(Sessions, taxonomy):  # noqa: F811
     """T5 / T6 n'utilisent pas support_level comme plafond. La contradiction
     « réponse fournie, aucun travail propre, stade démontré » est refusée en

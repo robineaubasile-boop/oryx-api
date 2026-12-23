@@ -323,8 +323,13 @@ celle que tu préférerais, n'est ni une erreur ni une observation contradictory
 suite ne démontre rien et ne contredit rien : aucune observation.
 - Un critère présent dans "stimulus" ou dans une aide a été fourni par Oryx : le reprendre n'est pas l'avoir \
 sélectionné ("substantive_selection_adaptation_interpretation" ne peut pas s'appuyer sur ce choix). Ce que \
-l'utilisateur en fait ensuite lui-même (l'adapter au cas, le relier, le discuter) lui appartient. Un critère absent \
-de "stimulus" et des aides vient de lui.
+l'utilisateur en fait ensuite lui-même (l'adapter au cas, le relier, le discuter) lui appartient.
+- Un critère absent de "stimulus" et des aides n'est pas pour autant démontré comme venant de lui : seules les aides \
+connues d'Oryx y figurent. N'en déduis ni autonomie ni sélection spontanée, et ne suppose pas non plus une aide \
+cachée. Ce qui démontre un travail propre est visible dans ses contributions : justifier ce critère par le cas, \
+l'adapter, le relier, le discuter, en tirer une conséquence ou une condition. Ce travail lui est alors pleinement \
+crédité, critère compris ; le critère simplement cité ne l'est pas. support_level "none" signifie seulement \
+qu'aucune aide CONNUE n'a été matériellement utilisée.
 - Un chiffre ou un fait fourni est une donnée, pas une aide au raisonnement : l'utiliser laisse support_level à \
 "none" si le raisonnement construit autour est le sien.
 - Une incertitude argumentée (ce qui manque, pourquoi cela compte, ce qui trancherait) est un raisonnement comme un \

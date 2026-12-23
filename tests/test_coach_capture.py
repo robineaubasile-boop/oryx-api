@@ -32,6 +32,7 @@ from core.authz_f2 import education_capture as ecap
 from core.authz_f2 import education_generation as edu
 from core.authz_f2_http.education import EducationHttpConfig
 from core.authz_f2_http.isolated import PersonalHttpConfigError, build_isolated_personal_app
+from core.adaptation_state import load_adaptation_state
 from core.coach_engine import build_system_prompt
 from core.f2_runtime import resources
 from core.pedagogie_library import lookup_method
@@ -42,7 +43,8 @@ from tests.authz_f2_pr9b2_support import MODEL, FakeClock
 from tests.authz_f2_pr9c1b_support import REPLY_MOAT
 from tests.authz_f2_pr9c1b_support import schema  # noqa: F401 — fixture
 from tests.authz_f2_support import USER_A, USER_B
-from tests.demo_f2.guidance_classifiers import OPERATING
+from tests.demo_f2 import pedagogy_evaluator as judge
+from tests.demo_f2.guidance_classifiers import OPERATING, VELUNOR_THESIS
 from tests.demo_f2.pedagogy import evaluate
 from tests.demo_f2.pedagogy_evaluator import SimulatedEvaluator
 from tests.f2_http_support import ORIGIN, csrf_keyring
@@ -69,7 +71,8 @@ from tests.test_education_capture import (
 )
 from tests.test_education_guidance import alice, bruno, engine, env, refused, Sessions  # noqa: F401 — fixtures
 from tests.test_migration_0002_analysis_sessions import pg_url  # noqa: F401 — fixture
-from tests.test_pedagogical_guidance import _costs, _dump, _learn, _revenue
+from tests.test_pedagogical_guidance import _ask, _costs, _dump, _learn, _revenue
+from tests.test_pedagogical_orchestrator import _refresh
 from tests.test_pedagogical_orchestrator import taxonomy  # noqa: F401 — fixture
 
 TURNS, ACK = "/api/v2/me/coach/turns", "/api/v2/me/coach/ack"
@@ -156,9 +159,13 @@ def test_the_texts_added_to_coach_never_ask_for_a_conclusion():
 def test_the_coach_doctrine_is_added_to_the_common_prompt_and_removes_nothing():
     assert le.COACH_SYSTEM_PROMPT.replace(le.COACH_RULES + "\n\n", "") == le.SYSTEM_PROMPT_V2
     for rule in ("Il n'existe aucune conclusion attendue", "Demander une décision", "a été fourni par Oryx",
+                 "n'est pas pour autant démontré comme venant de lui", "N'en déduis ni autonomie ni sélection spontanée",
+                 "ne suppose pas non plus une aide cachée", "pleinement crédité, critère compris",
                  "est une donnée, pas une aide au raisonnement", "Une incertitude argumentée",
                  "signaux de comportement", "au plus UNE compétence secondaire"):
         assert rule in le.COACH_RULES, rule
+    assert "vient de lui" not in le.COACH_RULES  # aucune aide connue ne vaut pas autonomie démontrée
+    assert rt.COACH_V1_BUNDLE.versions["prompt_spec_version"] == "coach-t3-prompt-bundle-v2"
 
 
 def test_versions_and_keys_are_the_same_on_both_sides_and_unique_per_surface():
@@ -455,3 +462,67 @@ def test_pg_the_worker_evaluates_a_coach_event_once_under_the_coach_contract(coa
     (seen,) = env.rows("SELECT support_level, local_stage FROM pedagogical_observations")
     assert (seen["support_level"], seen["local_stage"]) == ("answer_given", "none")
     assert evaluate(Sessions, cutoff, provider) == 0
+
+
+# --------------------------------------------------------------------------
+# Même raisonnement répété, pour la même tâche, dans deux surfaces
+# --------------------------------------------------------------------------
+
+def _facts(claim) -> set:
+    """Faits de confiance d'une claim : lecture descriptive, jamais un crédit."""
+    if claim.confidence_profile is None:
+        return set()
+    return {fact["code"] for dimension in ("independence", "temporal_validation")
+            for fact in claim.confidence_profile[dimension]["facts"]}
+
+
+def _credit(competency) -> tuple:
+    """Tout ce qui vaut acquis : stade, puis statut, base et périmètre de chaque stade."""
+    return competency.current_stage, [(claim.stage, claim.status, claim.basis_mode, claim.mastery_assessment,
+                                       set(claim.represented_capability_definition_ids)) for claim in competency.claims]
+
+
+INDEPENDENCE_CREDITS = {"independence_evidence_present", "independent_remobilization_present", "durability_evidence_present"}
+
+
+@pytest.mark.parametrize("first", ["education", "coach"])
+@pytest.mark.parametrize("text, codes, stage", [
+    (judge.ALICE_KEEPS, None, "application"),                     # déjà complet : pas de stade supérieur
+    (judge.CHLOE_GIVEN, None, "discovery"),                       # partiel : deux fois la même moitié
+    (judge.CHLOE_GIVEN, ("C11_A", "C11_B"), "discovery")])        # jugé différemment : deux moitiés d'un seul raisonnement
+def test_pg_the_same_reasoning_repeated_on_two_surfaces_earns_nothing_more(  # noqa: F811
+        surfaces, alice, env, taxonomy, Sessions, monkeypatch, first, text, codes, stage):  # noqa: F811
+    order = list(zip(("education", "coach"), surfaces, strict=True))
+    order = order if first == "education" else order[::-1]
+    cutoff, provider, seen = datetime.now(timezone.utc) - timedelta(days=1), SimulatedEvaluator(), []
+    task = f"Compare avec ta thèse.\n<!--ORYX_TASK:new-->\n{TASK}"
+    for index, (name, surface) in enumerate(order):
+        surface.shown(alice, "Pose-moi une question.", task, conv=f"conv-{name}")
+        surface.shown(alice, text, DONE, conv=f"conv-{name}")
+        if codes:
+            described = judge.JUDGEMENTS[text]["observation_text"]
+            monkeypatch.setitem(judge._CAPABILITIES, described, {codes[index]: [0]})
+        assert evaluate(Sessions, cutoff, provider) == 1
+        assert _refresh(Sessions, USER_A) == {"C11": "inferred"}
+        with Sessions() as db:
+            (state,) = load_adaptation_state(db, user_id=USER_A).competencies
+        seen.append((state, _ask(Sessions, VELUNOR_THESIS, USER_A)))
+    (once, before), (twice, after) = seen
+    # Deux épisodes réellement évalués, dans leur propre provenance...
+    rows = env.rows("SELECT e.event_origin, o.support_level FROM pedagogical_observations o "
+                    "JOIN observation_evaluation_runs r ON r.id = o.evaluation_run_id JOIN cognitive_events e ON e.id = r.event_id")
+    assert sorted(tuple(dict(row).values()) for row in rows) == [("coach", "none"), ("education", "none")]
+    # ... mais ni stade, ni base, ni indépendance, ni consigne de plus.
+    assert once.current_stage == twice.current_stage == stage
+    if not codes:
+        assert _credit(once) == _credit(twice)
+    assert [(c.stage, c.status) for c in once.claims] == [(c.stage, c.status) for c in twice.claims]
+    for claim in twice.claims:
+        assert not _facts(claim) & INDEPENDENCE_CREDITS, claim.stage
+    assert any("independence_not_established" in _facts(claim) for claim in twice.claims)
+    assert after == before
+    (need,) = twice.validation_needs  # une confirmation en contexte indépendant reste attendue
+    assert (need.intent, need.target_stage, need.reason_codes) == (
+        "confirmation", stage, ("independence_not_established_on_current_basis",))
+    for table in ("observation_dependencies", "observation_transfers", "observation_revalidations"):
+        assert env.rows(f"SELECT count(*) AS n FROM {table}")[0]["n"] == 0

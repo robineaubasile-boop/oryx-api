@@ -268,7 +268,7 @@ COACH_V1_BUNDLE = EvaluationRuntimeBundle(
                                "normalization_version": "coach-normalization-v1",
                                "evaluation_schema_version": "coach-evaluation-schema-v1",
                                "evaluator_version": "coach-local-evaluation-pipeline-v1",
-                               "prompt_spec_version": "coach-t3-prompt-bundle-v1"}),
+                               "prompt_spec_version": "coach-t3-prompt-bundle-v2"}),
     build_d1b_request=build_coach_evaluator_request,
     validate_d1b=validate_coach_evaluation_result,
     build_d1d_request=CURRENT_V4_BUNDLE.build_d1d_request,
