@@ -162,7 +162,10 @@ Dans Chromium, sur une autre base fraîche : `up`, `pedagogy`, puis `coach-brows
 - Démonstrations sur bases fraîches : `coach` 31, `coach-browser` 18 + 6 contrôles réussis.
 - Non-régression : `check` 61, `browser` 34, `pedagogy` 20, `guidance` 15, `decrypter` 17, `decrypter-browser` 9,
   `education` 18, `education-browser` 11, `bidirectional` 27, `bidirectional-browser` 11 + 4, tous réussis.
-- Tests web : 89 réussis. Suite Python complète : voir la CI du commit.
+- Tests web : 89 réussis.
+- Suite Python complète, en local (PostgreSQL 16, quatre bases) : 16 591 réussis, 87 échecs, 7 ignorés. Les 87 échecs
+  sont tous dans `tests/test_v0_t08_a3.py` : une autre série locale utilisait encore la même base. Rejoué seul sur ce
+  même cluster, le fichier passe entièrement (191). La CI (PostgreSQL 16 et 18, migrations) n'a pas été lancée.
 
 ## Écarts et dette à arbitrer
 
