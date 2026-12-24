@@ -25,6 +25,7 @@ from tests.demo_f2 import network_guard
 
 network_guard.install()
 
+import atexit  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
 import re  # noqa: E402
@@ -392,6 +393,7 @@ def main() -> int:
 
     # Cas E. Deux processus, deux personnes, plusieurs observations -----------------------------------------------
     second = start_automation(ORYX_DEMO_AUTOMATION="second")
+    atexit.register(second.terminate)  # sans automation.pid : `down` ne la connaît pas, même si le scénario échoue
     wait_for(lambda: "second_instance" in automation_log(), "second processus")
     pair, errors = ("bruno", "emile"), []
 
