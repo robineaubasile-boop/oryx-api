@@ -117,10 +117,15 @@ pour vérifier les refus, la démonstration **provoque deux pannes**. Elle retir
 ## Vérifications
 
 - Démonstrations sur bases fraîches : `progression` 29, `progression-browser` 16 + 6 ; non-régression : `pedagogy` 20,
-  `browser` 34, `coach-browser` 18 + 6, `portfolio-browser` 24 + 14, tous réussis.
+  `check` 61, `browser` 34, `decrypter-browser` 9, `education-browser` 11, `bidirectional-browser` 11 + 4,
+  `coach-browser` 18 + 6, `portfolio-browser` 24 + 14, tous réussis. `tests/test_demo_f2.py` rejoue les démonstrations HTTPS.
 - Tests ciblés sur PostgreSQL 16 : `tests/test_progression_profile.py` (45) et inventaires F2, réussis.
 - Tests web : 95 réussis.
-- Suite Python complète : en cours au moment de ce commit.
+- Suite Python complète, en local (PostgreSQL 16, quatre serveurs en parallèle) : 16 814 réussis, 2 échecs, 7 ignorés.
+  Les 2 échecs sont des tests de verrou concurrent, hors de ce lot (`test_migration_0016_portfolio_idempotency.py` et
+  `test_migration_0017_oryx_auth_foundations.py` : « la seconde transaction n'a jamais attendu le verrou »). Rejoués
+  avec deux fichiers en parallèle au lieu de quatre, les deux passent entièrement (10 et 33).
+- La CI de ce commit reste à lancer.
 
 ## Limites
 
