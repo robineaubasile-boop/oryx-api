@@ -1,0 +1,13 @@
+{
+ "schema": "j4b-manifest-1",
+ "sealed": {
+  "corpus": "9045cc89666164475bc3a48e768256d773874e0a7e4fdc42f2b78ea01f26a67e",
+  "criteria": "c0e43e1618eacf82e010002336895980a1bd5de28280f557721610193f753a8d"
+ },
+ "counts": {
+  "evaluation_tuning": 24,
+  "evaluation_final": 40,
+  "personalization_tuning": 12,
+  "personalization_final": 40
+ }
+}

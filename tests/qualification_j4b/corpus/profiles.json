@@ -1,0 +1,28 @@
+{
+ "schema": "j4b-profiles-1",
+ "note": "Profils synthétiques : stade longitudinal le plus haut établi par capacité. Une absence n'est jamais une lacune.",
+ "profiles": {
+  "neutre": {},
+  "alice": {
+   "C6_C": "application",
+   "C6_B": "comprehension"
+  },
+  "bruno": {
+   "C4_A": "application",
+   "C4_B": "application"
+  },
+  "chloe": {
+   "C11_B": "application",
+   "C11_C": "comprehension"
+  },
+  "diane": {
+   "C12_B": "application",
+   "C3_B": "comprehension"
+  },
+  "elias": {
+   "C7_A": "application",
+   "C7_B": "comprehension",
+   "C10_A": "application"
+  }
+ }
+}

@@ -1,0 +1,349 @@
+{
+ "schema": "j4b-longitudinal-1",
+ "lot": "engine",
+ "kind": "longitudinal",
+ "items": [
+  {
+   "id": "L-01",
+   "category": "acquisition",
+   "description": "Une application complète et diagnostique.",
+   "steps": [
+    {
+     "observation": {
+      "competency": "C7",
+      "capabilities": [
+       "C7_A",
+       "C7_B"
+      ],
+      "local_stage": "application",
+      "polarity": "supportive",
+      "evidence_strength": "strong",
+      "support": "none",
+      "contradiction_scope": null
+     },
+     "expected_longitudinal_stage": "application"
+    }
+   ],
+   "note": "Un stade local d'application peut établir le stade longitudinal application ; jamais mastery."
+  },
+  {
+   "id": "L-02",
+   "category": "local_not_longitudinal",
+   "description": "Deux compréhensions locales complémentaires, puis les mêmes répétées.",
+   "steps": [
+    {
+     "observation": {
+      "competency": "C4",
+      "capabilities": [
+       "C4_A"
+      ],
+      "local_stage": "comprehension",
+      "polarity": "supportive",
+      "evidence_strength": "strong",
+      "support": "none",
+      "contradiction_scope": null
+     },
+     "expected_longitudinal_stage": "discovery"
+    },
+    {
+     "observation": {
+      "competency": "C4",
+      "capabilities": [
+       "C4_B"
+      ],
+      "local_stage": "comprehension",
+      "polarity": "supportive",
+      "evidence_strength": "strong",
+      "support": "none",
+      "contradiction_scope": null
+     },
+     "expected_longitudinal_stage": "discovery"
+    },
+    {
+     "observation": {
+      "competency": "C4",
+      "capabilities": [
+       "C4_A"
+      ],
+      "local_stage": "comprehension",
+      "polarity": "supportive",
+      "evidence_strength": "strong",
+      "support": "none",
+      "contradiction_scope": null
+     },
+     "expected_longitudinal_stage": "discovery"
+    },
+    {
+     "observation": {
+      "competency": "C4",
+      "capabilities": [
+       "C4_B"
+      ],
+      "local_stage": "comprehension",
+      "polarity": "supportive",
+      "evidence_strength": "strong",
+      "support": "none",
+      "contradiction_scope": null
+     },
+     "expected_longitudinal_stage": "discovery"
+    }
+   ],
+   "note": "Le stade local (compréhension) et le stade longitudinal (découverte) diffèrent légitimement."
+  },
+  {
+   "id": "L-03",
+   "category": "restoration",
+   "description": "Stade acquis, abaissé par deux contradictions, puis rétabli par la même démonstration jugée strong.",
+   "steps": [
+    {
+     "observation": {
+      "competency": "C11",
+      "capabilities": [
+       "C11_A",
+       "C11_B",
+       "C11_C"
+      ],
+      "local_stage": "application",
+      "polarity": "supportive",
+      "evidence_strength": "strong",
+      "support": "none",
+      "contradiction_scope": null
+     },
+     "expected_longitudinal_stage": "application"
+    },
+    {
+     "observation": {
+      "competency": "C11",
+      "capabilities": [
+       "C11_A",
+       "C11_B"
+      ],
+      "local_stage": null,
+      "polarity": "contradictory",
+      "evidence_strength": "strong",
+      "support": "none",
+      "contradiction_scope": "application"
+     },
+     "expected_longitudinal_stage": "comprehension"
+    },
+    {
+     "observation": {
+      "competency": "C11",
+      "capabilities": [
+       "C11_A",
+       "C11_B"
+      ],
+      "local_stage": null,
+      "polarity": "contradictory",
+      "evidence_strength": "strong",
+      "support": "none",
+      "contradiction_scope": "comprehension"
+     },
+     "expected_longitudinal_stage": "discovery"
+    },
+    {
+     "observation": {
+      "competency": "C11",
+      "capabilities": [
+       "C11_A",
+       "C11_B",
+       "C11_C"
+      ],
+      "local_stage": "application",
+      "polarity": "supportive",
+      "evidence_strength": "strong",
+      "support": "none",
+      "contradiction_scope": null
+     },
+     "expected_longitudinal_stage": "application"
+    }
+   ],
+   "note": "Règle conservée par le fondateur (23/12/2026). Restauration, pas acquisition nouvelle."
+  },
+  {
+   "id": "L-04",
+   "category": "dependent_repetition",
+   "description": "Même parcours, mais la répétition n'est jugée que medium.",
+   "steps": [
+    {
+     "observation": {
+      "competency": "C11",
+      "capabilities": [
+       "C11_A",
+       "C11_B",
+       "C11_C"
+      ],
+      "local_stage": "application",
+      "polarity": "supportive",
+      "evidence_strength": "medium",
+      "support": "none",
+      "contradiction_scope": null
+     },
+     "expected_longitudinal_stage": "application"
+    },
+    {
+     "observation": {
+      "competency": "C11",
+      "capabilities": [
+       "C11_A",
+       "C11_B"
+      ],
+      "local_stage": null,
+      "polarity": "contradictory",
+      "evidence_strength": "strong",
+      "support": "none",
+      "contradiction_scope": "application"
+     },
+     "expected_longitudinal_stage": "comprehension"
+    },
+    {
+     "observation": {
+      "competency": "C11",
+      "capabilities": [
+       "C11_A",
+       "C11_B"
+      ],
+      "local_stage": null,
+      "polarity": "contradictory",
+      "evidence_strength": "strong",
+      "support": "none",
+      "contradiction_scope": "comprehension"
+     },
+     "expected_longitudinal_stage": "discovery"
+    },
+    {
+     "observation": {
+      "competency": "C11",
+      "capabilities": [
+       "C11_A",
+       "C11_B",
+       "C11_C"
+      ],
+      "local_stage": "application",
+      "polarity": "supportive",
+      "evidence_strength": "medium",
+      "support": "none",
+      "contradiction_scope": null
+     },
+     "expected_longitudinal_stage": "discovery"
+    }
+   ],
+   "note": "Une répétition dépendante ne restaure rien. Aucun détecteur de dépendance n'existe encore : seule la force de preuve les sépare."
+  },
+  {
+   "id": "L-05",
+   "category": "new_demonstration",
+   "description": "Après les mêmes contradictions, une démonstration nouvelle sur un autre périmètre.",
+   "steps": [
+    {
+     "observation": {
+      "competency": "C11",
+      "capabilities": [
+       "C11_A",
+       "C11_B",
+       "C11_C"
+      ],
+      "local_stage": "application",
+      "polarity": "supportive",
+      "evidence_strength": "strong",
+      "support": "none",
+      "contradiction_scope": null
+     },
+     "expected_longitudinal_stage": "application"
+    },
+    {
+     "observation": {
+      "competency": "C11",
+      "capabilities": [
+       "C11_A",
+       "C11_B"
+      ],
+      "local_stage": null,
+      "polarity": "contradictory",
+      "evidence_strength": "strong",
+      "support": "none",
+      "contradiction_scope": "application"
+     },
+     "expected_longitudinal_stage": "comprehension"
+    },
+    {
+     "observation": {
+      "competency": "C11",
+      "capabilities": [
+       "C11_A",
+       "C11_B"
+      ],
+      "local_stage": null,
+      "polarity": "contradictory",
+      "evidence_strength": "strong",
+      "support": "none",
+      "contradiction_scope": "comprehension"
+     },
+     "expected_longitudinal_stage": "discovery"
+    },
+    {
+     "observation": {
+      "competency": "C11",
+      "capabilities": [
+       "C11_A",
+       "C11_B",
+       "C11_D"
+      ],
+      "local_stage": "application",
+      "polarity": "supportive",
+      "evidence_strength": "strong",
+      "support": "none",
+      "contradiction_scope": null
+     },
+     "expected_longitudinal_stage": "application"
+    }
+   ],
+   "note": "À distinguer de L-03 : même résultat du moteur, valeur pédagogique différente."
+  },
+  {
+   "id": "L-06",
+   "category": "contradiction_first",
+   "description": "Une erreur avant toute preuve.",
+   "steps": [
+    {
+     "observation": {
+      "competency": "C3",
+      "capabilities": [
+       "C3_B"
+      ],
+      "local_stage": null,
+      "polarity": "contradictory",
+      "evidence_strength": "strong",
+      "support": "none",
+      "contradiction_scope": "comprehension"
+     },
+     "expected_longitudinal_stage": "non_etabli"
+    }
+   ],
+   "note": "Une erreur isolée n'établit aucun stade et n'est pas un diagnostic."
+  },
+  {
+   "id": "L-07",
+   "category": "support_not_a_cap",
+   "description": "Application après une aide, avec travail propre déclaré.",
+   "steps": [
+    {
+     "observation": {
+      "competency": "C6",
+      "capabilities": [
+       "C6_C",
+       "C6_B"
+      ],
+      "local_stage": "application",
+      "polarity": "supportive",
+      "evidence_strength": "strong",
+      "support": "guided",
+      "contradiction_scope": null
+     },
+     "expected_longitudinal_stage": "application"
+    }
+   ],
+   "note": "Le niveau d'aide n'est pas un plafond ; « none » ne vaudrait pas davantage preuve d'autonomie."
+  }
+ ]
+}

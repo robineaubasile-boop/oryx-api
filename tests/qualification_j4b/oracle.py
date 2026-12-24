@@ -1,0 +1,145 @@
+"""Réponses SIMULÉES pour éprouver le banc hors ligne. Aucune ne dit quoi que ce soit d'un vrai modèle.
+
+reference : répond ce que disent les annotations (le banc doit réussir).
+Les autres se trompent d'une façon connue (le banc doit échouer).
+"""
+import json
+from types import SimpleNamespace
+
+from core.adaptation_focus import FOCUS_POLICY_VERSION, FOCUS_SCHEMA_VERSION
+from core.adaptation_support import SUPPORT_PLAN_SCHEMA_VERSION, SUPPORT_POLICY_VERSION
+from core.adaptation_task import COGNITIVE_OPERATIONS, TASK_POLICY_VERSION, TASK_SCHEMA_VERSION
+from core.pedagogical_guidance import GuidanceBackends, prepare_guidance_from
+
+_BASIS = {"none": (0, 0, 0, 0), "discovery": (0, 0, 0, 1), "comprehension": (0, 0, 1, 1), "application": (1, 1, 1, 1)}
+_KEYS = ("contextualized_use", "substantive_selection_adaptation_interpretation", "semantic_mechanism_explained",
+         "cognitive_discrimination")
+
+
+def d1b(case: dict, observations: list) -> dict:
+    last = f"contribution_{len(case['contributions'])}"
+    has_help = bool(case["contributions"][-1]["supports"])
+    result = []
+    for i, ref in enumerate(observations, start=1):
+        level = ref["support"][0] if has_help else "none"
+        good = ref["polarity"] == "supportive"
+        result.append({
+            "observation_token": f"observation_{i}", "competency_code": ref["competency"], "observation_role": ref["role"],
+            "task_kind": "analysis", "primary_user_action": {"action": "explain", "contribution_token": last},
+            "contributive_user_actions": [], "elicitation_mode": "prompted", "support_level": level,
+            "source_contribution_tokens": [last],
+            "residual_cognitive_work": {
+                "operations_left_to_user": [] if level == "answer_given" else ["Construire le raisonnement."],
+                "materially_used_support_refs": [] if level == "none" else [
+                    {"support_token": "support_1", "contribution_token": last}],
+                "summary": "Réponse simulée."},
+            "polarity": ref["polarity"], "evidence_strength": "medium",
+            "stage_basis": dict(zip(_KEYS, map(bool, _BASIS[ref["local_stage"][0]]))) if good else None,
+            "contradiction_scope": None if good else ref["contradiction_scope"][0],
+            "error_type": None if good else "conceptual", "observation_text": "Réponse simulée."})
+    return {"observations": result}
+
+
+def d1d(user: str, observations: list) -> dict:
+    data = json.loads(user)
+    codes = {e["capability_token"]: (e["capability_code"], e["competency_code"]) for e in data["capability_reference"]}
+    return {"mappings": [{"observation_token": f"observation_{i}", "capability_assessments": [
+        {"capability_token": token, "definition_satisfied": hit, "matched_include_indices": [0] if hit else [],
+         "matched_exclude_indices": [], "boundary_status": "clear" if hit else "insufficient_specificity"}
+        for token, (code, competency) in codes.items() if competency == ref["competency"]
+        for hit in (code in ref["capabilities"][0],)]} for i, ref in enumerate(observations, start=1)]}
+
+
+def task(item: dict) -> dict:
+    segments, start, size = [], 0, len(item["message"]) // max(len(item["reference"]["segments"]), 1)
+    for n, ref in enumerate(item["reference"]["segments"]):
+        end = len(item["message"]) if n + 1 == len(item["reference"]["segments"]) else start + size
+        operations = [o for o in COGNITIVE_OPERATIONS if o in ref["operations_any"]]
+        segments.append({"source_excerpt": item["message"][start:end].strip(), "explicit_intent": ref["intent"][0],
+                         "cognitive_operations": operations, "task_characteristics": ["domain_specialized"] + (
+                             ["existing_reasoning_to_evaluate"] if "evaluate_existing_reasoning" in operations else [])})
+        start = end
+    return {"schema_version": TASK_SCHEMA_VERSION, "policy_version": TASK_POLICY_VERSION,
+            "request_status": item["reference"]["request_status"], "segments": segments}
+
+
+def focus(item: dict) -> dict:
+    ref = item["reference"]["focus"]
+    target = None
+    if ref["status"][0] == "resolved":
+        code = ref["target"][0]
+        tokens = sorted(f"{c}@r1" for c in ref["capabilities_any"] if c.split("_")[0] == code)
+        target = {"competency_code": code, "scope_mode": "localized" if tokens else "competency_only",
+                  "capability_tokens": tokens}
+    return {"schema_version": FOCUS_SCHEMA_VERSION, "policy_version": FOCUS_POLICY_VERSION,
+            "resolution_status": ref["status"][0], "target": target, "supporting": []}
+
+
+def _allocation(posture: str, first: bool) -> str:
+    return {"guide": "user_reserved" if first else "oryx", "co_reason": "joint"}.get(posture, "oryx")
+
+
+def support(user: str) -> dict:
+    data = json.loads(user)
+    assumptions = []
+    for competency in data["catalogue"]["competencies"]:
+        tokens = [c["capability_token"] for c in competency["capabilities"] if c["safe_stages"]]
+        if tokens:
+            assumptions.append({"competency_code": competency["competency_code"], "scope_mode": competency["scope_mode"],
+                                "capability_tokens": tokens})
+    return {"schema_version": SUPPORT_PLAN_SCHEMA_VERSION, "policy_version": SUPPORT_POLICY_VERSION, "segments": [{
+        "segment_index": s["segment_index"], "relevant_safe_assumptions": assumptions, "conceptual_bridges": [],
+        "operation_allocations": [{"operation": o, "allocation": _allocation(s["posture"], n == 0)}
+                                  for n, o in enumerate(s["cognitive_operations"])]} for s in data["segments"]]}
+
+
+def reference_guidance(item: dict):
+    """Consignes que donnerait une classification conforme aux annotations (aucun appel)."""
+    from tests.qualification_j4b import corpus
+    from tests.qualification_j4b.runner import _Reads
+
+    class Backend:
+        def __init__(self, answer):
+            self._answer = answer
+
+        def complete(self, *, system_prompt, user_message):
+            return json.dumps(self._answer(user_message), ensure_ascii=False)
+
+    return prepare_guidance_from(
+        _Reads(corpus.read("profiles.json")["profiles"][item["profile"]]), user_id="u", message=item["message"],
+        context_turns=tuple(tuple(t) for t in item["context_turns"]),
+        backends=GuidanceBackends(task=Backend(lambda _: task(item)), focus=Backend(lambda _: focus(item)),
+                                  support=Backend(support)))
+
+
+WRONG = {"competency": "C12", "polarity": "supportive", "local_stage": ["application"], "contradiction_scope": None,
+         "support": ["none"], "capabilities": [["C12_B"]], "role": "primary"}
+
+
+class Simulated:
+    """Fonction d'envoi factice : `send(**kwargs)` comme messages.create."""
+
+    def __init__(self, items: list, *, mode: str = "reference", tokens: dict | None = None):
+        self._items, self._mode, self._tokens, self.calls, self.meter = {i["id"]: i for i in items}, mode, tokens, 0, None
+
+    def _observations(self, case):
+        return {"reference": case["reference"]["preferred"], "always_credit": [WRONG], "never_credit": []}[self._mode]
+
+    def _answer(self, item, step, user):
+        if step == "generation":
+            return "Réponse simulée."
+        if self._mode == "not_json":
+            return "```json\n{}\n```"
+        if step in ("d1b", "d1d"):
+            seen = self._observations(item)
+            return json.dumps(d1b(item, seen) if step == "d1b" else d1d(user, seen), ensure_ascii=False)
+        return json.dumps({"task": lambda: task(item), "focus": lambda: focus(item), "support": lambda: support(user)}[step](),
+                          ensure_ascii=False)
+
+    def __call__(self, **kw):
+        self.calls += 1
+        case_id, step, _ = self.meter._label.split("/")
+        used = (self._tokens or {}).get(step, (1000, 500))
+        text = self._answer(self._items.get(case_id), step, kw["messages"][0]["content"])
+        return SimpleNamespace(stop_reason="end_turn", model=kw["model"], content=[SimpleNamespace(type="text", text=text)],
+                               usage=SimpleNamespace(input_tokens=used[0], output_tokens=used[1]))

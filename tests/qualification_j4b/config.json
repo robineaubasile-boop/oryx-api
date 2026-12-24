@@ -1,0 +1,42 @@
+{
+ "schema": "j4b-config-1",
+ "pricing": {
+  "unit": "nano-dollars par token (1 USD par million de tokens = 1000)",
+  "verified_on": "2026-12-24",
+  "sources": [
+   "https://platform.claude.com/docs/en/about-claude/pricing.md",
+   "https://platform.claude.com/docs/en/about-claude/models/overview.md",
+   "https://platform.claude.com/docs/en/about-claude/model-deprecations.md",
+   "https://platform.claude.com/docs/en/build-with-claude/effort.md",
+   "https://platform.claude.com/docs/en/build-with-claude/thinking/pricing.md"
+  ],
+  "regional_multiplier_percent": 110,
+  "models": {
+   "claude-opus-5-5": {"tiers": [{"up_to_input_tokens": null, "input": 4000, "output": 20000}]},
+   "claude-sonnet-5-6": {"tiers": [{"up_to_input_tokens": null, "input": 2000, "output": 10000}]},
+   "claude-haiku-5-5": {"tiers": [{"up_to_input_tokens": 100000, "input": 100, "output": 500}, {"up_to_input_tokens": null, "input": 500, "output": 2500}]}
+  }
+ },
+ "calls": {
+  "evaluator": {"max_tokens": 16000, "timeout_s": 300, "origin": "core/evaluation_provider.py MAX_TOKENS"},
+  "classifier": {"max_tokens": 4000, "timeout_s": 60, "origin": "choix du banc : aucun transport réel n'existe pour les classificateurs"},
+  "generation": {"max_tokens": 2500, "timeout_s": 105, "origin": "core/authz_f2/decryptage_generation.py MAX_TOKENS"}
+ },
+ "phases": {
+  "pilot": {
+   "ceiling_usd": 12,
+   "max_calls": 200,
+   "max_attempts_per_call": 2,
+   "max_consecutive_failures": 3,
+   "lot": "tuning",
+   "passes": 1,
+   "evaluators": ["claude-opus-5-5", "claude-sonnet-5-6"],
+   "classifiers": ["claude-haiku-5-5", "claude-sonnet-5-6"],
+   "generators": ["claude-sonnet-5-6"]
+  }
+ },
+ "estimate_tokens": {
+  "note": "Hypothèses de J4-B1, à remplacer par les mesures du pilote.",
+  "d1b": [6000, 3000], "d1d": [5000, 2500], "task": [6200, 1200], "focus": [18000, 1200], "support": [9500, 1500], "generation": [5500, 2000]
+ }
+}

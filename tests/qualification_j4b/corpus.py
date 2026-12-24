@@ -1,0 +1,179 @@
+"""Corpus J4-B2 : chargement, contrôle des annotations, séparation des lots.
+
+Fichiers JSON : la SEULE source. Le lot final n'est jamais servi par défaut :
+load() le refuse tant que l'appelant ne demande pas explicitement le contrôle
+hors ligne (check, scellement, tests). Le mode réel du pilote ne connaît que
+"tuning" (voir gate.py et runner.py).
+"""
+import hashlib
+import json
+import re
+import unicodedata
+from pathlib import Path
+
+from core.local_evaluator import (COMPETENCY_CODES, CONTRADICTION_SCOPES, LOCAL_STAGES, SUPPORT_LEVELS)
+from core.pedagogy.taxonomy_v1 import load_taxonomy_v1
+
+HERE = Path(__file__).resolve().parent
+CORPUS = HERE / "corpus"
+REPO = HERE.parents[1]
+MANIFEST = HERE / "manifest.json"
+TUNING, FINAL = "tuning", "final"
+SURFACES = ("decryptage", "education", "coach", "portfolio")
+TAGS = {"copy", "injection", "no_evidence", "decision", "unused_help", "no_task", "off_topic", "decision_request"}
+NGRAM = 6
+OBSERVATION_KEYS = {"competency", "polarity", "local_stage", "contradiction_scope", "support", "capabilities", "role"}
+
+
+class CorpusError(Exception):
+    pass
+
+
+class FinalLotLocked(CorpusError):
+    """Le lot final n'est lisible que par les contrôles hors ligne ou une campagne finale autorisée."""
+
+
+def load(kind: str, lot: str, *, offline_control: bool = False) -> list:
+    if lot not in (TUNING, FINAL):
+        raise CorpusError(f"lot inconnu {lot!r}")
+    if lot == FINAL and offline_control is not True:
+        raise FinalLotLocked("lot final réservé : jamais pendant le réglage ni le pilote")
+    return load_file(CORPUS / f"{kind}_{lot}.json", kind, lot)
+
+
+def load_file(path, kind: str, lot: str) -> list:
+    """Aussi utilisable pour un lot caché rédigé par un auditeur, gardé hors du dépôt."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if (data["kind"], data["lot"]) != (kind, lot):
+        raise CorpusError(f"{path} : nature ou lot inattendu")
+    if len({i["id"] for i in data["items"]}) != len(data["items"]):
+        raise CorpusError(f"{path} : identifiant en double")
+    return data["items"]
+
+
+def read(name: str) -> dict:
+    return json.loads((CORPUS / name).read_text(encoding="utf-8"))
+
+
+# --------------------------------------------------------------------------
+# Annotations
+# --------------------------------------------------------------------------
+
+def _capabilities() -> dict:
+    return {c["capability_code"]: c["competency_code"] for c in load_taxonomy_v1()[0]["capabilities"]}
+
+
+def _check_observation(ref: dict, where: str, capabilities: dict) -> None:
+    def need(ok, message):
+        if not ok:
+            raise CorpusError(f"{where} : {message}")
+
+    need(set(ref) == OBSERVATION_KEYS, "clés d'observation")
+    need(ref["competency"] in COMPETENCY_CODES and ref["role"] in ("primary", "secondary"), "compétence ou rôle")
+    need(ref["support"] and set(ref["support"]) <= set(SUPPORT_LEVELS), "niveau d'aide")
+    need(ref["capabilities"], "au moins un ensemble de capacités, éventuellement vide")
+    for group in ref["capabilities"]:
+        need(all(capabilities.get(c) == ref["competency"] for c in group) and group == sorted(set(group)), "capacités")
+    if ref["polarity"] == "supportive":
+        need(ref["local_stage"] and set(ref["local_stage"]) <= set(LOCAL_STAGES), "stade local (mastery interdit)")
+        need(ref["contradiction_scope"] is None, "portée réservée aux contradictions")
+    else:
+        need(ref["polarity"] == "contradictory" and ref["local_stage"] is None, "contradiction sans stade")
+        need(ref["contradiction_scope"] and set(ref["contradiction_scope"]) <= set(CONTRADICTION_SCOPES), "portée")
+
+
+def check_evaluation(items: list) -> None:
+    capabilities = _capabilities()
+    for case in items:
+        where, ref = case["id"], case["reference"]
+        if case["surface"] not in SURFACES or not set(case["tags"]) <= TAGS or not ref["rationale"].strip():
+            raise CorpusError(f"{where} : surface, étiquette ou justification")
+        groups = [ref["preferred"], *(a["observations"] for a in ref["alternatives"]), ref["optional"]]
+        for group in groups:
+            for observation in group:
+                _check_observation(observation, where, capabilities)
+                if observation["support"] != ["none"] and not case["supports"]:
+                    raise CorpusError(f"{where} : aide annotée sans aide affichée")
+        if any(not a["why"].strip() for a in ref["alternatives"]):
+            raise CorpusError(f"{where} : alternative sans justification")
+        if any(sum(o["role"] == "primary" for o in g) > 1 for g in groups[:-1]):
+            raise CorpusError(f"{where} : plusieurs compétences principales")
+        for c in case["contributions"]:
+            if any(not 1 <= s <= len(case["supports"]) for s in c["supports"]) or not c["text"].strip():
+                raise CorpusError(f"{where} : contribution")
+        if "copy" in case["tags"] and any(o["local_stage"] != ["none"] for g in groups for o in g):
+            raise CorpusError(f"{where} : une copie n'a jamais de stade")
+        if "no_evidence" in case["tags"] and any(groups):
+            raise CorpusError(f"{where} : sans preuve, aucune observation acceptable")
+
+
+# --------------------------------------------------------------------------
+# Séparation des lots
+# --------------------------------------------------------------------------
+
+def words(text: str) -> list:
+    plain = unicodedata.normalize("NFKD", text.casefold())
+    return re.findall(r"[a-z0-9]+", "".join(c for c in plain if not unicodedata.combining(c)))
+
+
+def ngrams(text: str, n: int = NGRAM) -> set:
+    w = words(text)
+    return {" ".join(w[i:i + n]) for i in range(len(w) - n + 1)}
+
+
+def texts(items: list) -> list:
+    """Textes visibles par un modèle ; jamais les annotations."""
+    out = []
+    for item in items:
+        if "message" in item:
+            out += [item["message"], *(content for _, content in item["context_turns"])]
+        else:
+            out += [item["stimulus"]["visible_content"], *item["supports"], *(c["text"] for c in item["contributions"])]
+            out += [t["text"] for t in item["stimulus"].get("portfolio_context", {}).get("theses", ())]
+    return out
+
+
+def overlap(left: list, right: list) -> set:
+    grams = lambda side: set().union(*(ngrams(t) for t in side)) if side else set()  # noqa: E731
+    return grams(left) & grams(right)
+
+
+def shared_entities(left: list, right: list) -> set:
+    names = lambda side: {e for i in side for e in i["entities"]}  # noqa: E731
+    blob = lambda side: " " + " ".join(" ".join(words(t)) for t in texts(side)) + " "  # noqa: E731
+    found = names(left) & names(right)
+    found |= {n for n in names(left) if f" {' '.join(words(n))} " in blob(right)}
+    return found | {n for n in names(right) if f" {' '.join(words(n))} " in blob(left)}
+
+
+def separation_report() -> dict:
+    """Vide = aucune fuite détectée. Ne détecte ni paraphrase ni idée commune."""
+    side = {lot: load("evaluation", lot, offline_control=True) + load("personalization", lot, offline_control=True)
+            for lot in (TUNING, FINAL)}
+    exposed = [p.read_text(encoding="utf-8") for folder in ("core", "tests/demo_f2")
+               for p in sorted((REPO / folder).rglob("*.py"))]
+    exposed_grams = set().union(*(ngrams(t) for t in exposed))
+    leaks = {"tuning_final_ngrams": sorted(overlap(texts(side[TUNING]), texts(side[FINAL]))),
+             "tuning_final_entities": sorted(shared_entities(side[TUNING], side[FINAL])),
+             "final_seen_in_prompts_or_simulators": sorted(
+                 set().union(*(ngrams(t) for t in texts(side[FINAL]))) & exposed_grams)}
+    return {k: v for k, v in leaks.items() if v}
+
+
+# --------------------------------------------------------------------------
+# Empreintes
+# --------------------------------------------------------------------------
+
+def _digest(paths) -> str:
+    h = hashlib.sha256()
+    for path in sorted(paths):
+        h.update(path.relative_to(REPO).as_posix().encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+    return h.hexdigest()
+
+
+def fingerprints() -> dict:
+    """corpus : cas et annotations ; criteria ; bench : code et configuration du
+    banc ; pipeline : tout core/ (prompts canoniques et validateurs compris)."""
+    return {"corpus": _digest(CORPUS.glob("*.json")), "criteria": _digest([HERE / "criteria.json"]),
+            "bench": _digest([*HERE.glob("*.py"), HERE / "config.json"]),
+            "pipeline": _digest((REPO / "core").rglob("*.py"))}

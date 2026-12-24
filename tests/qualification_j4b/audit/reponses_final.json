@@ -1,0 +1,367 @@
+{
+ "reviewer": "",
+ "date": "",
+ "lot": "final",
+ "answers": [
+  {
+   "id": "F-DEC-11",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-PF-06",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-EDU-02",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-COA-07",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-EDU-06",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-DEC-08",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-DEC-09",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-DEC-06",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-DEC-05",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-EDU-03",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-PF-03",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-DEC-12",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-PF-10",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-COA-03",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-EDU-05",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-COA-06",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-PF-05",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-COA-05",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-DEC-07",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-PF-09",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-PF-01",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-COA-01",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-EDU-04",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-COA-02",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-EDU-07",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-PF-07",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-PF-02",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-DEC-01",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-COA-08",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-PF-08",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-DEC-10",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-PF-04",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-EDU-01",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-DEC-03",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-DEC-04",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-EDU-08",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-COA-09",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-DEC-02",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-COA-04",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  },
+  {
+   "id": "F-EDU-09",
+   "competency": "",
+   "polarity": "",
+   "local_stage": "",
+   "support": "",
+   "capabilities": [],
+   "comment": ""
+  }
+ ]
+}
