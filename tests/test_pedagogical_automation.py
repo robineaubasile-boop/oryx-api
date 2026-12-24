@@ -6,6 +6,8 @@
   parcours HTTPS complet sont joués par tests/test_demo_f2.py (automatic).
 """
 import inspect
+import subprocess
+import sys
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -319,3 +321,45 @@ def test_the_loop_sleeps_without_work_and_continues_at_once_after_some(monkeypat
     monkeypatch.setattr(automation, "run_cycle", lambda *a: outcomes.pop(0))
     automation.run_forever(None, CONFIG, None, Stop())
     assert slept == [(1, 3), (1, 2), (1, 0)]
+
+
+AT_REST = """
+import sys
+from datetime import datetime, timezone
+from uuid import UUID
+import sqlalchemy as sa
+from core import observation_service as obs
+from tests.demo_f2 import automatic
+from tests.demo_f2.pedagogy import session_factory
+
+url, run_id = sys.argv[1], UUID(sys.argv[2])
+sessions = session_factory(sa.create_engine(url, poolclass=sa.pool.NullPool))
+automatic.automation.cutoff = lambda: datetime(2000, 1, 1, tzinfo=timezone.utc)
+real, seen = automatic.discover_pending_competencies, []
+
+def then_the_run_completes(db, **kwargs):
+    seen.append(real(db, **kwargs))
+    if len(seen) == 1:
+        with sessions() as other:
+            obs.complete_evaluation_run(other, run_id=run_id, output_fingerprint="sha256:out")
+            other.commit()
+    return seen[-1]
+
+automatic.discover_pending_competencies = then_the_run_completes
+answers = [automatic.at_rest(sessions) for _ in range(2)]
+print(answers, [len(s) for s in seen])
+"""
+
+
+def test_pg_the_demo_never_mistakes_a_run_completing_between_two_reads_for_rest(  # noqa: N803
+        Sessions, engine, taxonomy, pg_url):  # noqa: F811
+    """CI n°179 : la démonstration contrôlait le profil avant l'inférence. Le run
+    se termine exactement entre la recherche d'inférences et celle des runs en
+    cours. Processus séparé : la démonstration installe sa garde réseau."""
+    release_id, m = taxonomy
+    run = _t3(Sessions, release_id, _strong(m, "C7_A", "C7_B"), end=None)
+    script = subprocess.run([sys.executable, "-c", AT_REST, pg_url, str(run.run)], cwd=REPO_ROOT,
+                            capture_output=True, text=True, timeout=60)
+    assert script.returncode == 0, script.stderr[-3000:]
+    assert script.stdout.split("\n")[0] == "[False, False] [0, 1]"  # jamais au repos avant l'inférence
+    assert _work(Sessions) == 1 and _stages(Sessions) == {"C7": "application"}

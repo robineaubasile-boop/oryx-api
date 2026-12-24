@@ -36,6 +36,8 @@ import threading  # noqa: E402
 import time  # noqa: E402
 from pathlib import Path  # noqa: E402
 
+import sqlalchemy as sa  # noqa: E402
+
 from core.evaluation_runtime import discover_new_events  # noqa: E402
 from core.pedagogical_automation import discover_pending_competencies  # noqa: E402
 from tests.demo_f2 import automation, config, education, process, seed, smoke  # noqa: E402
@@ -140,14 +142,20 @@ def join(label: str, invitation: dict) -> Browser:
     return browser
 
 
-def at_rest(engine, sessions) -> bool:
-    """Plus rien à évaluer, à reprendre ni à inférer (lectures seules)."""
+def at_rest(sessions) -> bool:
+    """Plus rien à évaluer, à reprendre ni à inférer (lectures seules).
+
+    Les trois lectures partagent UN instantané (REPEATABLE READ). Le travail
+    avance dans l'ordre où elles le cherchent : avec un instantané par lecture,
+    un run terminé entre la deuxième et la troisième échappait aux deux, et ses
+    observations encore à inférer passaient pour du repos."""
     since = automation.cutoff()
     with sessions() as db:
+        db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
         return not (discover_new_events(db, cutoff=since, limit=1)
                     or discover_pending_competencies(db, cutoff=since, limit=1)
-                    or smoke.scalar(engine, "SELECT count(*) FROM observation_evaluation_runs "
-                                            "WHERE execution_status = 'running'"))
+                    or db.execute(sa.text("SELECT count(*) FROM observation_evaluation_runs "
+                                          "WHERE execution_status = 'running'")).scalar())
 
 
 def events_of(engine, user_id, text) -> list:
@@ -260,7 +268,7 @@ def main() -> int:
         return found
 
     def rest() -> float:
-        return wait_for(lambda: at_rest(engine, sessions), "fin du traitement")
+        return wait_for(lambda: at_rest(sessions), "fin du traitement")
 
     check("A_profils_vides_au_depart", all(held(cards(b)) == {} for b in browsers.values()), personnes=len(browsers))
 
@@ -382,8 +390,7 @@ def main() -> int:
         check(f"D_{fault}_jamais_un_profil_vide", during == REFUSED if stale else
               status == 200 and dict(zip(CODES, data["competencies"])) == prior and held(prior) != {}, statut=status)
         start_automation()
-        until(browser, "C6")
-        rest()
+        rest()  # C6 a déjà un stade depuis la première réponse : attendre « un stade » ne prouverait rien ici
         [resumed] = events_of(engine, user, ALICE_CASE)
         check(f"D_{fault}_repris_sans_doublon", (resumed["run"], resumed["status"], resumed["observations"])
               == (interrupted["run"], "completed", 1) and generations(engine, user, "C6") == once(2)
@@ -450,7 +457,7 @@ def main() -> int:
     start_automation()
     time.sleep(5)  # repos observé : le processus tourne, sans travail
     check("E_rejeu_redemarrage_repos_sans_effet", second.wait(timeout=TIMEOUT_S) == 0
-          and dump(engine, EVERYTHING) == stable and at_rest(engine, sessions))
+          and dump(engine, EVERYTHING) == stable and at_rest(sessions))
     idle = stop_automation()
     check("E_au_repos_aucune_boucle_active", idle["cycles"] == idle["cycles_sans_travail"]
           <= idle["duree_s"] / idle["pause_s"] + 1 and idle["appels_evaluateur_simule"] == 0,
