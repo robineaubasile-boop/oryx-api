@@ -270,7 +270,8 @@ def test_the_portfolio_browser_demo_uses_the_texts_of_the_python_demo():
         script = handle.read()
     for text in (guidance_classifiers.COMMON_DECRYPTER, guidance_classifiers.COMMON_EDUCATION, guidance_classifiers.COMMON_COACH,
                  simulators.PORTFOLIO_TASKS[simulators.PORTFOLIO_REPORT], pedagogy_evaluator.ALICE_LINKS,
-                 pedagogy_evaluator.CHLOE_REPORT_COPY):
+                 pedagogy_evaluator.CHLOE_REPORT_COPY, simulators.PORTFOLIO_ASK_WEIGHT,
+                 simulators.PORTFOLIO_TASKS[simulators.PORTFOLIO_ASK_WEIGHT]):
         assert f'"{text}"' in script, text
     assert f"'{simulators.PORTFOLIO_REPORT}'" in _adapter_source()
     assert re.findall(r"\['([A-Z.]+)', '(\d+)'\]", script) == list(portfolio.HOLDINGS)
@@ -516,7 +517,7 @@ def test_the_portfolio_demo_shares_the_profile_in_both_directions(pg_url, tmp_pa
     dans Portefeuille change ensuite les trois autres surfaces ; les contre-épreuves, non."""
     state = tmp_path / "state"
     results = _demo_after_pedagogy("tests.demo_f2.portfolio", "portfolio", pg_url, tmp_path, state)
-    assert len(results) == 41 and all(r["ok"] for r in results)
+    assert len(results) == 43 and all(r["ok"] for r in results)
     assert (state / "portfolio_comparison.md").read_text().strip()
 
 

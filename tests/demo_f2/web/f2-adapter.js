@@ -727,6 +727,11 @@
 		return json(200, { success: true, response: turn.response });
 	}
 
+	// Une réponse qui pose une nouvelle question rappelle les faits, au format du rapport.
+	function exchangeHtml(text) {
+		return text.startsWith('SITUATION\n') ? formatPortfolioAnalysis(text) : formatChatMessage(text);  // eslint-disable-line no-undef -- échappent le texte
+	}
+
 	// Zone de réponse, posée sous le rapport une fois celui-ci affiché.
 	function offerReply(report) {
 		const conversation = reportConversation;
@@ -737,7 +742,7 @@
 		const send = el('button', { type: 'submit', class: 'portfolio-add-btn' }, 'Répondre');
 		const say = (kind, text) => {
 			const node = el('div', { class: 'msg ' + kind }, kind === 'assistant' ? null : text);
-			if (kind === 'assistant') node.innerHTML = formatChatMessage(text);  // eslint-disable-line no-undef -- échappe le texte
+			if (kind === 'assistant') node.innerHTML = exchangeHtml(text);
 			exchange.insertBefore(node, box);
 		};
 		box.append(input, send);
@@ -748,7 +753,7 @@
 			send.disabled = true;
 			try {
 				const turn = await converse(REPORT_VIEW, conversation.key, conversation.history, question,
-					text => formatChatMessage(text));  // eslint-disable-line no-undef
+					exchangeHtml);
 				say('user', question);
 				say(turn.error ? 'system' : 'assistant', turn.error || turn.response);
 				if (!turn.error) input.value = '';

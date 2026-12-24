@@ -34,6 +34,8 @@ const TEXTS = {
 	education: "Deux entreprises de secteurs différents peuvent-elles dépendre de la même chose ?",
 	coach: "J'envisage d'ajouter une ligne à mon portefeuille. Comment savoir si elle dépend de la même chose que les autres ?",
 	task: "Quelles lignes reposent selon toi sur la même hypothèse, et que deviendrait l'ensemble si elle tombait ?",
+	weight: "Pose-moi une question sur le poids de mes lignes.",
+	weightTask: "Orexia pèse plus de la moitié de l'ensemble. Qu'est-ce que cela change si ta thèse reste la même ?",
 	alice: "Orexia et Velunor n'ont pas le même secteur, mais je les ai achetées avec la même attente : que les usines tournent. Si elles ralentissent deux ans, Orexia perd des abonnements et Velunor vend moins d'électricité. Le fonds ne me protège pas vraiment, il détient les deux. Kambrel, elle, vend à des gens qui mangent de toute façon : c'est la ligne qui tiendrait.",
 	chloe: "Les lignes qui ne bougent pas comptent autant que les autres.",
 };
@@ -186,6 +188,16 @@ async function main() {
 			check(`${label}_ack_apres_chaque_reponse`, calls.map(c => c.kind).join() === 'turns,ack,turns,ack');
 			check(`${label}_corps_minimal`, calls.every(c => Object.keys(c.body).sort().join() === (c.kind === 'ack'
 				? 'assistant_turn_id,conversation_key' : 'client_turn_id,context,conversation_key,question')));
+		}
+		if (before && label === 'alice') {  // nouvelle question dans la même conversation : ses faits sont affichés
+			await page.fill('#oryx-demo-f2-exchange textarea', TEXTS.weight);
+			await page.click('#oryx-demo-f2-exchange button');
+			await page.waitForFunction(() => document.querySelectorAll('#oryx-demo-f2-exchange .msg.assistant').length === 2, null, { timeout: 60_000 });
+			await acks(3);
+			const again = await page.locator('#oryx-demo-f2-exchange .msg.assistant').last().innerText();
+			check('alice_nouvelle_question_avec_ses_faits', facts(again).includes('3 141,30 €') && facts(again).includes('20 × 84,20 €')
+				&& again.includes(TEXTS.weightTask) && calls.filter(c => c.kind === 'ack').length === 3);
+			await whole(page, '#oryx-demo-f2-exchange', 'alice-nouvelle-question');
 		}
 		return seen;
 	}

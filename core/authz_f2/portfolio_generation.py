@@ -9,8 +9,9 @@ celui de core/authz_f2/education_generation.EducationOrchestrator.
   portfolio_context.build_context. Le résumé que le navigateur sait construire
   n'est ni demandé, ni accepté. Source absente, en panne ou muette : valeurs et
   poids indisponibles, jamais nuls.
-- Rapport (contexte de conversation vide) : le serveur écrit lui-même SITUATION
-  et COMPOSITION ; le générateur n'écrit que l'analyse. Deux personnes au même
+- Rapport (contexte de conversation vide) et toute réponse qui ouvre une tâche :
+  le serveur écrit lui-même SITUATION et COMPOSITION ; le générateur n'écrit que
+  l'analyse. Aucune tâche ne repose donc sur des faits non affichés. Deux personnes au même
   portefeuille lisent donc exactement les mêmes faits.
 - Prompt. Interdits, identité et style historiques (COMMON_RULES), INCHANGÉS ;
   ANALYSIS remplace la seule logique d'analyse : ni seuil de concentration, ni
@@ -26,6 +27,7 @@ from core.authz_f2 import commands as c
 from core.authz_f2 import portfolio_context as pc
 from core.authz_f2.education_capture import PORTFOLIO_PROTOCOL
 from core.authz_f2.education_generation import ConversationSurface
+from core.education_task import TASK_NEW
 from core.portfolio_analysis_engine import COMMON_RULES
 
 MARKET_TIMEOUT_SECONDS = 10.0
@@ -92,8 +94,12 @@ def _user(question: str, context: str, facts: str) -> str:
     return "\n\n".join([*parts, f"NOUVEAU MESSAGE UTILISATEUR :\n{question}"])
 
 
-def _opening(facts: str, context: str) -> str:
-    return "" if context else pc.render_facts(facts) + SEPARATOR
+def _opening(facts: str, context: str, task_state: str) -> str:
+    """Faits affichés au premier rapport ET avec toute réponse qui ouvre une tâche :
+    la tâche sera évaluée sur les faits relevés pour CETTE réponse, qui ont pu
+    changer depuis le rapport. context vient du navigateur : il ne prouve aucun
+    affichage antérieur."""
+    return "" if context and task_state != TASK_NEW else pc.render_facts(facts) + SEPARATOR
 
 
 def portfolio_surface(market=None) -> ConversationSurface:

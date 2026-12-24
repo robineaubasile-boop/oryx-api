@@ -27,7 +27,9 @@ network_guard.install()
 import json  # noqa: E402
 import re  # noqa: E402
 import sys  # noqa: E402
+import uuid  # noqa: E402
 
+from core.evaluation_input import build_evaluation_input  # noqa: E402
 from tests.demo_f2 import config, decrypter, education, simulators, smoke  # noqa: E402
 from tests.demo_f2.bidirectional import cutoff_of, join_chloe, new_events, ready, supports_used  # noqa: E402
 from tests.demo_f2.client import AUTH, V2, new_operation_id  # noqa: E402
@@ -375,6 +377,23 @@ def main() -> int:
           and stages(end["alice"])["C12"] == stages(middle["alice"])["C12"], stade=stages(end["alice"])["C12"],
           tension=next(c.tension_state for c in end["alice"].competencies if c.competency_code == "C12"))
 
+    # Portefeuille modifié, puis NOUVELLE question dans la même conversation : elle montre ses propres faits
+    later = Talk(alice, "portfolio", "suite")
+    initial = later.say(PORTFOLIO_REPORT)
+    later.say("J'y réfléchis.")
+    change(alice, "PUT", lines["alice"]["ORXA.PA"], quantity="40")
+    fresh = later.say(PORTFOLIO_ASK_WEIGHT)
+    later.say("Je ne sais pas encore.")
+    evaluate(sessions, since, provider)
+    judged = []
+    for event in [e for e in new_events(engine, since) if e["origin"] == "portfolio" and e["status"] == "finalized"][-2:]:
+        with sessions() as db:
+            stimulus = build_evaluation_input(db, event_id=uuid.UUID(event["id"])).evaluator_payload["stimulus"]
+        judged.append({p["ticker"]: p["quantity"] for p in stimulus["portfolio_context"]["positions"]}["ORXA.PA"])
+    check("C_nouvelle_question_affiche_les_faits_evalues", "20 × 84,20 €" in initial and "40 × 84,20 €" in fresh
+          and "20 × 84,20 €" not in fresh and fresh.endswith(PORTFOLIO_TASKS[PORTFOLIO_ASK_WEIGHT]))
+    check("C_chaque_question_evaluee_sur_ses_faits", judged == ["20", "40"], quantites_transmises=judged)
+
     # Donnée manquante, affichage non confirmé, message antérieur ----------------------------------------------
     change(bruno, "POST", ticker=UNQUOTED, quantity="5")
     missing = Talk(bruno, "portfolio", "manquante")
@@ -396,7 +415,7 @@ def main() -> int:
     # Rien d'interne ne sort ---------------------------------------------------------------------------------------
     observed = [t for u in users.values() for o in observations_of(engine, u) for t in (o["id"], o["observation_text"])]
     internal = ["CONSIGNES", "ARTICULATION", "SUIVI DES", "ORYX_TASK", "Points à expliciter", "@r1", "C12_B", *observed]
-    shown = [t for talk in (*talks.values(), copy, opinion, helped, weight, repeat, wrong, missing, late)
+    shown = [t for talk in (*talks.values(), copy, opinion, helped, weight, repeat, wrong, later, missing, late)
              for role, t in talk.history if role == "ASSISTANT"]
     shown += [t for w in replies.values() for s in w.values() for t in s.values()]
     check("aucune_donnee_interne_affichee", not any(i in v for i in internal for v in shown))

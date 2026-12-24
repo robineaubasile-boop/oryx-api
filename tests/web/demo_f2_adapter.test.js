@@ -102,7 +102,7 @@ function fakeF2(script = {}) {
 		if (p === '/api/v2/me/coach/turns') return jsonResponse(200, { response: 'Réponse Coach à : ' + call.body.question,
 			assistant_turn_id: call.body.client_turn_id, delivery_status: 'pending' });
 		if (p === '/api/v2/me/portfolio-analysis/turns') return jsonResponse(200, { assistant_turn_id: call.body.client_turn_id,
-			delivery_status: 'pending', response: call.body.context ? 'Réponse Portefeuille à : ' + call.body.question
+			delivery_status: 'pending', response: call.body.context && call.body.question !== 'Autre question ?' ? 'Réponse Portefeuille à : ' + call.body.question
 				: 'SITUATION\n\nFaits lus par F2.\n-----\nÀ RETENIR\n\nUne <question> ?' });
 		if (p === '/api/v2/me/portfolio-analysis/ack') return jsonResponse(200, { assistant_turn_id: call.body.assistant_turn_id, delivery_status: 'delivered' });
 		if (p === '/api/v2/me/coach/ack') return jsonResponse(200, { assistant_turn_id: call.body.assistant_turn_id, delivery_status: 'delivered' });
@@ -545,11 +545,16 @@ test('Portefeuille : rapport F2 sans le résumé du navigateur, ACK après affic
 	assert.deepStrictEqual([...t.document.querySelectorAll('#oryx-demo-f2-exchange .msg')].map(n => n.textContent),
 		['Mon <b>idée</b>', 'Réponse Portefeuille à : Mon <b>idée</b>']);  // texte échappé
 	assert.ok(!t.document.querySelector('#oryx-demo-f2-exchange .msg b'));
+	// Nouvelle question dans la même conversation : les faits qu'elle rappelle sont mis en forme, puis confirmés.
+	await reply('Autre question ?', 'turns,ack,turns,ack,turns,ack');
+	const [, , , fresh] = t.document.querySelectorAll('#oryx-demo-f2-exchange .msg');
+	assert.deepStrictEqual([...fresh.querySelectorAll('h3')].map(n => n.textContent), ['SITUATION', 'À RETENIR']);
+	assert.strictEqual(sent()[5].body.assistant_turn_id, sent()[4].body.client_turn_id);
 	// Nouveau rapport : nouvelle conversation, sans historique.
 	t.document.getElementById('pf-analyze-btn').click();
-	await waitFor(() => kinds() === 'turns,ack,turns,ack,turns,ack');
-	assert.notStrictEqual(sent()[4].body.conversation_key, report.body.conversation_key);
-	assert.strictEqual(sent()[4].body.context, '');
+	await waitFor(() => kinds() === 'turns,ack,turns,ack,turns,ack,turns,ack');
+	assert.notStrictEqual(sent()[6].body.conversation_key, report.body.conversation_key);
+	assert.strictEqual(sent()[6].body.context, '');
 	assert.ok(!JSON.stringify(t.storage()).includes('idée'));
 	assertOnlyF2(t.calls);
 });

@@ -83,8 +83,30 @@ et un corps qui en contient un est refusé (400).
   de ce contexte ; une différence entre les deux la fait refuser. Un rejeu rend le premier rapport.
 - Un cours absent rend la valeur de la ligne, le total et **tous** les poids indisponibles, jamais nuls. Plusieurs
   devises : total et poids indisponibles, aucun taux n'est supposé.
+- Toute réponse qui **ouvre une question** affiche ses propres faits, pas seulement le premier rapport (voir
+  « Cohérence entre faits affichés et faits évalués »).
 - Une ligne sans thèse est dite sans thèse. Seule la dernière thèse d'un titre détenu est lue.
 - L'évaluateur reçoit ces faits comme contexte, sans identifiant ni date.
+
+### Cohérence entre faits affichés et faits évalués
+
+L'audit indépendant a relevé un risque, **confirmé** sur `049cb1c`. Les faits étaient relus à chaque tour, mais affichés
+au premier rapport seulement. Si le portefeuille ou un cours changeait et qu'une nouvelle question s'ouvrait dans la même
+conversation, la preuve et l'évaluateur recevaient les faits actualisés sans que l'utilisateur les ait vus. Un
+« contexte » non vide envoyé par le navigateur suffisait aussi à masquer les faits d'un premier rapport.
+
+| Situation | Avant | Maintenant |
+|---|---|---|
+| Nouvelle question après un changement | faits actualisés, non affichés, transmis à l'évaluateur | affichés = conservés = transmis |
+| Réponse à une ancienne question après un changement | faits de cette question | inchangé |
+| Précision ou indice sur la question en cours | aucun rappel des faits | inchangé |
+| Ligne sans valeur calculable, ou fonds avec secteur | cours ou secteur transmis, non affiché | affiché |
+
+Le serveur décide après la génération : si la réponse ouvre une question, il place SITUATION et COMPOSITION devant.
+L'évaluation, l'inférence, les contrats et le format enregistré ne changent pas. Une question déjà ouverte par l'ancien
+code garde ses faits d'alors ; cela ne concerne que d'éventuelles bases de démonstration.
+
+![Nouvelle question avec ses faits](j3_f/alice-nouvelle-question.png)
 
 ## Règles pédagogiques
 
@@ -133,6 +155,10 @@ Preuves sur PostgreSQL, dans `tests/test_portfolio_capture.py` :
 |---|---|
 | Lignes d'un autre utilisateur, résumé du navigateur | `…reads_the_owner_only_and_ignores_any_browser_summary` |
 | Portefeuille modifié pendant ou après la génération | `…a_portfolio_change_never_rewrites_the_context_of_the_evidence` |
+| Nouvelle question sur des faits changés et non affichés | `…a_task_opened_later_shows_the_facts_it_will_be_judged_on` |
+| Ancienne question évaluée sur les faits d'une autre | `…an_older_task_keeps_its_facts_beside_a_newer_one` |
+| Faits masqués par un historique déclaré | `…a_context_declared_by_the_client_never_hides_the_facts` |
+| Fait transmis à l'évaluateur mais non affiché | `test_every_financial_fact_given_to_the_evaluator_is_displayed` |
 | Rejeu | `…a_replayed_report_keeps_its_first_facts`, `…a_replayed_answer_is_credited_once` |
 | Rapport ou transaction pris pour une preuve | `…reports_and_transactions_are_never_evidence` |
 | Copie du rapport | `…the_worker_gives_no_credit_to_a_copied_report` |
@@ -176,14 +202,23 @@ Le moteur ne sait pas encore qualifier ces relations : faute de preuve, l'indép
 export PYTHON=.venv-demo/bin/python
 tests/demo_f2/demo.sh up
 tests/demo_f2/demo.sh pedagogy                # J3-B : profils réellement inférés
-tests/demo_f2/demo.sh portfolio               # par HTTPS, cas A, B et C, 41 contrôles
+tests/demo_f2/demo.sh portfolio               # par HTTPS, cas A, B et C, 43 contrôles
 tests/demo_f2/demo.sh down && tests/demo_f2/demo.sh destroy
 ```
 
-Dans Chromium, sur une autre base fraîche : `up`, `pedagogy`, puis `portfolio-browser` (23 + 14 contrôles, captures
+Dans Chromium, sur une autre base fraîche : `up`, `pedagogy`, puis `portfolio-browser` (24 + 14 contrôles, captures
 avec `ORYX_DEMO_SHOTS=<répertoire>`). Aucune observation ni aucun profil n'est inséré directement.
 
 ## Vérifications
+
+Correctif de cohérence des faits (contre-épreuves : 7 échecs sur `049cb1c`, toutes réussies ensuite) :
+
+- `portfolio` 43 ; `portfolio-browser` 24 + 14 ; `check` 61, `browser` 34, `decrypter-browser` 9, `education-browser` 11,
+  `coach-browser` 18 + 6, `bidirectional-browser` 11 + 4 ; `tests/test_demo_f2.py` rejoue les démonstrations HTTPS (40).
+- Tests ciblés sur PostgreSQL 16 (Portefeuille, Coach, Éducation, registre, inventaires) et tests web réussis.
+- La suite complète n'a pas été rejouée en local pour ce correctif ; la CI du commit final reste à lancer.
+
+Livraison initiale (`049cb1c`, CI n°176 verte) :
 
 - Démonstrations sur bases fraîches : `portfolio` 41, `portfolio-browser` 23 + 14 contrôles réussis.
 - Non-régression : `check` 61, `browser` 34, `pedagogy` 20, `guidance` 15, `decrypter` 17, `decrypter-browser` 9,
@@ -193,10 +228,14 @@ avec `ORYX_DEMO_SHOTS=<répertoire>`). Aucune observation ni aucun profil n'est 
 - Suite Python complète, en local (PostgreSQL 16, quatre bases) : 16 747 réussis, 2 échecs, 7 ignorés. Les 2 échecs
   sont dans `tests/test_activity_campaign_lifecycle_stress.py` (50 000 événements, hors de ce lot) : budget de
   balayage de 10 s dépassé (`scan_budget_exceeded`), des démonstrations tournant sur la même machine. Rejoué seul, le fichier passe entièrement (16).
-  La CI du commit final reste à lancer.
 
 ## Limites
 
+- Les faits affichés listent les thèses par titre, sans en répéter le texte, que l'évaluateur reçoit : c'est l'écrit de
+  l'utilisateur, et le recopier ne donne aucun crédit.
+- Entre deux questions, une simple précision est rédigée à partir des faits actualisés, sans les afficher en tête. Elle
+  peut donc citer un chiffre différent de celui de la question en cours. L'évaluateur la reçoit comme aide, avec les
+  faits de la question.
 - **Rien n'est démontré sur un modèle réel.** Les jugements simulés sont écrits à l'avance pour les textes connus ;
   seules la copie et l'aide disponible sont calculées. Qu'un modèle distingue bien C3 de C12, respecte les faits et ne
   livre pas la réponse reste à mesurer.

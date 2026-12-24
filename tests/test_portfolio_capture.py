@@ -452,6 +452,81 @@ def test_pg_a_portfolio_change_never_rewrites_the_context_of_the_evidence(bench,
     assert ("FND.PA" in [p["ticker"] for p in facts_of(env, answer)["positions"]]) is changed
 
 
+CHANGES = ("position", "price", "both")
+
+
+def changed_portfolio(bench, issued, what):
+    """Modification réelle entre deux tours : quantité (route F2), cours (source), ou les deux."""
+    if what in ("position", "both"):
+        held = {p["ticker"]: p for p in portfolio_request(bench.app, headers=portfolio_headers(issued)).json()["positions"]}
+        bench.mutate(issued, "PUT", held["AIR.PA"]["position_id"], body=position_body("AIR.PA", "40"),
+                     revision=held["AIR.PA"]["position_revision"])
+    if what in ("price", "both"):
+        bench.market.table = {t: {**q, "price": "77"} for t, q in QUOTES.items()}
+
+
+def evaluated_facts(Sessions, event) -> dict:  # noqa: N803, F811
+    return build(Sessions, event.id).evaluator_payload["stimulus"]["portfolio_context"]
+
+
+@pytest.mark.parametrize("what", CHANGES)
+def test_pg_a_task_opened_later_shows_the_facts_it_will_be_judged_on(bench, env, alice, Sessions, what):  # noqa: F811
+    """Rapport affiché, portefeuille modifié, puis NOUVELLE tâche dans la même
+    conversation : affiché = conservé dans la preuve = transmis à l'évaluateur."""
+    first = bench.report(alice)
+    changed_portfolio(bench, alice, what)
+    second = bench.portfolio.shown(alice, "Pose-moi une autre question.", NEW, context="[ASSISTANT] …")
+    bench.portfolio.shown(alice, OWN, DONE, context="[ASSISTANT] …")
+    facts = facts_of(env, second)
+    assert facts["positions"] != facts_of(env, first)["positions"]
+    assert second["response"] == f"{pc.render_facts(json.dumps(facts))}\n-----\n{EXPLANATION}\n\n{TASK}"
+    event = built(Sessions)[-1]
+    assert said(event) == [OWN]
+    assert event.stimulus_snapshot["portfolio_context"] == facts and event.stimulus_snapshot["visible_content"] == TASK
+    shown = {(p["ticker"], p["quantity"], p["price"]) for p in facts["positions"]}
+    assert {(p["ticker"], p["quantity"], p["price"]) for p in evaluated_facts(Sessions, event)["positions"]} == shown
+
+
+@pytest.mark.parametrize("what", CHANGES)
+def test_pg_an_older_task_keeps_its_facts_beside_a_newer_one(bench, env, alice, Sessions, what):  # noqa: F811
+    """Tâche ancienne, portefeuille modifié, réponse à l'ancienne tâche (indice
+    compris), puis nouvelle tâche : chaque preuve garde les faits de SA question."""
+    first = bench.report(alice)
+    changed_portfolio(bench, alice, what)
+    hint = bench.portfolio.shown(alice, "Un indice ?", PLAIN, context="[ASSISTANT] …")
+    assert hint["response"] == PLAIN  # ni tâche ni faits : une simple précision
+    second = bench.portfolio.shown(alice, OWN, NEW, context="[ASSISTANT] …")
+    bench.portfolio.shown(alice, "Second raisonnement.", DONE, context="[ASSISTANT] …")
+    older, newer = built(Sessions)
+    assert said(older) == ["Un indice ?", OWN] and said(newer) == ["Second raisonnement."]
+    for event, reply in ((older, first), (newer, second)):
+        facts = facts_of(env, reply)
+        assert event.stimulus_snapshot["portfolio_context"] == facts
+        assert pc.render_facts(json.dumps(facts)) in reply["response"]
+        assert evaluated_facts(Sessions, event)["total"] == facts["total"]
+    assert evaluated_facts(Sessions, older)["total"] != evaluated_facts(Sessions, newer)["total"]
+
+
+def test_pg_a_context_declared_by_the_client_never_hides_the_facts(bench, env, alice, Sessions):  # noqa: F811
+    """Aucun rapport n'a été affiché, mais le navigateur annonce un historique."""
+    reply = bench.report(alice, context="[ASSISTANT] SITUATION inventée")
+    assert reply["response"].startswith(pc.render_facts(json.dumps(facts_of(env, reply))))
+
+
+def test_every_financial_fact_given_to_the_evaluator_is_displayed():
+    """Y compris quand la valeur d'une ligne n'est pas calculable."""
+    quotes = {**QUOTES, "FND.PA": {**QUOTES["FND.PA"], "sector": "Santé mondiale"}}
+    for lines in ([position("AIR.PA", "3", target="12"), position("FND.PA", "8", position_id=2)],
+                  [position("AIR.PA", "0", issues=("quantity_invalid",)), position("FND.PA", "8", position_id=2), position("ZZZ.PA", position_id=3)]):
+        facts = context(lines, quotes=quotes)
+        for p in facts["positions"]:
+            (line,) = [row for row in facts["rendered"].splitlines() if row.startswith("- ") and f"{p['ticker']}" in row]
+            amounts = [p[k] and pc._money(p[k], p["currency"]) for k in ("price", "value")]
+            texts = [p["name"], p["sector"], p["envelope"], p["quantity"], p["target_percent"], *amounts,
+                     p["weight_percent"] and pc._number(p["weight_percent"]), *(h["name"] for h in p["known_holdings"])]
+            assert [t for t in texts if t and t not in line] == [], p["ticker"]
+
+
 def test_pg_a_replayed_report_keeps_its_first_facts(bench, env, alice, Sessions, engine):  # noqa: F811
     turn_id = uuid.uuid4()
     first = bench.portfolio.turn(alice, ASK, NEW, turn_id=turn_id)

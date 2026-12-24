@@ -147,7 +147,7 @@ IMPORT_MATRIX = {
                                               "core.authz_f2.decryptage_guidance", "core.authz_f2.education_capture",
                                               "core.authz_f2.principal",
                                               "core.authz_f2.runner", "core.education_engine",
-                                              "core.pedagogie_library"},
+                                              "core.education_task", "core.pedagogie_library"},
     # J3-E : ce qui distingue Coach d'Éducation (pur) ; moteur Coach historique inchangé.
     "core/authz_f2/coach_generation.py": {"core.authz_f2.education_capture", "core.authz_f2.education_generation",
                                           "core.coach_engine"},
@@ -155,7 +155,7 @@ IMPORT_MATRIX = {
     "core/authz_f2/portfolio_context.py": {"core.authz_f2.commands"},
     "core/authz_f2/portfolio_generation.py": {"core.authz_f2.commands", "core.authz_f2.portfolio_context",
                                               "core.authz_f2.education_capture", "core.authz_f2.education_generation",
-                                              "core.portfolio_analysis_engine"},
+                                              "core.education_task", "core.portfolio_analysis_engine"},
     "core/authz_f2_http/education.py": {"core.auth_f2_http.routes", "core.authz_f2.decryptage_fingerprint",
                                         "core.authz_f2.commands", "core.authz_f2.decryptage_guidance",  # J3-D3 : + commandes, principal
                                         "core.authz_f2.education_generation", "core.authz_f2.principal",

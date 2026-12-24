@@ -35,7 +35,7 @@ tests/demo_f2/demo.sh bidirectional      # J3-D3 : apprendre dans Éducation, en
 tests/demo_f2/demo.sh bidirectional-browser  # J3-D3 : Alice et Chloé dans Chromium, 11 + 4 contrôles (après pedagogy)
 tests/demo_f2/demo.sh coach              # J3-E : Coach et le profil commun, cas A, B et C, 31 contrôles (après pedagogy)
 tests/demo_f2/demo.sh coach-browser      # J3-E : Alice, Bruno et Chloé dans Chromium, 18 + 6 contrôles (après pedagogy)
-tests/demo_f2/demo.sh portfolio          # J3-F : Portefeuille et le profil commun, cas A, B et C, 41 contrôles (après pedagogy)
+tests/demo_f2/demo.sh portfolio          # J3-F : Portefeuille et le profil commun, cas A, B et C, 43 contrôles (après pedagogy)
 tests/demo_f2/demo.sh portfolio-browser  # J3-F : Alice, Bruno et Chloé dans Chromium, 23 + 14 contrôles (après pedagogy)
 tests/demo_f2/demo.sh invitation alice   # lien d'activation à ouvrir dans le navigateur (opérateur)
 tests/demo_f2/demo.sh down               # arrêt normal + contrôle du compte rendu

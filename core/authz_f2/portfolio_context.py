@@ -123,9 +123,10 @@ def _money(value: str, currency: str) -> str:
 def _line(p: dict) -> str:
     quantity = p["quantity"].replace(".", ",")
     parts = [f"{p['name']} ({p['ticker']})" if p["name"] else p["ticker"]]
-    parts.append("fonds" if p["kind"] == "fund" else p["sector"] or "secteur non fourni")
+    parts += ["fonds", *filter(None, [p["sector"]])] if p["kind"] == "fund" else [p["sector"] or "secteur non fourni"]
     if p["value"] is None:
-        parts.append(f"{quantity} titres, valeur indisponible")
+        price = "" if p["price"] is None else f", cours {_money(p['price'], p['currency'])}"
+        parts.append(f"{quantity} titres{price}, valeur indisponible")
     else:
         parts.append(f"{quantity} × {_money(p['price'], p['currency'])} = {_money(p['value'], p['currency'])}")
     if p["weight_percent"] is not None:

@@ -49,6 +49,7 @@ from core.authz_f2.decryptage_candidate import MODEL_MAX_CHARS, ResponseUnusable
 from core.authz_f2.principal import AuthorizedPrincipal
 from core.authz_f2.runner import AUTHORIZED, UNAVAILABLE, AuthorizationOutcome, AuthorizedTransactionRunner
 from core.education_engine import build_system_prompt, build_user_message
+from core.education_task import TASK_NONE
 from core.pedagogie_library import lookup_method
 
 logger = logging.getLogger("oryx.education_f2")
@@ -70,7 +71,7 @@ class ConversationSurface:
     niveau du profil) -> prompt ; build_user : (question, contexte) -> message.
 
     J3-F : load_facts : (lecture F2, appel borné du marché) -> texte des faits ;
-    build_user reçoit alors aussi ces faits, et opening : (faits, contexte) ->
+    build_user reçoit alors aussi ces faits, et opening : (faits, contexte, état de tâche) ->
     texte du serveur placé avant la réponse. None : surface sans faits."""
     name: str
     build_system: object
@@ -256,15 +257,19 @@ class _Run:
         level = self._profile().level  # session revalidée après les classificateurs
         method = lookup_method(question, context=context, allow_these_lock=False, log=False)
         system = dguid.guided_prompt(surface.build_system(method, level), guidance, surface.articulation)
-        facts, opening = None, ""
+        facts = None
         if surface.load_facts is None:
             user = surface.build_user(question, context)
         else:
             facts = surface.load_facts(self._f2, lambda operation: self._budget.call(dg.MARKET_DATA, operation))
-            user, opening = surface.build_user(question, context, facts), surface.opening(facts, context)
+            user = surface.build_user(question, context, facts)
+
+        def opening(task_state):  # choisi APRÈS la génération : une tâche s'ouvre avec ses faits
+            return "" if facts is None else surface.opening(facts, context, task_state)
+
         if record is not None:  # l'enregistrement revalide lui-même la session, dans sa transaction
             reply = self._generate(ecap.with_protocol(system, surface.protocol), user, ecap.split_reply)
-            return self._f2(record(ecap.with_opening(opening, reply), facts))
-        text = opening + self._generate(system, user, validate_response).visible_text
+            return self._f2(record(ecap.with_opening(opening(reply.state), reply), facts))
+        text = opening(TASK_NONE) + self._generate(system, user, validate_response).visible_text
         self._profile()  # session révoquée pendant la génération : rien n'est remis
         return text
