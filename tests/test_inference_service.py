@@ -656,6 +656,9 @@ def test_service_is_the_only_writer_of_t6_tables():
     # table T6-A, jamais par le cache brut.
     orchestrator = {"core/pedagogical_orchestrator.py": {
         "start_competency_inference", "complete_competency_inference", "get_active_competency_inference"}}
+    # J4-A : automatisation non branchée, qui LIT seulement (SELECT ; voir
+    # tests/test_pedagogical_automation.py) pour savoir quoi recalculer.
+    automation_reads = {"core/pedagogical_automation.py": {"CompetencyInferenceRun"}}
     needles = (*(m.__name__ for m in T6A_MODELS), *T6A_TABLES, "inference_service")
     checked = 0
     for path in REPO_ROOT.rglob("*"):
@@ -670,6 +673,8 @@ def test_service_is_the_only_writer_of_t6_tables():
         if rel not in allowed:
             for needle in needles:
                 if rel in orchestrator and needle == "inference_service":
+                    continue
+                if needle in automation_reads.get(rel, ()):
                     continue
                 assert needle not in source, (rel, needle)
             for name in PUBLIC_API - step6_readers.get(rel, set()) - orchestrator.get(rel, set()):

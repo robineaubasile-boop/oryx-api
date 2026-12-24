@@ -132,8 +132,8 @@ pour vérifier les refus, la démonstration **provoque deux pannes**. Elle retir
 - **Tout ou rien.** Une seule compétence périmée ou incohérente rend les douze indisponibles : c'est la règle de lecture
   de 6.1A. La page ne dit pas laquelle.
 - **Décalage avant l'inférence.** Une réponse n'apparaît qu'après son évaluation puis l'inférence. Entre les deux, le
-  dernier profil validé reste affiché, sans date. Rien ne lance encore l'inférence automatiquement : dans la
-  démonstration, l'opérateur le fait.
+  dernier profil validé reste affiché, sans date. Dans cette démonstration,
+  l'opérateur lance l'inférence ; J4-A l'automatise (`docs/j4_a_automatic_chain.md`).
 - **« Encore peu observé par Oryx »** est le libellé validé en 6.4A pour tout dossier évalué sans acquis. Il recouvre
   une copie comme une réponse erronée ; la page ne les distingue pas.
 - **Acquis sans périmètre.** Le moteur peut conserver un stade sans capacité représentable (`coverage: none`). La carte

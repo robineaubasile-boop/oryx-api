@@ -27,6 +27,12 @@
 #                                   # base, sans bidirectional ; ajoute deux utilisatrices fictives, chloe et daphne)
 #   tests/demo_f2/demo.sh progression-browser
 #                                   # J3-G : la même démonstration dans web-v2 (Chromium, après pedagogy seulement)
+#   tests/demo_f2/demo.sh up-automatic
+#                                   # J4-A : up, puis traitement pédagogique automatique (processus distinct) ; à la
+#                                   # place de up, jamais avec les démonstrations où l'opérateur évalue lui-même
+#   tests/demo_f2/demo.sh automatic # J4-A : la chaîne avance seule, pannes et concurrence (après up-automatic, base fraîche)
+#   tests/demo_f2/demo.sh automatic-browser
+#                                   # J4-A : le même parcours dans web-v2 (Chromium, après up-automatic, base fraîche)
 #   tests/demo_f2/demo.sh invitation alice|bruno
 #                                   # lien d'activation de l'interface (jeton dans le fragment, opérateur)
 #   tests/demo_f2/demo.sh otp EMAIL # dernier code OTP « envoyé » à EMAIL (boîte d'envoi simulée, opérateur)
@@ -58,7 +64,9 @@ state_files=("$DEMO_STATE_MARKER" database_url keys.json invitations.json outbox
              education_report.json education_comparison.md
              bidirectional_state.json bidirectional_report.json bidirectional_comparison.md
              coach_report.json coach_comparison.md portfolio_report.json portfolio_comparison.md
-             progression_report.json progression_comparison.md progression_cards.json)
+             progression_report.json progression_comparison.md progression_cards.json
+             automation.pid automation.log automation.json automation_report.json
+             automatic_report.json automatic_comparison.md)
 
 server_active() {
   # 0 : serveur actif ; 1 : aucun ; autre : indéterminé (traité comme actif).
@@ -67,7 +75,29 @@ server_active() {
   return "$status"
 }
 
+stop_automation() {
+  # Code 3 : aucun processus vérifié, rien à arrêter.
+  local status=0
+  [[ -e "$state/automation.pid" ]] || return 0
+  "${run[@]}" "$python" -m tests.demo_f2.automation stop || status=$?
+  [[ "$status" == "0" || "$status" == "3" ]] || demo_refuse "traitement automatique toujours actif"
+}
+
 case "${1:-}" in
+  up-automatic)
+    "$0" up
+    "${run[@]}" "$python" -m tests.demo_f2.automation prepare
+    "${run[@]}" "$python" -m tests.demo_f2.automation >>"$state/automation.log" 2>&1 &
+    for _ in $(seq 1 100); do
+      grep -q "automation_started" "$state/automation.log" 2>/dev/null && break
+      sleep 0.2
+    done
+    grep -q "automation_started" "$state/automation.log" || { tail -20 "$state/automation.log"; exit 1; }
+    echo "traitement pédagogique automatique actif (démonstration seulement)"
+    ;;
+  automatic)
+    "${run[@]}" "$python" -m tests.demo_f2.automatic
+    ;;
   up)
     status=0
     server_active || status=$?
@@ -120,6 +150,11 @@ case "${1:-}" in
     "${run[@]}" "$python" -m tests.demo_f2.progression evaluate
     "$0" progression-page apres
     ;;
+  automatic-browser)
+    # Aucune étape d'opérateur entre les messages et le profil.
+    "${run[@]}" "$python" -m tests.demo_f2.automatic prepare
+    "$0" automatic-page
+    ;;
   bidirectional-browser|coach-browser|portfolio-browser)
     # Opérateur (préparation, puis évaluation) et navigateur alternent.
     "${run[@]}" "$python" -m tests.demo_f2.bidirectional prepare
@@ -128,7 +163,7 @@ case "${1:-}" in
     "${run[@]}" "$python" -m tests.demo_f2.bidirectional evaluate
     "$0" "${1%-browser}-page" apres
     ;;
-  browser|bidirectional-page|coach-page|portfolio-page|progression-page|decrypter-browser|education-browser)
+  browser|bidirectional-page|coach-page|portfolio-page|progression-page|decrypter-browser|education-browser|automatic-page)
     script="${1%-browser}"  # browser, decrypter ou education
     script="${script%-page}"
     # Outil local hors CI : Node et le module playwright de la machine.
@@ -148,9 +183,11 @@ print('https://localhost:%s/demo-f2/#invitation=%s' % (os.environ['ORYX_DEMO_POR
     "${run[@]}" "$python" -c "import sys; from tests.demo_f2.simulators import read_outbox_code as r; print(r(sys.argv[1]))" "${2:?email}"
     ;;
   down)
+    stop_automation
     "${run[@]}" "$python" -m tests.demo_f2.stop
     ;;
   destroy)
+    stop_automation
     status=0
     server_active || status=$?
     if [[ "$status" == "0" ]]; then
@@ -166,7 +203,7 @@ print('https://localhost:%s/demo-f2/#invitation=%s' % (os.environ['ORYX_DEMO_POR
     rmdir -- "$state" 2>/dev/null || echo "répertoire d'état non vide (fichiers étrangers à la démonstration) : laissé en place" >&2
     ;;
   *)
-    echo "usage: tests/demo_f2/demo.sh up|check|pedagogy|profiles|guidance|decrypter|education|browser|decrypter-browser|education-browser|bidirectional|bidirectional-browser|coach|coach-browser|portfolio|portfolio-browser|progression|progression-browser|invitation NAME|otp EMAIL|down|destroy" >&2
+    echo "usage: tests/demo_f2/demo.sh up|check|pedagogy|profiles|guidance|decrypter|education|browser|decrypter-browser|education-browser|bidirectional|bidirectional-browser|coach|coach-browser|portfolio|portfolio-browser|progression|progression-browser|up-automatic|automatic|automatic-browser|invitation NAME|otp EMAIL|down|destroy" >&2
     exit 2
     ;;
 esac

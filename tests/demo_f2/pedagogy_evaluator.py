@@ -109,6 +109,9 @@ BRUNO_WEIGHT = ("Si Orexia perd 30 %, je perds environ 16 % du total à cause d'
                 "mais une erreur sur elle me coûte bien plus qu'une erreur sur Kambrel. Je l'accepte, en le sachant.")
 CHLOE_FUND = "J'ai un fonds et trois secteurs, donc je suis diversifiée."
 CHLOE_REPORT_COPY = "Les lignes qui ne bougent pas comptent autant que les autres."
+# J4-A : l'évaluateur simulé rend ici une sortie INCOHÉRENTE (stade attribué alors qu'il
+# déclare la réponse fournie par Oryx et aucun travail propre) ; D1B la refuse (R1-D1G).
+CHLOE_REFUSED = "Comme tu l'as dit, une partie des dépenses ne bouge pas, donc le résultat recule davantage."
 PHRASE_HELP = "Deux phrases qui se ressemblent signalent une attente commune"
 FIXED_COSTS_HELP, BIG_CLIENT_HELP = "les coûts fixes restent", "un grand site compte plus qu'un petit"
 
@@ -214,6 +217,10 @@ JUDGEMENTS = {
         "evidence_strength": "medium", "contradiction_scope": "comprehension", "error_type": "conceptual",
         "stage_basis": None, "capabilities": {"C3_B": [0]},
         "observation_text": "Tient un fonds et le nombre de secteurs pour une diversification."},
+    CHLOE_REFUSED: _supportive(
+        "C6", "explain", contextualized=True, substantive=True, mechanism=True, strength="strong",
+        text="Attribue un stade à une réponse déclarée fournie par Oryx.",
+        capabilities={"C6_C": [0, 1]}, support=("answer_given", FIXED_COSTS_HELP)),
     BRUNO_UNCONFIRMED: _supportive(  # jamais atteint : l'événement est exclu avant l'évaluateur
         "C6", "interpret", contextualized=True, substantive=True, mechanism=True, strength="strong",
         text="Applique l'effet des coûts fixes à la salle de sport.", capabilities={"C6_C": [0, 1]}),
@@ -242,6 +249,7 @@ def _d1b(data) -> dict:
     for contribution in payload["contributions"]:
         token, support = contribution["contribution_token"], _holding(contribution["text"], contribution, supports)
         copied, level = support is not None, "none"
+        own_work = not copied and contribution["text"] != CHLOE_REFUSED
         if copied:
             level = "answer_given"
             judgement = {"competency_code": _copied_competency(contribution["text"]), "action": "explain",
@@ -266,7 +274,7 @@ def _d1b(data) -> dict:
             "observation_role": "primary", "task_kind": None, "contributive_user_actions": [],
             "support_level": level, "source_contribution_tokens": [token],
             "residual_cognitive_work": {
-                "operations_left_to_user": [] if copied else ["Construire le raisonnement énoncé."],
+                "operations_left_to_user": [] if not own_work else ["Construire le raisonnement énoncé."],
                 "materially_used_support_refs": [] if support is None else [
                     {"support_token": support, "contribution_token": token}],
                 "summary": "Aucun travail propre." if copied else "Raisonnement formulé par l'utilisateur."}})

@@ -86,6 +86,9 @@ def main() -> int:
         if process.active_server(state) is not None:
             return _refuse("un serveur de démonstration est actif : arrêtez-le (demo.sh down) avant toute "
                            "réinitialisation de la base")
+        if process.active_automation(state) is not None:
+            return _refuse("le traitement pédagogique automatique est actif : arrêtez-le (demo.sh down) avant "
+                           "toute réinitialisation de la base")
     except process.IdentityError as exc:
         return _refuse(f"état du serveur indéterminé : {exc}")
     url = config.database_url()

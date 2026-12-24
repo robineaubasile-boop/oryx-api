@@ -402,6 +402,9 @@ def test_service_is_not_wired_to_the_application():
     orchestrator = {"core/pedagogical_orchestrator.py": {
         "start_longitudinal_assessment", "complete_longitudinal_assessment",
         "get_active_longitudinal_assessment", "get_longitudinal_inputs"}}
+    # J4-A : automatisation non branchée ; du service, elle ne lit que des
+    # constantes de statut, jamais une fonction (PUBLIC_API, ci-dessous).
+    constants_only = {"core/pedagogical_automation.py"}
     checked = 0
     for path in REPO_ROOT.rglob("*"):
         rel = path.relative_to(REPO_ROOT).as_posix()
@@ -413,7 +416,7 @@ def test_service_is_not_wired_to_the_application():
             source = _code_tokens(source)
         checked += 1
         if rel != "core/longitudinal_service.py":
-            assert rel in orchestrator or "longitudinal_service" not in source, rel
+            assert rel in orchestrator or rel in constants_only or "longitudinal_service" not in source, rel
             for name in PUBLIC_API - step6_readers.get(rel, set()) - orchestrator.get(rel, set()):
                 assert name not in source, (rel, name)
     assert checked > 0

@@ -569,7 +569,11 @@ def test_t3a_tables_are_not_wired_to_the_application():
                # worker. Aucune route : api.py ne les nomme pas.
                "alembic/versions/0014_evaluation_run_leases.py",
                "core/evaluation_runtime.py",
-               "core/evaluation_worker.py"}
+               "core/evaluation_worker.py",
+               # J4-A : automatisation non branchée, qui LIT les observations
+               # et leurs runs (SELECT ; jamais d'écriture :
+               # tests/test_pedagogical_automation.py).
+               "core/pedagogical_automation.py"}
     needles = ("ObservationEvaluationRun", "PedagogicalObservation",
                "observation_evaluation_run", "pedagogical_observation")
     checked = 0

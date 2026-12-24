@@ -12,9 +12,10 @@ ni le niveau déclaré, ni un texte, ni une observation : l'admissibilité, le
 périmètre utilisateur et les empreintes restent calculés par T5-B / T6-B.
 La lecture validée du profil reste celle de l'étape 6.1A (inchangée).
 
-NON BRANCHÉ : aucune route, aucun worker, aucun démarrage automatique ne
-l'appelle (démonstration isolée J3-B et tests seulement). Aucun appel de
-modèle, aucun réseau.
+NON BRANCHÉ : aucune route, aucun worker de production ne l'appelle. Seul
+appelant dans core : core/pedagogical_automation.py (J4-A), lui-même démarré
+par la démonstration isolée et les tests seulement. Aucun appel de modèle,
+aucun réseau.
 
 Référentiel : oryx-v1 persistée conforme ET active, vérifiées avant toute
 écriture ; sinon ReferentialNotActive, aucune ligne écrite.
@@ -175,11 +176,13 @@ def _refresh_competency(sessions, user_id: str, competency_code: str, release_id
     return CompetencyRefresh(competency_code, BLOCKED, error=error)
 
 
-def refresh_user_competencies(sessions, *, user_id: str) -> tuple[CompetencyRefresh, ...]:
-    """Met à jour les états C1 -> C12 de user_id (sessions : fabrique de
-    Session SQLAlchemy). Idempotent : sans preuve nouvelle ni changement de
+def refresh_user_competencies(sessions, *, user_id: str,
+                              competency_codes=COMPETENCY_ORDER) -> tuple[CompetencyRefresh, ...]:
+    """Met à jour les états C1 -> C12 de user_id, ou les seules
+    competency_codes demandées (sessions : fabrique de Session SQLAlchemy).
+    Idempotent : sans preuve nouvelle ni changement de
     version, rien n'est écrit. Lève ReferentialNotActive avant toute écriture,
     t5.UserNotFound, ou l'erreur SQLAlchemy ; un refus métier d'un service
     n'affecte que sa compétence (blocked, transaction annulée)."""
     release_id = _active_release_id(sessions)
-    return tuple(_refresh_competency(sessions, user_id, code, release_id) for code in COMPETENCY_ORDER)
+    return tuple(_refresh_competency(sessions, user_id, code, release_id) for code in competency_codes)

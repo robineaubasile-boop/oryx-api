@@ -274,6 +274,34 @@ def test_the_progression_browser_demo_uses_the_texts_of_the_python_demo():
     assert f"const THESIS = '{thesis}';" in script
 
 
+def test_the_automatic_browser_demo_uses_the_texts_of_the_python_demo():
+    """automatic_check.js (J4-A) : mêmes demandes, mêmes productions, mêmes copies, même compétence."""
+    from core.pedagogy.taxonomy_v1 import load_taxonomy_v1
+    from tests.demo_f2 import bidirectional, guidance_classifiers, pedagogy_evaluator
+
+    with open(os.path.join(REPO_ROOT, "tests", "demo_f2", "web", "automatic_check.js"), encoding="utf-8") as handle:
+        script = handle.read()
+    for text in (guidance_classifiers.VELUNOR, guidance_classifiers.OPERATING, simulators.EXERCISE_REWORD,
+                 simulators.EXERCISE_NEW_CASE, pedagogy_evaluator.ALICE_REWORD, pedagogy_evaluator.ALICE_CASE,
+                 *bidirectional.COPIES):
+        assert f"'{text}'" in script or f'"{text}"' in script, text
+    recalled, explained = simulators.POINTS["Structure de coûts & levier opérationnel"]
+    for constant, source in (("EXPLAINED", explained), ("RECALLED", recalled)):
+        (text,) = [line.split("'")[1] for line in script.splitlines() if line.startswith(f"const {constant} = '")]
+        assert text in source, constant
+    (topic,) = [c["label"] for c in load_taxonomy_v1()[0]["competencies"] if c["competency_code"] == "C6"]
+    assert f"const TOPIC = '{topic}';" in script
+
+
+def test_the_automatic_demo_never_runs_the_chain_itself():
+    """J4-A : le programme joue des utilisateurs ; seul le processus automatique évalue et infère."""
+    with open(os.path.join(REPO_ROOT, "tests", "demo_f2", "automatic.py"), encoding="utf-8") as handle:
+        source = handle.read()
+    for forbidden in ("evaluate(", "evaluate,", "refresh(", "refresh,", "refresh_pending", "refresh_user_competencies", "run_once",
+                      "run_cycle", "process_new_event", "infer_competency", "join_chloe"):
+        assert forbidden not in source, forbidden
+
+
 def test_the_portfolio_browser_demo_uses_the_texts_of_the_python_demo():
     """portfolio_check.js (J3-F) : mêmes demandes, mêmes lignes, mêmes repères."""
     import re
@@ -542,6 +570,66 @@ def test_the_progression_demo_shows_what_the_engine_infers(pg_url, tmp_path):  #
     results = _demo_after_pedagogy("tests.demo_f2.progression", "progression", pg_url, tmp_path, state)
     assert len(results) == 29 and all(r["ok"] for r in results)
     assert (state / "progression_comparison.md").read_text().strip()
+
+
+def test_the_automatic_demo_moves_every_profile_without_an_operator(pg_url, tmp_path):  # noqa: F811
+    """J4-A : la chaîne avance seule depuis les quatre surfaces, survit à SIGKILL en
+    quatre points, ne duplique rien à deux processus et reste au repos sans travail."""
+    from tests.demo_f2 import process
+
+    state = tmp_path / "state"
+    state.mkdir(mode=0o700)
+    fd = os.open(state / "database_url", os.O_WRONLY | os.O_CREAT, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        handle.write(pg_url)
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "ORYX_DEMO_STATE": str(state),
+           "ORYX_DEMO_PORT": str(port)}
+
+    def automation(mode):
+        return subprocess.run([sys.executable, "-m", "tests.demo_f2.automation", mode], cwd=REPO_ROOT, env=env,
+                              capture_output=True, text=True, timeout=120)
+
+    seed = _run("tests.demo_f2.seed", env)
+    assert seed.returncode == 0, seed.stderr[-3000:]
+    server_log, children = state / "server.log", []
+    try:
+        for module, log in (("tests.demo_f2.server", server_log), ("tests.demo_f2.automation", state / "automation.log")):
+            if len(children) == 1:
+                too_early = _run("tests.demo_f2.automatic", env)
+                assert too_early.returncode == 3, too_early.stdout[-3000:]  # jamais sans le processus automatique
+                prepared = [automation("prepare") for _ in range(2)]
+                assert [p.returncode for p in prepared] == [0, 0], prepared[0].stderr[-3000:]
+                assert prepared[0].stdout == prepared[1].stdout  # cutoff fixé une seule fois
+            with open(log, "a") as handle:
+                children.append(subprocess.Popen([sys.executable, "-m", module], cwd=REPO_ROOT, env=env, stdout=handle,
+                                                 stderr=subprocess.STDOUT))
+            marker = "Application startup complete" if len(children) == 1 else "automation_started"
+            deadline = time.monotonic() + 60
+            while marker not in log.read_text():
+                assert children[-1].poll() is None and time.monotonic() < deadline, log.read_text()
+                time.sleep(0.2)
+        assert process.active_automation(state) == children[1].pid
+        refused = _run("tests.demo_f2.seed", env)
+        assert refused.returncode == 3 and "actif" in refused.stderr  # aucune réinitialisation pendant le traitement
+        demo = _run("tests.demo_f2.automatic", env, timeout=600)
+        assert demo.returncode == 0, demo.stdout[-9000:] + demo.stderr[-3000:]
+        stopped = automation("stop")
+        assert stopped.returncode == 0 and process.active_automation(state) is None, stopped.stdout
+        assert automation("stop").returncode == 3  # plus rien à arrêter, aucun signal envoyé
+        stop = _run("tests.demo_f2.stop", env, timeout=120)
+        assert stop.returncode == 0, stop.stdout[-3000:] + stop.stderr[-3000:]
+        children[0].wait(timeout=30)
+    finally:
+        automation("stop")
+        for child in children:
+            if child.poll() is None:
+                child.kill()
+    results = json.loads((state / "automatic_report.json").read_text())["results"]
+    assert len(results) == 46 and all(r["ok"] for r in results)
+    assert (state / "automatic_comparison.md").read_text().strip()
 
 
 # ---------------------------------------------------------------------------

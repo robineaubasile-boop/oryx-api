@@ -1001,12 +1001,17 @@ def test_t6a_tables_are_not_wired_to_the_application():
     scripts/, frontend) ne mentionne ces modèles ou ces tables, et aucun
     autre code n'écrit user_competency_states."""
     allowed = {"core/models.py", f"alembic/versions/{T6A}.py", T6B_SERVICE}
+    # J4-A : automatisation non branchée, qui LIT seulement (SELECT ; voir
+    # tests/test_pedagogical_automation.py) pour savoir quoi recalculer.
+    automation_reads = {"core/pedagogical_automation.py": {"CompetencyInferenceRun"}}
     needles = (*(m.__name__ for m in T6A_MODELS), *T6A_TABLES)
     checked = 0
     for rel, source in _application_sources():
         checked += 1
         if rel not in allowed:
             for needle in needles:
+                if needle in automation_reads.get(rel, ()):
+                    continue
                 assert needle not in source, (rel, needle)
     assert checked > 0
 

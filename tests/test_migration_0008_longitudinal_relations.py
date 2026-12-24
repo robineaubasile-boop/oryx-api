@@ -803,12 +803,18 @@ def test_t5a_tables_are_not_wired_to_the_application():
                # (FOR SHARE), ses inputs et ses relations (jamais d'écriture
                # T5 ; non branché : tests/test_inference_service.py).
                "core/inference_service.py"}
+    # J4-A : automatisation non branchée, qui LIT seulement (SELECT ; voir
+    # tests/test_pedagogical_automation.py) pour savoir quoi recalculer.
+    automation_reads = {"core/pedagogical_automation.py": {
+        "LongitudinalAssessmentRun", "LongitudinalAssessmentInput"}}
     needles = (*(m.__name__ for m in T5A_MODELS), *T5A_TABLES)
     checked = 0
     for rel, source in _application_sources():
         checked += 1
         if rel not in allowed:
             for needle in needles:
+                if needle in automation_reads.get(rel, ()):
+                    continue
                 assert needle not in source, (rel, needle)
     assert checked > 0
 

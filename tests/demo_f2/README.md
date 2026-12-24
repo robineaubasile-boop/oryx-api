@@ -39,6 +39,9 @@ tests/demo_f2/demo.sh portfolio          # J3-F : Portefeuille et le profil comm
 tests/demo_f2/demo.sh portfolio-browser  # J3-F : Alice, Bruno et Chloé dans Chromium, 23 + 14 contrôles (après pedagogy)
 tests/demo_f2/demo.sh progression        # J3-G : progression réelle dans Profil, cas A à E, 29 contrôles (après pedagogy)
 tests/demo_f2/demo.sh progression-browser  # J3-G : quatre profils dans Chromium, 16 + 6 contrôles (après pedagogy)
+tests/demo_f2/demo.sh up-automatic       # J4-A : à la place de up, avec le traitement pédagogique automatique
+tests/demo_f2/demo.sh automatic          # J4-A : la chaîne avance seule, cas A à E, 46 contrôles (après up-automatic)
+tests/demo_f2/demo.sh automatic-browser  # J4-A : Alice et Chloé dans Chromium, 7 contrôles (après up-automatic)
 tests/demo_f2/demo.sh invitation alice   # lien d'activation à ouvrir dans le navigateur (opérateur)
 tests/demo_f2/demo.sh down               # arrêt normal + contrôle du compte rendu
 tests/demo_f2/demo.sh destroy            # suppression du cluster et de l'état
@@ -49,6 +52,8 @@ et `decrypter` sur une autre (chaque connexion attend l'intervalle OTP de 60 s).
 Les démonstrations `education*` se connectent deux fois par personne ; F2 accorde cinq codes par heure et par adresse.
 `bidirectional*`, `coach*`, `portfolio*` et `progression*` créent Chloé et de nouvelles preuves : une seule de ces démonstrations par base, après
 `pedagogy` ; `decrypter`, `education` et `guidance`, qui supposent les profils J3-B intacts, refusent ensuite.
+`automatic` et `automatic-browser` demandent chacun une base fraîche créée par `up-automatic` ; les autres démonstrations
+pédagogiques, où l'opérateur évalue lui-même, demandent `up`. `down` arrête aussi le traitement automatique.
 
 `check`, `browser` et `pedagogy` consomment les invitations : relancer `up` après `down` réinitialise la base (destination vérifiée
 avant tout `DROP`). Tests du dispositif : `pytest tests/test_demo_f2.py` (le cycle complet tourne avec
@@ -150,6 +155,7 @@ que des routes `F2_AUTH`, `F2_PERSONAL` et, pour Éducation, Coach et Portefeuil
   de même pour Coach, par ses deux routes facultatives. J3-F (`docs/j3_f_portfolio_guidance.md`) : de même pour l'analyse
   de portefeuille, avec des cours synthétiques étiquetés dans le rapport.
   J3-G (`docs/j3_g_progression_profile.md`) : la vue Profil lit la progression par une route facultative, en lecture seule.
+  J4-A (`docs/j4_a_automatic_chain.md`) : après `up-automatic`, un processus distinct évalue et infère sans opérateur.
 - Après rechargement, l'historique des messages Décrypter n'est pas réaffiché (la thèse et l'étape le sont).
 - Polices Google retirées (aucune ressource externe) : polices de repli du système.
 - `browser_check.js` est local (Playwright non ajouté aux dépendances ni à la CI).
@@ -197,4 +203,5 @@ navigateur · `stop.py` arrêt normal · `demo.sh` orchestration · `guard.sh` r
 `coach.py` et `web/coach_check.js` démonstration J3-E ·
 `portfolio.py` et `web/portfolio_check.js` démonstration J3-F ·
 `progression.py` et `web/progression_check.js` démonstration J3-G ·
+`automation.py` traitement automatique, `automatic.py` et `web/automatic_check.js` démonstration J4-A ·
 `guidance_classifiers.py` classificateurs simulés · `process.py` identité du serveur · `dblock.py` verrou serveur / réinitialisation · `serving.py` configuration Uvicorn.

@@ -35,11 +35,13 @@ STATE_TABLES = sorted(T5A_TABLES | T6A_TABLES)
 
 
 def test_the_orchestrator_is_not_wired_to_the_application():
-    """Aucune route, aucun worker, aucun script, aucun déploiement."""
+    """Aucune route, aucun worker de production, aucun script, aucun déploiement. Seul
+    appelant : l'automatisation J4-A, elle-même non branchée (tests/test_pedagogical_automation.py)."""
     scanned = 0
     for path in REPO_ROOT.rglob("*"):
         rel = path.relative_to(REPO_ROOT).as_posix()
-        if (not path.is_file() or rel == MODULE or rel.startswith(("tests/", ".git/", "docs/"))
+        if (not path.is_file() or rel in (MODULE, "core/pedagogical_automation.py")
+                or rel.startswith(("tests/", ".git/", "docs/"))
                 or "node_modules" in path.parts
                 or not (path.suffix in (".py", ".js", ".html", ".sh", ".toml", ".json", ".yml", ".yaml")
                         or path.name in ("Procfile", "Dockerfile"))):

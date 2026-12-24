@@ -18,6 +18,9 @@ processus ne soit pas un zombie. stop.py ouvre un pidfd AVANT la
 vérification puis signale par ce pidfd : le processus vérifié est celui qui
 reçoit le signal, même si le PID est réattribué entre-temps.
 
+Le traitement pédagogique automatique (J4-A, tests.demo_f2.automation) suit la
+même règle, avec son propre fichier automation.pid.
+
 Module SANS import Oryx ni garde réseau : utilisable par stop, seed, demo.sh
 et les tests.
 
@@ -30,6 +33,8 @@ from pathlib import Path
 
 SERVER_MODULE = "tests.demo_f2.server"
 PID_FILE = "server.pid"
+AUTOMATION_MODULE = "tests.demo_f2.automation"
+AUTOMATION_PID_FILE = "automation.pid"
 SCHEMA = "oryx-demo-f2-server-identity-v1"
 
 
@@ -63,12 +68,12 @@ def canonical_state(state) -> str:
     return os.path.realpath(state)
 
 
-def record_self(state) -> dict:
+def record_self(state, module=SERVER_MODULE) -> dict:
     """Identité du processus courant (le serveur), à écrire dans server.pid."""
     pid = os.getpid()
     cmdline = _cmdline(pid)
-    if cmdline[1:] != ["-m", SERVER_MODULE]:
-        raise IdentityError("le serveur de démonstration doit être lancé par `python -m tests.demo_f2.server`")
+    if cmdline[1:] != ["-m", module]:
+        raise IdentityError(f"ce processus de démonstration doit être lancé par `python -m {module}`")
     return {"schema": SCHEMA, "pid": pid, "boot_id": _boot_id(), "start_ticks": _stat(pid)[1],
             "cmdline": cmdline, "state": canonical_state(state)}
 
@@ -85,7 +90,7 @@ def parse(text: str) -> dict:
     return record
 
 
-def verify(record: dict, state) -> int:
+def verify(record: dict, state, module=SERVER_MODULE) -> int:
     """PID du serveur de démonstration vivant que record désigne ; sinon
     IdentityError (processus terminé, PID réattribué, autre programme, autre
     répertoire d'état ou autre démarrage de la machine)."""
@@ -106,27 +111,32 @@ def verify(record: dict, state) -> int:
         raise IdentityError("processus terminé (zombie)")
     if start != record.get("start_ticks"):
         raise IdentityError("PID réattribué à un autre processus (instant de démarrage différent)")
-    if cmdline != record.get("cmdline") or cmdline[1:] != ["-m", SERVER_MODULE]:
+    if cmdline != record.get("cmdline") or cmdline[1:] != ["-m", module]:
         raise IdentityError("le processus n'est pas le serveur de démonstration")
     if canonical_state(environ_state) != canonical_state(state):
         raise IdentityError("le processus sert un autre répertoire d'état")
     return pid
 
 
-def active_server(state):
+def active_server(state, module=SERVER_MODULE, pid_file=PID_FILE):
     """PID du serveur de démonstration actif pour ce répertoire d'état, ou
     None s'il n'y en a pas (pas de server.pid, ou enregistrement périmé).
     Un server.pid illisible lève IdentityError : l'état est indéterminé."""
-    path = Path(state) / PID_FILE
+    path = Path(state) / pid_file
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         return None
     record = parse(text)
     try:
-        return verify(record, state)
+        return verify(record, state, module)
     except IdentityError:
         return None
+
+
+def active_automation(state):
+    """Comme active_server, pour le traitement pédagogique automatique."""
+    return active_server(state, AUTOMATION_MODULE, AUTOMATION_PID_FILE)
 
 
 def main(argv) -> int:

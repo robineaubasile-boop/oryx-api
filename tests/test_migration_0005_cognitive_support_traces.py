@@ -440,6 +440,10 @@ def test_t2a_tables_are_not_wired_to_the_application():
                # découverte des events éligibles par le worker interne.
                "core/evaluation_input.py",
                "core/evaluation_runtime.py",
+               # J4-A : automatisation non branchée, qui LIT le propriétaire, le
+               # statut et la fin des events (SELECT ; jamais d'écriture :
+               # tests/test_pedagogical_automation.py).
+               "core/pedagogical_automation.py",
                # R1 PR 9-A : pont ORM privé F2 (dormant, non importé par
                # api.py), qui LIT sans verrou le propriétaire des events de
                # provenance d'une livraison avant l'ACK ; aucune écriture
