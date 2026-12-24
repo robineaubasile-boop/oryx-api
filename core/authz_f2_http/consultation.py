@@ -37,6 +37,9 @@ request_too_large, temporarily_unavailable. Toute réponse : no-store,
 no-cache, nosniff, no-referrer, aucun Set-Cookie, aucun CORS. Aucun jeton
 CSRF n'est exigé (GET). Les journaux ne portent que route, statut et code
 (ou type d'exception) : ni secret, cookie, curseur, ticker, texte, ni SQL.
+
+run et respond portent ces contrôles ; progression.py (J3-G) les réutilise tels
+quels.
 """
 import logging
 
@@ -116,82 +119,84 @@ def _response(body: bytes) -> Response:
     return Response(content=body, status_code=200, media_type="application/json", headers=NO_STORE_HEADERS)
 
 
+async def run(deps: PersonalDependencies, label, request: Request, parse):
+    """Contrôles 2 à 10 ; (outcome, generation_id, command) ou Response de refus."""
+    try:
+        try:
+            personal_get_origin(request.headers, deps.allowed_origins)
+        except ProvenanceRejected:
+            raise Refusal(403, "origin_refused") from None
+        try:
+            cookies = parse_cookie_headers(request.headers.getlist("cookie"))
+        except CookieHeaderRejected:
+            raise Refusal(400, "invalid_request") from None
+        generation_id = _generation_id(request)
+        command = parse(request, _raw_query(request))
+        await _refuse_body(request)
+        secret = cookies.actives.get(generation_id)
+        if secret is None:
+            raise Refusal(401, "session_invalid")
+        if deps.runner is None:
+            raise Refusal(503, "temporarily_unavailable")
+        credential = SessionCredential(generation_id, Redacted(secret))
+        try:
+            outcome = await (run_in_threadpool if deps.submit is None else deps.submit)(
+                deps.runner.run, credential, command)
+        except Exception as exc:  # refus fermé : aucun détail
+            logger.warning("authz_f2 http %s runner_error type=%s", label, type(exc).__name__)
+            raise Refusal(503, "temporarily_unavailable") from None
+    except Refusal as refusal:
+        logger.info("authz_f2 http %s status=%s code=%s", label, refusal.http_status, refusal.code)
+        return error_response(refusal.http_status, refusal.code)
+    return outcome, generation_id, command
+
+
+def respond(label, ran, render, *, not_found=None):
+    """Contrôles 10 à 14 : résultat fermé du runner, vue validée,
+    sérialisation bornée ; tout écart : 503, jamais de correction."""
+    if isinstance(ran, Response):
+        return ran
+    outcome, generation_id, command = ran
+    status = getattr(outcome, "status", None)
+    if status == SESSION_INVALID:
+        logger.info("authz_f2 http %s status=401 code=session_invalid", label)
+        return error_response(401, "session_invalid")
+    if status == IDENTITY_LINK_REQUIRED:
+        logger.info("authz_f2 http %s status=403 code=identity_link_required", label)
+        return error_response(IDENTITY_LINK_HTTP_STATUS, IDENTITY_LINK_CODE)
+    if status == NOT_FOUND and not_found is not None:
+        logger.info("authz_f2 http %s status=404 code=%s", label, not_found)
+        return error_response(404, not_found)
+    body = None
+    if _authorized(outcome, generation_id):
+        try:
+            body = render(outcome.value, command)
+        except (AttributeError, TypeError, ValueError):  # codec.Unrestorable compris
+            body = None
+    if body is None:
+        logger.info("authz_f2 http %s status=503 code=temporarily_unavailable", label)
+        return error_response(503, "temporarily_unavailable")
+    logger.info("authz_f2 http %s status=200", label)
+    return _response(body)
+
+
 def build_consultation_router(deps: PersonalDependencies) -> APIRouter:
     router = APIRouter(prefix=NAMESPACE)
-
-    async def run(label, request: Request, parse):
-        """Contrôles 2 à 10 ; (outcome, generation_id, command) ou Response de refus."""
-        try:
-            try:
-                personal_get_origin(request.headers, deps.allowed_origins)
-            except ProvenanceRejected:
-                raise Refusal(403, "origin_refused") from None
-            try:
-                cookies = parse_cookie_headers(request.headers.getlist("cookie"))
-            except CookieHeaderRejected:
-                raise Refusal(400, "invalid_request") from None
-            generation_id = _generation_id(request)
-            command = parse(request, _raw_query(request))
-            await _refuse_body(request)
-            secret = cookies.actives.get(generation_id)
-            if secret is None:
-                raise Refusal(401, "session_invalid")
-            if deps.runner is None:
-                raise Refusal(503, "temporarily_unavailable")
-            credential = SessionCredential(generation_id, Redacted(secret))
-            try:
-                outcome = await (run_in_threadpool if deps.submit is None else deps.submit)(
-                    deps.runner.run, credential, command)
-            except Exception as exc:  # refus fermé : aucun détail
-                logger.warning("authz_f2 http %s runner_error type=%s", label, type(exc).__name__)
-                raise Refusal(503, "temporarily_unavailable") from None
-        except Refusal as refusal:
-            logger.info("authz_f2 http %s status=%s code=%s", label, refusal.http_status, refusal.code)
-            return error_response(refusal.http_status, refusal.code)
-        return outcome, generation_id, command
-
-    def respond(label, ran, render, *, not_found=None):
-        """Contrôles 10 à 14 : résultat fermé du runner, vue validée,
-        sérialisation bornée ; tout écart : 503, jamais de correction."""
-        if isinstance(ran, Response):
-            return ran
-        outcome, generation_id, command = ran
-        status = getattr(outcome, "status", None)
-        if status == SESSION_INVALID:
-            logger.info("authz_f2 http %s status=401 code=session_invalid", label)
-            return error_response(401, "session_invalid")
-        if status == IDENTITY_LINK_REQUIRED:
-            logger.info("authz_f2 http %s status=403 code=identity_link_required", label)
-            return error_response(IDENTITY_LINK_HTTP_STATUS, IDENTITY_LINK_CODE)
-        if status == NOT_FOUND and not_found is not None:
-            logger.info("authz_f2 http %s status=404 code=%s", label, not_found)
-            return error_response(404, not_found)
-        body = None
-        if _authorized(outcome, generation_id):
-            try:
-                body = render(outcome.value, command)
-            except (AttributeError, TypeError, ValueError):  # codec.Unrestorable compris
-                body = None
-        if body is None:
-            logger.info("authz_f2 http %s status=503 code=temporarily_unavailable", label)
-            return error_response(503, "temporarily_unavailable")
-        logger.info("authz_f2 http %s status=200", label)
-        return _response(body)
 
     @router.get(ANALYSIS_OVERVIEW, include_in_schema=False)
     async def analysis_overview(request: Request):
         label = "analysis_overview"
-        return respond(label, await run(label, request, _overview_command), codec.overview_body)
+        return respond(label, await run(deps, label, request, _overview_command), codec.overview_body)
 
     @router.get(THESES, include_in_schema=False)
     async def list_theses(request: Request):
         label = "theses.list"
-        return respond(label, await run(label, request, _theses_command), codec.theses_body)
+        return respond(label, await run(deps, label, request, _theses_command), codec.theses_body)
 
     @router.get(THESES + "/{thesis_id}", include_in_schema=False)
     async def read_thesis(request: Request, thesis_id: str):
         label = "theses.read"
-        ran = await run(label, request, lambda req, raw: _thesis_command(req, raw, thesis_id))
+        ran = await run(deps, label, request, lambda req, raw: _thesis_command(req, raw, thesis_id))
         return respond(label, ran, lambda view, command: codec.thesis_body(view, command.thesis_id),
                        not_found="thesis_not_found")
 

@@ -112,8 +112,9 @@ restituer une réponse finalisée) :
   historique DeliveryAcknowledged du pont (type exact réutilisé).
 
 J3-D1 : UNE lecture pédagogique (vingt et une commandes au total), plan READ
-inchangé, sans trousseau, dormante (seul appelant :
-core/authz_f2/decryptage_guidance.py, inactif par défaut) :
+inchangé, sans trousseau, dormante (appelants, inactifs par défaut :
+core/authz_f2/decryptage_guidance.py et, J3-G,
+core/authz_f2_http/progression.py) :
 
 - ReadPedagogicalGuidanceContext : codes de compétence FERMÉS (C1..C12),
   jamais un user_id. () : catalogue de la taxonomie active ; sinon : état

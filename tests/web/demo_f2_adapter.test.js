@@ -831,3 +831,99 @@ test('ajout confirmé par F2 : position affichée une seule fois, telle que F2 l
 	assert.deepStrictEqual(t.cards(), ['ORXA.PA', 'VELU.PA']);
 	assert.ok(!notice(t) || notice(t).textContent === '');
 });
+
+// --------------------------------------------------------------------------
+// J3-G — progression dans la vue Profil
+// --------------------------------------------------------------------------
+
+const PROGRESSION = 'GET /api/v2/me/progression';
+const UNOBSERVED = { status: 'not_observed', stage_label: 'Pas encore observé par Oryx', coverage: 'none', capabilities: [] };
+function twelve(overrides = {}) {
+	return { competencies: Array.from({ length: 12 }, (_, i) => ({ label: `Compétence ${i + 1}`, ...UNOBSERVED, ...overrides[i] })) };
+}
+async function openProfile(t) {
+	t.document.querySelector('.nav-item[data-nav="accueil"]').click();
+	await settle();
+	t.document.querySelector('.tool-item[data-tool="profil"]').click();
+	await settle();
+}
+const zone = t => t.document.querySelector('#oryx-demo-f2-progression');
+const skills = t => [...t.document.querySelectorAll('.oryx-demo-f2-skill')];
+
+test('Profil : douze cartes F2 dans l\u2019ordre reçu, statuts distincts, aucun score, texte échappé', async () => {
+	const t = mount({ script: { [PROGRESSION]: () => jsonResponse(200, twelve({
+		3: { status: 'stage', stage_label: 'Utilisé en situation', coverage: 'localized', capabilities: ['Revenus <b>x</b>', 'Coûts'] },
+		6: { status: 'without_stage', stage_label: 'Encore peu observé par Oryx' },
+		8: { status: 'stage', stage_label: 'Mécanisme compris', coverage: 'competency_only' },
+	})) } });
+	await waitFor(() => t.demo() && t.demo().isReady());
+	await settle();
+	assert.ok(!t.calls.some(c => c.path.includes('progression')));  // lue à l'ouverture seulement
+	await openProfile(t);
+	assert.deepStrictEqual(skills(t).map(c => c.querySelector('h4').textContent),
+		Array.from({ length: 12 }, (_, i) => `Compétence ${i + 1}`));
+	assert.deepStrictEqual([0, 3, 6, 8].map(i => skills(t)[i].dataset.status), ['not_observed', 'stage', 'without_stage', 'stage']);
+	assert.deepStrictEqual([...skills(t)[3].querySelectorAll('li')].map(n => n.textContent), ['Revenus <b>x</b>', 'Coûts']);
+	assert.ok(!zone(t).querySelector('b'));
+	assert.strictEqual(skills(t)[0].textContent, 'Compétence 1Pas encore observé par Oryx');
+	assert.match(skills(t)[6].textContent, /Encore peu observé par Oryx.*sans pouvoir établir un acquis/);
+	assert.ok(!skills(t)[8].querySelector('li'));
+	assert.doesNotMatch(zone(t).textContent.replace(/Compétence \d+/g, ''), /\d|%|score|niveau \w+ sur/i);
+	// Niveau déclaré au-dessus, progression observée en dessous : deux sections nommées.
+	assert.deepStrictEqual([...t.document.querySelectorAll('.view[data-view="profil"] h3')].map(n => n.textContent),
+		['Le niveau que tu déclares', "Ce qu'Oryx a observé"]);
+	assertOnlyF2(t.calls);
+});
+
+test('Profil : relue à chaque ouverture, jamais écrite ni conservée ; le niveau déclaré n\u2019y change rien', async () => {
+	let version = 0;
+	const t = mount({ script: { [PROGRESSION]: () => jsonResponse(200, twelve({ 0: { stage_label: `Lecture ${++version}` } })) } });
+	await waitFor(() => t.demo() && t.demo().isReady());
+	await openProfile(t);
+	assert.match(skills(t)[0].textContent, /Lecture 1/);
+	const shown = zone(t).innerHTML;
+	t.document.getElementById('level-btn-avance').click();
+	await waitFor(() => t.calls.some(c => c.path === '/api/v2/me/level'));
+	await settle();
+	assert.strictEqual(zone(t).innerHTML, shown);
+	await openProfile(t);
+	assert.match(skills(t)[0].textContent, /Lecture 2/);
+	const reads = t.calls.filter(c => c.path.includes('progression'));
+	assert.deepStrictEqual(reads.map(c => [c.method, c.body]), [['GET', null], ['GET', null]]);
+	assert.ok(!JSON.stringify(t.storage()).includes('Lecture'));
+});
+
+test('Profil : refus, réseau coupé ou réponse inattendue -> message, jamais des cartes vides ni les anciennes', async () => {
+	let answer = () => jsonResponse(200, twelve());
+	const t = mount({ script: { [PROGRESSION]: () => answer() } });
+	await waitFor(() => t.demo() && t.demo().isReady());
+	for (const broken of [
+		() => jsonResponse(503, { error: 'temporarily_unavailable' }),
+		() => { throw new TypeError('réseau'); },
+		() => jsonResponse(200, { competencies: [] }),
+		() => jsonResponse(200, { competencies: twelve().competencies.slice(1) }),
+		() => jsonResponse(200, {}),
+	]) {
+		answer = () => jsonResponse(200, twelve());
+		await openProfile(t);
+		assert.strictEqual(skills(t).length, 12);
+		answer = broken;
+		await openProfile(t);
+		assert.strictEqual(skills(t).length, 0);
+		assert.match(zone(t).textContent, /ne peut pas être affichée pour le moment\. Cela ne dit rien de tes compétences/);
+	}
+});
+
+test('Profil : une réponse lente ne remplace jamais une lecture plus récente', async () => {
+	const waiting = [];
+	const t = mount({ script: { [PROGRESSION]: () => new Promise(done => waiting.push(done)) } });
+	await waitFor(() => t.demo() && t.demo().isReady());
+	await openProfile(t);
+	await openProfile(t);
+	assert.strictEqual(waiting.length, 2);
+	waiting[1](jsonResponse(200, twelve({ 0: { stage_label: 'récente' } })));
+	await settle();
+	waiting[0](jsonResponse(200, twelve({ 0: { stage_label: 'ancienne' } })));
+	await settle();
+	assert.match(skills(t)[0].textContent, /récente/);
+});

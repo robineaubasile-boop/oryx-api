@@ -783,6 +783,71 @@
 		correctUnknownTotal();
 	}
 
+	// J3-G — progression pédagogique, dans la vue Profil. Stades, libellés et
+	// périmètres viennent de F2 et sont affichés tels quels : rien n'est calculé,
+	// compté ni conservé ici. Relue à chaque ouverture de la vue. Toute réponse
+	// inattendue efface les cartes : jamais un profil vide à la place d'un refus.
+	const PROGRESSION_NOTES = {
+		without_stage: 'Oryx a examiné au moins une de tes réponses sur ce sujet, sans pouvoir établir un acquis.',
+	};
+	const PROGRESSION_SCOPES = {
+		localized: 'Montré sur',
+		mixed: 'Montré sur (et plus largement, sans point précis)',
+		competency_only: 'Montré sur la compétence, sans point précis isolé.',
+	};
+	const PROGRESSION_UNAVAILABLE = 'Ta progression ne peut pas être affichée pour le moment. '
+		+ 'Cela ne dit rien de tes compétences. Réessaie plus tard.';
+	let progressionRequest = 0;
+
+	function progressionCard(card) {
+		const node = el('article', { class: 'oryx-demo-f2-skill', 'data-status': card.status });
+		node.append(el('h4', {}, card.label), el('p', { class: 'oryx-demo-f2-stage' }, card.stage_label));
+		const note = PROGRESSION_NOTES[card.status] || PROGRESSION_SCOPES[card.coverage];
+		if (note) node.appendChild(el('p', {}, note));
+		if (card.capabilities.length) {
+			const list = el('ul');
+			for (const label of card.capabilities) list.appendChild(el('li', {}, label));
+			node.appendChild(list);
+		}
+		return node;
+	}
+
+	async function showProgression(zone) {
+		const request = ++progressionRequest;
+		const say = text => zone.replaceChildren(el('p', { role: 'status' }, text));
+		say('Lecture de ta progression…');
+		await ready;
+		let cards = null;
+		try {
+			const r = await f2('GET', V2 + '/me/progression');
+			if (r.status === 200 && r.data.competencies.length === 12) cards = r.data.competencies.map(progressionCard);
+		} catch (e) {}
+		if (request !== progressionRequest) return;  // une ouverture plus récente répond
+		if (cards) zone.replaceChildren(...cards);
+		else say(PROGRESSION_UNAVAILABLE);
+	}
+
+	function adaptProfile() {
+		const view = document.querySelector('.view[data-view="profil"]');
+		const levels = view && view.querySelector('.level-selector');
+		if (!levels) return;
+		levels.before(el('h3', { class: 'serif' }, 'Le niveau que tu déclares'));
+		const section = el('section', { id: 'oryx-demo-f2-progression' });
+		const zone = el('div', { 'aria-live': 'polite' });
+		section.append(el('h3', { class: 'serif' }, "Ce qu'Oryx a observé"),
+			el('p', {}, "D'après tes propres raisonnements, dans Décrypter, Éducation, Coach et Portefeuille. "
+				+ 'Changer le niveau que tu déclares ne change rien ici.'), zone);
+		levels.after(section);
+		let shown = false;
+		new MutationObserver(() => {
+			const visible = view.classList.contains('visible');
+			if (visible && !shown) showProgression(zone);
+			shown = visible;
+		}).observe(view, { attributes: true, attributeFilter: ['class'] });
+		const hub = document.querySelector('.hub-card[data-hub="profil"] .hub-card-detail p');
+		if (hub) hub.textContent = "Le niveau que tu déclares, et ce qu'Oryx a observé de tes raisonnements.";
+	}
+
 	async function deliveryAck(assistantTurnId, body) {
 		await ready;
 		const reservations = loadReservations();
@@ -874,6 +939,7 @@
 		}
 		const portfolio = document.getElementById('portfolio-wrap');
 		if (portfolio) new MutationObserver(onPortfolioChange).observe(portfolio, { childList: true, subtree: true });
+		adaptProfile();
 		document.body.appendChild(panel);
 		document.body.appendChild(bar);
 		document.body.appendChild(notice);

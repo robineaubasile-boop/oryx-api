@@ -1,9 +1,11 @@
 """Vues FERMÉES de la lecture pédagogique F2 (J3-D1) — module PUR.
 
 Résultats de ReadPedagogicalGuidanceContext, construits par le pont ORM et
-consommés par core/authz_f2/decryptage_guidance.py. Aucune Session, aucun
-SQL, aucun réseau. repr() ne révèle ni propriétaire ni contenu : ces vues
-restent côté serveur (jamais une réponse HTTP, un journal, un snapshot).
+consommés par core/authz_f2/decryptage_guidance.py et, depuis J3-G, par
+core/authz_f2_http/progression.py, qui n'en expose que la projection 6.4A.
+Aucune Session, aucun SQL, aucun réseau. repr() ne révèle ni propriétaire ni
+contenu : ces vues restent côté serveur (jamais telles quelles dans une
+réponse HTTP, un journal ou un snapshot).
 """
 from dataclasses import dataclass
 

@@ -1042,6 +1042,9 @@ def test_not_wired_to_api_runtime_or_any_other_module():
             "CurrentProgressProjection"},
         "core/competency_progress_detail.py": {
             "CURRENT_PROGRESS_POLICY_VERSION", "CURRENT_PROGRESS_SCHEMA_VERSION", "CompetencyCurrentProgress"},
+        # J3-G : lecture HTTP facultative, jamais montée en production ; elle
+        # sérialise les cartes telles quelles (tests/test_progression_profile.py).
+        "core/authz_f2_http/progression.py": {"NON_ETABLI", "ProgressProjectionError", "project_current_progress"},
     }
     for rel, names in step6_consumers.items():
         tree = ast.parse((REPO_ROOT / rel).read_text(encoding="utf-8"))

@@ -181,7 +181,8 @@ IMPORT_MATRIX = {
                                        "core.authz_f2_http.decryptage",
                                        "core.authz_f2_http.education",  # J3-D2
                                        "core.authz_f2.coach_generation", "core.authz_f2.education_generation",  # J3-E
-                                       "core.authz_f2.portfolio_generation"},  # J3-F
+                                       "core.authz_f2.portfolio_generation",  # J3-F
+                                       "core.authz_f2_http.progression"},  # J3-G
     # R1 PR 9-C3 : orchestration HTTP Décrypter isolée — mêmes primitives HTTP
     # F2 que les routes personnelles, commandes et vues fermées B1 / C1-B / C2,
     # orchestrateur B2 (construit avec le runner de la composition) ; ni
@@ -230,6 +231,11 @@ IMPORT_MATRIX = {
                                            "core.authz_f2.principal", "core.authz_f2.runner",
                                            "core.authz_f2_http.consultation_codec", "core.authz_f2_http.portfolio",
                                            "core.authz_f2_http.provenance", "core.authz_f2_http.routes"},
+    # J3-G : lecture facultative de la progression ; contrôles de PR 8, projections 6.4A et 6.4D.
+    "core/authz_f2_http/progression.py": {"core.authz_f2.commands", "core.authz_f2.pedagogical_context",
+                                          "core.authz_f2_http.consultation", "core.authz_f2_http.consultation_codec",
+                                          "core.authz_f2_http.routes", "core.progress_projection",
+                                          "core.progression_view"},
 }
 PACKAGES = ("core.auth_f2", "core.auth_f2_http", "core.authz_f2", "core.authz_f2_http")
 
@@ -261,6 +267,8 @@ CASES = [
                                  "content-type": "application/json",
                                  "cookie": COOKIE + "; __Host-oryx-csrf-binding=" + "B" * 43}),
     ("GET", "/api/v2/me/level", {}),
+    ("GET", "/api/v2/me/progression", {"sec-fetch-site": "same-origin", "x-oryx-generation-id": GEN,
+                                       "cookie": COOKIE}),
     # R1 PR 7 : cinq routes du portefeuille personnel, avec en-têtes plausibles.
     ("GET", "/api/v2/me/portfolio", {"sec-fetch-site": "same-origin", "x-oryx-generation-id": GEN, "cookie": COOKIE}),
     ("GET", "/api/v2/me/portfolio/1", {"sec-fetch-site": "same-origin", "x-oryx-generation-id": GEN}),
@@ -349,7 +357,7 @@ def test_real_entrypoint_answers_404_on_api_v2_me(case):
                          env=_clean_env(ENVIRONMENTS[case]), timeout=120)
     assert out.returncode == 0, out.stderr[-2000:]
     result = json.loads(out.stdout.strip().splitlines()[-1])
-    assert len(result["responses"]) == 23
+    assert len(result["responses"]) == 24
     for method, path, status, cookies, _ in result["responses"]:
         assert status == 404, (method, path, status)
         assert cookies == [], (method, path)
@@ -485,7 +493,7 @@ def test_importing_the_boundary_opens_nothing():
             "          'core.authz_f2.decryptage_reservation', 'core.authz_f2_http', 'core.authz_f2_http.routes',\n"
             "          'core.authz_f2_http.portfolio', 'core.authz_f2_http.consultation_codec',\n"
             "          'core.authz_f2_http.consultation', 'core.authz_f2_http.isolated',\n"
-            "          'core.authz_f2_http.decryptage'):\n"
+            "          'core.authz_f2_http.decryptage', 'core.authz_f2_http.progression'):\n"
             "    importlib.import_module(m)\n"
             "import core.db\n"
             "print(' '.join(str(x in sys.modules) for x in ('api', 'httpx', 'core.db', 'core.models')),\n"

@@ -90,8 +90,9 @@ def resources_factory(f2_config):
         # J3-D2 : même accompagnement pour Éducation, dont la route facultative n'est montée qu'ici.
         # J3-E : Coach, même accompagnement et même capture, monté ici seulement.
         # J3-F : analyse du portefeuille, de même, avec un marché synthétique étiqueté.
-        return F2Resources(owner, engine=engine, guidance=served_guidance(simulators.CALLS.hit), education=True,
-                           coach=True, education_capture=True, portfolio_analysis=True,
+        # J3-G : lecture de la progression, montée ici seulement.
+        return F2Resources(owner, engine=engine, progression=True, guidance=served_guidance(simulators.CALLS.hit),
+                           education=True, coach=True, education_capture=True, portfolio_analysis=True,
                            portfolio_market=simulators.DemoMarket(), **providers)
     except BaseException:
         owner.close()

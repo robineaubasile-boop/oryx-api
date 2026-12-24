@@ -428,7 +428,8 @@ def test_not_wired_to_the_runtime():
         if rel != "core/progression_view.py" and ("progression_view" in text or "AcademyProgressSummary" in text
                                                   or "RallyeSessionSummary" in text):
             users.append(rel)
-    assert users == []
+    # J3-G : la seule lecture HTTP, facultative et jamais montée en production.
+    assert users == ["core/authz_f2_http/progression.py"]
 
 
 def test_no_academy_or_rallye_owner_model_or_migration():

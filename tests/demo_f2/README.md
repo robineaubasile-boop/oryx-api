@@ -37,6 +37,8 @@ tests/demo_f2/demo.sh coach              # J3-E : Coach et le profil commun, cas
 tests/demo_f2/demo.sh coach-browser      # J3-E : Alice, Bruno et Chloé dans Chromium, 18 + 6 contrôles (après pedagogy)
 tests/demo_f2/demo.sh portfolio          # J3-F : Portefeuille et le profil commun, cas A, B et C, 43 contrôles (après pedagogy)
 tests/demo_f2/demo.sh portfolio-browser  # J3-F : Alice, Bruno et Chloé dans Chromium, 23 + 14 contrôles (après pedagogy)
+tests/demo_f2/demo.sh progression        # J3-G : progression réelle dans Profil, cas A à E, 29 contrôles (après pedagogy)
+tests/demo_f2/demo.sh progression-browser  # J3-G : quatre profils dans Chromium, 16 + 6 contrôles (après pedagogy)
 tests/demo_f2/demo.sh invitation alice   # lien d'activation à ouvrir dans le navigateur (opérateur)
 tests/demo_f2/demo.sh down               # arrêt normal + contrôle du compte rendu
 tests/demo_f2/demo.sh destroy            # suppression du cluster et de l'état
@@ -45,7 +47,7 @@ tests/demo_f2/demo.sh destroy            # suppression du cluster et de l'état
 `decrypter` n'est joué qu'une fois par base ; s'il faut les deux, lancer `decrypter-browser` d'abord sur une base
 et `decrypter` sur une autre (chaque connexion attend l'intervalle OTP de 60 s).
 Les démonstrations `education*` se connectent deux fois par personne ; F2 accorde cinq codes par heure et par adresse.
-`bidirectional*`, `coach*` et `portfolio*` créent Chloé et de nouvelles preuves : une seule de ces démonstrations par base, après
+`bidirectional*`, `coach*`, `portfolio*` et `progression*` créent Chloé et de nouvelles preuves : une seule de ces démonstrations par base, après
 `pedagogy` ; `decrypter`, `education` et `guidance`, qui supposent les profils J3-B intacts, refusent ensuite.
 
 `check`, `browser` et `pedagogy` consomment les invitations : relancer `up` après `down` réinitialise la base (destination vérifiée
@@ -147,6 +149,7 @@ que des routes `F2_AUTH`, `F2_PERSONAL` et, pour Éducation, Coach et Portefeuil
   ce serveur enregistre aussi les tours Éducation, que l'opérateur fait évaluer. J3-E (`docs/j3_e_coach_guidance.md`) :
   de même pour Coach, par ses deux routes facultatives. J3-F (`docs/j3_f_portfolio_guidance.md`) : de même pour l'analyse
   de portefeuille, avec des cours synthétiques étiquetés dans le rapport.
+  J3-G (`docs/j3_g_progression_profile.md`) : la vue Profil lit la progression par une route facultative, en lecture seule.
 - Après rechargement, l'historique des messages Décrypter n'est pas réaffiché (la thèse et l'étape le sont).
 - Polices Google retirées (aucune ressource externe) : polices de repli du système.
 - `browser_check.js` est local (Playwright non ajouté aux dépendances ni à la CI).
@@ -193,4 +196,5 @@ navigateur · `stop.py` arrêt normal · `demo.sh` orchestration · `guard.sh` r
 `bidirectional.py` et `web/bidirectional_check.js` démonstration J3-D3 ·
 `coach.py` et `web/coach_check.js` démonstration J3-E ·
 `portfolio.py` et `web/portfolio_check.js` démonstration J3-F ·
+`progression.py` et `web/progression_check.js` démonstration J3-G ·
 `guidance_classifiers.py` classificateurs simulés · `process.py` identité du serveur · `dblock.py` verrou serveur / réinitialisation · `serving.py` configuration Uvicorn.

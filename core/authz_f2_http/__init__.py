@@ -26,6 +26,9 @@ Adaptateur HTTP autour de core.authz_f2.AuthorizedTransactionRunner
                   query stricte, curseurs versionnés Base64URL canoniques,
                   bornes de restitution 131072 / 512 octets, aucune
                   troncature) ;
+- progression.py : J3-G, GET /api/v2/me/progression FACULTATIF (lecture
+                  seule, plan READ) : projection 6.4A / 6.4D de l'état
+                  validé ; jamais monté en production ;
 - isolated.py   : application personnelle ISOLÉE (tests uniquement) ;
 - R1 PR 9-C3    : orchestration HTTP Décrypter ISOLÉE (module dédié du
                   paquet), trois POST ajoutés à l'application isolée

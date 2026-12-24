@@ -52,6 +52,9 @@ des aides inconnues aux productions évaluées de l'autre.
 J3-F : paramètre facultatif portfolio_analysis, mêmes règles : exactement POST
 /api/v2/me/portfolio-analysis/turns et /ack. Capture identique pour toutes les
 surfaces présentes. Une source de cours n'est acceptée que là.
+
+J3-G : paramètre facultatif progression (booléen exact, False par défaut) :
+exactement GET /api/v2/me/progression, lecture seule, autour du même runner.
 """
 import time
 
@@ -70,6 +73,7 @@ from core.authz_f2_http.consultation import build_consultation_router
 from core.authz_f2_http.decryptage import DecryptageHttpConfig, build_decryptage_router
 from core.authz_f2_http.education import EducationHttpConfig, build_education_router
 from core.authz_f2_http.portfolio import build_portfolio_router
+from core.authz_f2_http.progression import build_progression_router
 from core.authz_f2_http.routes import PersonalDependencies, build_personal_router
 
 
@@ -79,7 +83,8 @@ class PersonalHttpConfigError(ValueError):
 
 def build_isolated_personal_app(*, engine, keyring, allowed_origins, csrf_keyring, clock=None, fault_hook=None,
                                 wall_clock=time.time, portfolio_keyring=None, submitter=None,
-                                decryptage=None, education=None, coach=None, portfolio_analysis=None) -> FastAPI:
+                                decryptage=None, education=None, coach=None, portfolio_analysis=None,
+                                progression=False) -> FastAPI:
     try:
         origins = validate_allowed_origins(allowed_origins)
     except ValueError as exc:
@@ -102,6 +107,8 @@ def build_isolated_personal_app(*, engine, keyring, allowed_origins, csrf_keyrin
         raise PersonalHttpConfigError("capture identique attendue pour toutes les surfaces conversationnelles")
     if any(config is not None and config.market is not None for config in (education, coach)):
         raise PersonalHttpConfigError("source de cours réservée à Portefeuille")
+    if type(progression) is not bool:
+        raise PersonalHttpConfigError("progression booléenne attendue")
     if submitter is not None and not callable(submitter):
         raise PersonalHttpConfigError("soumetteur appelable attendu")
     kwargs = {"fault_hook": fault_hook, "portfolio_keyring": portfolio_keyring}
@@ -140,6 +147,8 @@ def build_isolated_personal_app(*, engine, keyring, allowed_origins, csrf_keyrin
                          for config, surface in surfaces if config is not None)
     except (TypeError, ValueError) as exc:
         raise PersonalHttpConfigError(str(exc)) from None
+    if progression:  # J3-G : même runner
+        optional += (build_progression_router(deps),)
     if decryptage is None:
         return _personal_app(deps, None, optional)
     # R1 PR 9-C3 : clés Décrypter indépendantes des clés CSRF (F2 et

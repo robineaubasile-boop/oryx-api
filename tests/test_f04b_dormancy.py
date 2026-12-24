@@ -25,12 +25,12 @@ FROZEN_SHA256 = {
     "core/db.py": "bae1a4ccb340335e3eccbf1ecbb4776cc46132b2fad4eb569e5548778815d50f",
     "alembic/env.py": "0f46c48581d9f0ce405e9441627fff5eb930cc4881c8295527eeabbdbc901970",
     "runtime.txt": "771150983efa8bb06d8f1961c8c70b3578bb003e0c28509ca25925a7c6970709",
-    # Politique F-02A V0.6 (J3-D2 à J3-F) : __init__, gate et registry révisés
+    # Politique F-02A V0.7 (J3-D2 à J3-G) : __init__, gate et registry révisés
     # pour les routes Éducation, Coach et Portefeuille facultatives ; canonical.py inchangé.
     "core/route_policy/__init__.py": "c2c8cec595eca877d9692e9d22eebe57fc0310619d4aae2a168aafb5790c0435",
     "core/route_policy/canonical.py": "a86db10993a56988e5f4b75825ff9f73dc212a8b28a5d9c7a923ebb430d3f8b7",
-    "core/route_policy/gate.py": "7eb6059239fa14fd6b0d36d655216e4882884898afdacd77aa1d77d64c13d3ea",
-    "core/route_policy/registry.py": "a16a5414a612ba32926b6e7097481436a88a9ce4ba591bdb969686a6ba1b5881",
+    "core/route_policy/gate.py": "79d7da4be81bb1242ab5c7b7ffeff09036ead16de316195a163a25d6dcd499c5",
+    "core/route_policy/registry.py": "9aa06bc6fa3f55e5a7f46e53ae37356373c15546e098688644ccc22c0c588785",
 }
 MONITORED_PROBE = PROBE.replace('MONITORED = ("core.auth_f2", "core.auth_f2_http", "core.authz_f2", "core.authz_f2_http")',
                                 'MONITORED = ("core.auth_f2", "core.auth_f2_http", "core.authz_f2", "core.authz_f2_http", '

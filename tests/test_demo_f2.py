@@ -260,6 +260,20 @@ def test_the_coach_browser_demo_uses_the_texts_of_the_python_demo():
     assert pedagogy_evaluator.CHLOE_COPY in simulators.POINTS[thesis][1]
 
 
+def test_the_progression_browser_demo_uses_the_texts_of_the_python_demo():
+    """progression_check.js (J3-G) : même question, même raisonnement, même copie, même compétence."""
+    from core.pedagogy.taxonomy_v1 import load_taxonomy_v1
+    from tests.demo_f2 import guidance_classifiers, pedagogy_evaluator
+
+    with open(os.path.join(REPO_ROOT, "tests", "demo_f2", "web", "progression_check.js"), encoding="utf-8") as handle:
+        script = handle.read()
+    for text in (guidance_classifiers.VELUNOR_THESIS, simulators.COACH_ASK, pedagogy_evaluator.ALICE_KEEPS,
+                 pedagogy_evaluator.CHLOE_COPY):
+        assert f'"{text}"' in script, text
+    (thesis,) = [c["label"] for c in load_taxonomy_v1()[0]["competencies"] if c["competency_code"] == "C11"]
+    assert f"const THESIS = '{thesis}';" in script
+
+
 def test_the_portfolio_browser_demo_uses_the_texts_of_the_python_demo():
     """portfolio_check.js (J3-F) : mêmes demandes, mêmes lignes, mêmes repères."""
     import re
@@ -519,6 +533,15 @@ def test_the_portfolio_demo_shares_the_profile_in_both_directions(pg_url, tmp_pa
     results = _demo_after_pedagogy("tests.demo_f2.portfolio", "portfolio", pg_url, tmp_path, state)
     assert len(results) == 43 and all(r["ok"] for r in results)
     assert (state / "portfolio_comparison.md").read_text().strip()
+
+
+def test_the_progression_demo_shows_what_the_engine_infers(pg_url, tmp_path):  # noqa: F811
+    """J3-G : Profil montre les profils J3-B, suit un raisonnement construit dans Coach,
+    ne bouge ni pour une copie ni pour un niveau, et refuse un profil inexploitable."""
+    state = tmp_path / "state"
+    results = _demo_after_pedagogy("tests.demo_f2.progression", "progression", pg_url, tmp_path, state)
+    assert len(results) == 29 and all(r["ok"] for r in results)
+    assert (state / "progression_comparison.md").read_text().strip()
 
 
 # ---------------------------------------------------------------------------
@@ -966,7 +989,7 @@ def test_adapter_calls_only_registered_f2_routes_and_never_a_legacy_one():
     source = _adapter_source()
     calls = re.findall(r"(?:f2|portfolioMutation)\('(GET|POST|PUT|DELETE)', (?:(AUTH|V2) \+ '([^']+)'|`\$\{V2\}([^`]+)`)",
                        source)
-    assert len(calls) == 20  # J3-D2 : + tour Éducation ; J3-D3 : + son ACK ; J3-E : ces deux appels servent Coach
+    assert len(calls) == 21  # J3-D2 : + tour Éducation ; J3-D3 : + son ACK ; J3-E : ces deux appels servent Coach
     views = re.search(r"const CONVERSATION_VIEWS = \[([^\]]+)\];", source).group(1).replace("'", "").split(", ")
     assert views == ["education", "coach"]  # vues de /web-chat, et surfaces des deux routes
     report = re.search(r"const REPORT_VIEW = '([^']+)';", source).group(1)  # J3-F : même appel, route de Portefeuille
@@ -977,7 +1000,8 @@ def test_adapter_calls_only_registered_f2_routes_and_never_a_legacy_one():
     calls = [c for c in calls if c not in shared] + [
         (m, b, x, t.replace("${view}", view).replace("${shown.view}", view)) for m, b, x, t in shared for view in views]
     allowed = registry.pairs_of(registry.F2_AUTH, registry.F2_PERSONAL, registry.F2_PERSONAL_OPTIONAL,
-                                registry.F2_PERSONAL_COACH, registry.F2_PERSONAL_PORTFOLIO_ANALYSIS)
+                                registry.F2_PERSONAL_COACH, registry.F2_PERSONAL_PORTFOLIO_ANALYSIS,
+                                registry.F2_PERSONAL_PROGRESSION)
     for method, base, suffix, template in calls:
         if base:
             path = (registry.AUTH_NAMESPACE if base == "AUTH" else registry.PERSONAL_NAMESPACE) + suffix

@@ -138,12 +138,14 @@ def test_no_production_composition_provides_a_guidance():
     assert activating == []
 
 
-def test_only_the_guidance_module_builds_the_read_command():
+def test_only_the_guidance_and_progression_modules_build_the_read_command():
     building = {path.relative_to(REPO_ROOT).as_posix() for path in (REPO_ROOT / "core").rglob("*.py")
                 for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
                 if isinstance(node, ast.Call) and ast.unparse(node.func).endswith("ReadPedagogicalGuidanceContext")}
     # Le pont la construit seulement pour revalider ses codes (même contrat fermé).
-    assert building == {"core/authz_f2/decryptage_guidance.py", "core/authz_f2/_decryptage_orm_bridge.py"}
+    # J3-G : la lecture de la progression, facultative, demande la même vue.
+    assert building == {"core/authz_f2/decryptage_guidance.py", "core/authz_f2/_decryptage_orm_bridge.py",
+                        "core/authz_f2_http/progression.py"}
     assert "ReadPedagogicalGuidanceContext" not in (REPO_ROOT / "core/authz_f2_http/decryptage.py").read_text("utf-8")
 
 

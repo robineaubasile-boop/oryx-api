@@ -177,10 +177,13 @@ class F2Resources:
     portfolio_analysis (J3-F) : True monte les routes facultatives d'analyse du
     portefeuille ; False par défaut, mêmes règles, même capture. portfolio_market :
     source de cours de ces seules routes, None par défaut (valeurs indisponibles) ;
-    aucun fournisseur réel n'existe."""
+    aucun fournisseur réel n'existe.
+
+    progression (J3-G) : True monte la lecture facultative de la progression
+    pédagogique ; False par défaut, mêmes règles."""
 
     __slots__ = ("engine", "supabase", "mailer", "eodhd", "fmp", "claude", "guidance", "education",
-                 "education_capture", "coach", "portfolio_analysis", "portfolio_market", "_owner")
+                 "education_capture", "coach", "portfolio_analysis", "portfolio_market", "progression", "_owner")
 
     def __init__(self, owner: ResourceOwner, **resources):
         self._owner = owner
@@ -192,6 +195,7 @@ class F2Resources:
         self.coach = resources.get("coach") is True
         self.portfolio_analysis = resources.get("portfolio_analysis") is True
         self.portfolio_market = resources.get("portfolio_market")
+        self.progression = resources.get("progression") is True
 
     def __repr__(self) -> str:
         return "F2Resources(<private>)"

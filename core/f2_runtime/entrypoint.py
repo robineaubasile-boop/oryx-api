@@ -175,13 +175,16 @@ def compose_f2(config, resources, submitter):
         decryptage=DecryptageHttpConfig(decryptage_keyring=config.decryptage_keyring, eodhd=resources.eodhd,
                                         fmp=resources.fmp, claude=resources.claude, model=config.decryptage_model,
                                         guidance=resources.guidance),
-        education=education, coach=coach, portfolio_analysis=portfolio_analysis, submitter=submitter)
+        education=education, coach=coach, portfolio_analysis=portfolio_analysis,
+        progression=resources.progression, submitter=submitter)  # J3-G : lecture seule, jamais activée en production
     verify_composition(auth, registry.F2_AUTH, submitter, "auth")
     verify_composition(personal, registry.F2_PERSONAL, submitter, "personnel",
                        optional=tuple(category for category, mounted in ((registry.F2_PERSONAL_OPTIONAL, education),
                                                                          (registry.F2_PERSONAL_COACH, coach),
                                                                          (registry.F2_PERSONAL_PORTFOLIO_ANALYSIS,
-                                                                          portfolio_analysis))
+                                                                          portfolio_analysis),
+                                                                         (registry.F2_PERSONAL_PROGRESSION,
+                                                                          resources.progression or None))
                                       if mounted is not None))
     return RoutePolicyGate(f2_auth_app=auth, f2_personal_app=personal), auth, personal
 
