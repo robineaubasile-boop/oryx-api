@@ -162,7 +162,7 @@ def rejected(raw, match=None, **kwargs):
 # --------------------------------------------------------------------------
 
 def test_prompt_version_is_frozen_and_distinct():
-    assert SUPPORT_CLASSIFIER_PROMPT_VERSION == "support-classifier-prompt-1"
+    assert SUPPORT_CLASSIFIER_PROMPT_VERSION == "support-classifier-prompt-2"
     assert len({SUPPORT_CLASSIFIER_PROMPT_VERSION, SUPPORT_PLAN_SCHEMA_VERSION, SUPPORT_POLICY_VERSION}) == 3
 
 
@@ -172,7 +172,7 @@ def test_public_api_is_exactly_classify_support_plan():
                     and not name.startswith("_"))
     assert public == ["classify_support_plan"]
     parameters = inspect.signature(classify_support_plan).parameters
-    assert list(parameters) == ["task_profile", "posture_baseline", "context", "taxonomy", "backend"]
+    assert list(parameters) == ["task_profile", "posture_baseline", "context", "taxonomy", "backend", "neighbours"]
     assert all(p.kind is inspect.Parameter.KEYWORD_ONLY for p in parameters.values())
     assert list(inspect.signature(SupportClassifierBackend.complete).parameters) == ["self", "system_prompt",
                                                                                       "user_message"]
@@ -466,6 +466,13 @@ def test_prompt_is_static_and_versioned():
     "jamais un diagnostic d'incapacité",
     "Un support du catalogue n'est jamais un pont automatique",
     "Un même périmètre peut être à la fois présupposé et pont",
+    "Oryx montre comment le mécanisme joue dans CE cas, il ne le réenseigne pas",
+    "Cette demande explicite l'emporte toujours sur les acquis",
+    "Ne double jamais « par prudence » une notion déjà en application",
+    "SEULEMENT si le raisonnement demandé s'appuie directement dessus",
+    "Un acquis voisin n'est jamais un pont",
+    "- Indice simple", "- Accompagnement guidé", "- Réponse directe",
+    "n'ajoute aucune étape obligatoire",
     "n'invente jamais de pont, de capacité ou de compétence hors catalogue",
     "score, distance numérique entre stades, quantité de support",
     "ajoute les ponts utiles au lieu de réduire l'ambition",
@@ -509,29 +516,32 @@ def test_prompt_never_asks_for_a_score_level_or_stage_in_the_output():
 def _example_inputs(example):
     """Entrées réelles reconstruites depuis un exemple du prompt."""
     segments, status, competencies, _, _ = example
+    neighbours = None
     task = profile(*(seg(excerpt, intent, operations, characteristics)
                      for excerpt, intent, operations, characteristics, _ in segments))
     parts = []
-    for role, code, label, scope, content in competencies:
+    for role, code, label, scope, content, *acquired in competencies:
         assert label == SPEC_COMPETENCIES[code]["label"]
         if scope == "localized":
-            for token, capability_label, _ in content:
+            for token, capability_label, _ in (*content, *(c for listed in acquired for c in listed)):
                 assert capability_label == SPEC_CAPABILITIES[token.split("@")[0]]["label"]
             parts.append(part(role, code, *((token.split("@")[0], stages) for token, _, stages in content)))
+            for listed in acquired:
+                neighbours = context(part("target", code, *((token.split("@")[0], stages) for token, _, stages in listed)))
         else:
             parts.append(part(role, code, stages=content))
     ctx = context(parts[0] if parts else None, parts[1:], status=status)
-    return task, ctx
+    return task, ctx, neighbours
 
 
 @pytest.mark.parametrize("index", range(len(classifier._EXAMPLES)))
 def test_every_prompt_example_is_valid_under_the_real_policy(index):
     example = classifier._EXAMPLES[index]
-    task, ctx = _example_inputs(example)
+    task, ctx, neighbours = _example_inputs(example)
     postures = [segment[4] for segment in example[0]]
     assert [x.posture for x in build_posture_baseline(task).segments] == postures
     raw = classifier._output_json(example[3])
-    result, backend = classify(raw, task=task, ctx=ctx)
+    result, backend = classify(raw, task=task, ctx=ctx, neighbours=neighbours)
     assert len(backend.calls) == 1 and [x.posture for x in result.segments] == postures
 
 

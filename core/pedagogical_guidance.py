@@ -5,6 +5,7 @@ courante -> consignes d'accompagnement pour le générateur de réponses.
     demande + taxonomie active -> focus 6-1B
     état validé 6-1A (compétences du focus SEULEMENT)
         -> socle 6-1C -> présupposés sûrs 6-1D -> contexte 6-1E
+    même état, capacités de la cible HORS focus : même chaîne -> acquis voisins
     tâche + posture + contexte -> plan de support 6-2C -> projection
         -> consignes en français (rendu pur)
 
@@ -20,6 +21,26 @@ taxonomie ne sont alors lus que par la frontière F2.
 
 - La demande prime. La posture vient de la seule tâche demandée, jamais du
   profil ; focus et tâche sont classés sans rien savoir de la personne.
+
+- Acquis voisins. Une capacité démontrée de la compétence cible, mais que la
+  demande ne vise pas, peut servir d'appui (le rendement du capital pour
+  juger un investissement). Le focus n'est pas modifié : un second focus,
+  limité aux autres capacités de la cible, repasse par 6-1C, 6-1D et 6-1E
+  sur l'état DÉJÀ lu. Le classificateur de support choisit ou non de s'en
+  servir ; aucune lecture ni aucun appel de plus. Seuls ceux qu'il retient
+  figurent dans les consignes.
+
+- Expliquer, rappeler, appliquer. Pour chaque notion du plan : pont seul,
+  elle est à expliquer ; présupposé et pont, à rappeler brièvement si le
+  stade application est sûr, sinon à expliquer ; présupposé seul, à
+  appliquer sans la réenseigner. Une notion ne figure
+  donc jamais dans deux listes. La demande explicite l'emporte toujours.
+
+- Indice ou accompagnement guidé. Sous la même posture guide, la répartition
+  validée dit ce qu'Oryx apporte : rien de substantiel (indice) ou une
+  opération de fond (accompagnement). Une notion à expliciter sans aucune
+  opération de fond ne tranche pas : la demande de l'utilisateur décide. Le
+  rendu l'énonce ; le contrat est inchangé.
 
 - Minimisation. L'état n'est lu qu'une fois le focus connu, pour ses seules
   compétences ; rien n'est lu sans tâche ni focus résolu. Le générateur ne
@@ -51,11 +72,17 @@ Hors périmètre : mouvement pédagogique 6.3 et activation des contraintes de
 validation de 6-1D (elles restent inertes).
 """
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from core.adaptation_assumptions import AssumptionBaselineError, build_assumption_baseline
 from core.adaptation_context import PedagogicalResponseContextError, build_pedagogical_response_context
-from core.adaptation_focus import RESOLVED, FocusError, load_current_focus_taxonomy, validate_focus_proposal
+from core.adaptation_focus import (
+    LOCALIZED,
+    RESOLVED,
+    FocusError,
+    load_current_focus_taxonomy,
+    validate_focus_proposal,
+)
 from core.adaptation_focus_classifier import (
     FocusClassifierBackend,
     InteractionFocusInput,
@@ -145,11 +172,18 @@ Cadre :
 
 _POSTURES = {
     EXPLAIN: "Réponds directement et complètement ; n'en fais pas un exercice.",
-    GUIDE: "L'utilisateur veut raisonner lui-même : donne des repères sans livrer la conclusion. S'il demande "
-           "ensuite la réponse, donne-la.",
+    GUIDE: "L'utilisateur veut être accompagné : présente ou construis avec lui la méthode, puis laisse-lui les "
+           "opérations qui lui reviennent, sans livrer la conclusion. S'il demande ensuite la réponse, donne-la.",
     CO_REASON: "Construis l'analyse avec l'utilisateur, en y contribuant réellement.",
     CHALLENGE: "Mets à l'épreuve le raisonnement (hypothèses, mécanismes, données), jamais la personne.",
 }
+# Posture guide sans opération de fond confiée à Oryx : distinctions de rendu, jamais des postures.
+_BEARINGS = ("L'utilisateur veut raisonner lui-même : donne des repères à la mesure de ce qu'il demande (une simple "
+             "piste s'il veut un indice, la méthode s'il veut être guidé), sans livrer la conclusion. S'il demande "
+             "ensuite la réponse, donne-la.")
+_HINT = ("L'utilisateur veut seulement une piste : donne un indice bref (quoi regarder, ou quelle question se poser), "
+         "sans dérouler la méthode, sans résoudre et sans livrer la conclusion. S'il demande ensuite plus d'aide ou la "
+         "réponse, donne-la.")
 _STAGES = {
     "discovery": "notion déjà abordée",
     "comprehension": "mécanisme déjà expliqué",
@@ -177,6 +211,22 @@ _ALLOCATIONS = {
     USER_RESERVED: "À laisser à l'utilisateur, sans le faire à sa place",
     JOINT: "À construire avec l'utilisateur",
 }
+# Opérations qui n'apportent pas de méthode : seules, elles laissent un indice.
+_LIGHT = {"retrieve_or_define", "select_relevant_information"}
+# Conclure revient à l'utilisateur sans réserve ; Oryx, lui, s'arrête à ce que l'analyse établit.
+_CONCLUSION = ("dégager ce que l'analyse établit et ce qui reste incertain, sans trancher de décision "
+               "d'investissement")
+_EXPLAIN = "explain_mechanism"
+_APPLIED = "application"  # stade sûr à partir duquel un raisonnement se mobilise sans être réenseigné
+_APPLY = "montrer comment le mécanisme déjà acquis joue dans ce cas, sans le réenseigner"
+_RECALL = ("reprendre le mécanisme depuis le début si l'utilisateur le demande, sinon le rappeler brièvement, puis "
+           "montrer comment il joue dans ce cas")
+_RECALL_TITLE = ("Points à reprendre depuis le début si l'utilisateur le demande, sinon à rappeler en une ou deux "
+                 "phrases avant de les appliquer :")
+_EXPLAIN_TITLE = "Points à expliciter dans la réponse, là où ils servent :"
+_ORIENT_TITLE = "Points vers lesquels orienter l'utilisateur, sans en donner l'explication :"
+_NEIGHBOUR_TITLE = ("Acquis voisins, hors du sujet demandé : un appui bref s'ils éclairent la réponse, sans supposer "
+                    "que le sujet lui-même est connu :")
 
 
 def _scope(competency_label: str, capability) -> str:
@@ -184,19 +234,47 @@ def _scope(competency_label: str, capability) -> str:
 
 
 def _segment_lines(segment) -> list[str]:
+    """Chaque notion du plan figure dans UNE liste : à appliquer, à rappeler
+    ou à expliquer (présupposé et pont sans stade application : à expliquer,
+    jamais raccourci)."""
+    relied = [a for a in segment.relevant_safe_assumptions if not a.neighbour]
+    neighbours = [a for a in segment.relevant_safe_assumptions if a.neighbour]
+    usable = {(a.competency_code, a.capability): _APPLIED in a.safe_stages for a in relied}
+    bridged = [(bridge.competency_code, bridge.competency_label, capability)
+               for bridge in segment.conceptual_bridges for capability in (bridge.capabilities or (None,))]
+    named = {(code, capability) for code, _, capability in bridged}
+    applied = [a for a in relied if (a.competency_code, a.capability) not in named]
+    recalled = [(label, capability) for code, label, capability in bridged if usable.get((code, capability))]
+    explained = [(label, capability) for code, label, capability in bridged if not usable.get((code, capability))]
+
+    of = {a.operation: a.allocation for a in segment.operation_allocations}
+    kept = of.get(_EXPLAIN) == USER_RESERVED  # expliquer le mécanisme revient à l'utilisateur
+    substantive = any(who != USER_RESERVED and operation not in _LIGHT for operation, who in of.items())
     lines = [_POSTURES[segment.posture]]
-    if segment.relevant_safe_assumptions:
-        lines.append("Points d'appui, à ne pas réexpliquer sauf s'ils figurent aussi dans les points à expliciter :")
-        lines += [f"  - {_scope(a.competency_label, a.capability)} ({', '.join(_STAGES[s] for s in a.safe_stages)})"
-                  for a in segment.relevant_safe_assumptions]
-    if segment.conceptual_bridges:
-        lines.append("Points à expliciter dans la réponse, là où ils servent :")
-        lines += [f"  - {_scope(bridge.competency_label, capability)}"
-                  for bridge in segment.conceptual_bridges for capability in (bridge.capabilities or (None,))]
+    if segment.posture == GUIDE and not substantive:
+        lines = [_HINT if kept or not bridged else _BEARINGS]
+    for title, assumptions in (
+            ("Points d'appui, à mobiliser sans les réexpliquer, sauf si l'utilisateur le demande :", applied),
+            (_NEIGHBOUR_TITLE, neighbours)):
+        if assumptions:
+            lines.append(title)
+            lines += [f"  - {_scope(a.competency_label, a.capability)} ({', '.join(_STAGES[s] for s in a.safe_stages)})"
+                      for a in assumptions]
+    for title, points in (((_ORIENT_TITLE, recalled + explained),) if kept else
+                          ((_RECALL_TITLE, recalled), (_EXPLAIN_TITLE, explained))):
+        if points:
+            lines += [title, *(f"  - {_scope(label, capability)}" for label, capability in points)]
+
+    wording = {**_OPERATIONS, "form_conclusion": _CONCLUSION}
+    if recalled and not explained:
+        wording[_EXPLAIN] = _RECALL
+    elif not bridged and any(usable.values()):
+        wording[_EXPLAIN] = _APPLY
     for allocation, label in _ALLOCATIONS.items():
-        operations = [_OPERATIONS[a.operation] for a in segment.operation_allocations if a.allocation == allocation]
+        words = _OPERATIONS if allocation == USER_RESERVED else wording
+        operations = [words[operation] for operation, who in of.items() if who == allocation]
         if operations:
-            lines.append(f"{label} : {', '.join(operations)}.")
+            lines.append(f"{label} : {' ; '.join(operations)}.")
     return lines
 
 
@@ -251,6 +329,27 @@ def _state(reads, user_id: str, focus) -> tuple:
     return state, None if state.competencies else NO_RELEVANT_PROFILE
 
 
+def _context(focus, state):
+    """Chaîne 6-1C -> 6-1D -> 6-1E sur un état déjà lu."""
+    plan = build_safe_assumption_plan(baseline=build_assumption_baseline(state=state, focus=focus), state=state)
+    return build_pedagogical_response_context(focus=focus, plan=plan)
+
+
+def _neighbours(focus, state, taxonomy):
+    """Contexte des AUTRES capacités de la compétence cible, ou None (focus
+    non résolu, compétence entière déjà visée, aucun état). Le focus de la
+    demande n'est pas modifié."""
+    target = focus.target
+    if target is None or target.scope_mode != LOCALIZED or all(
+            c.competency_code != target.competency_code for c in state.competencies):
+        return None
+    others = tuple(c.definition_id for c in taxonomy.capabilities if c.competency_code == target.competency_code
+                   and c.definition_id not in target.capability_definition_ids)
+    if not others:
+        return None
+    return _context(replace(focus, target=replace(target, capability_definition_ids=others), supporting=()), state)
+
+
 def _prepare(reads, user_id, message, context_turns, backends) -> GuidanceResult:
     task = classify_interaction_task(InteractionTaskInput(
         current_message=message,
@@ -268,9 +367,8 @@ def _prepare(reads, user_id, message, context_turns, backends) -> GuidanceResult
     ), taxonomy, backend=backends.focus), taxonomy)
 
     state, empty_reason = _state(reads, user_id, focus)
-    plan = build_safe_assumption_plan(baseline=build_assumption_baseline(state=state, focus=focus), state=state)
-    inputs = dict(task_profile=task, posture_baseline=posture, taxonomy=taxonomy,
-                  context=build_pedagogical_response_context(focus=focus, plan=plan))
+    inputs = dict(task_profile=task, posture_baseline=posture, taxonomy=taxonomy, context=_context(focus, state),
+                  neighbours=_neighbours(focus, state, taxonomy))
     support = classify_support_plan(**inputs, backend=backends.support)
     projection = project_support_plan(support, catalogue=prepare_support_planning(**inputs).catalogue)
 

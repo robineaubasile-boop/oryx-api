@@ -1,6 +1,6 @@
 # J4-B2 — Exécuter le pilote sur GitHub Actions
 
-Le pilote réel n'est **pas** autorisé. Ce document décrit le dispositif et ce que le fondateur doit configurer.
+Le pilote réel `pilote-1` a eu lieu ; aucune autre campagne n'est autorisée. Ce document décrit le dispositif et ce que le fondateur doit configurer.
 Banc et critères : `j4_b2_model_qualification_bench.md`.
 
 Branche dédiée : `claude/hopeful-brahmagupta-tswuhl`. **À ne pas fusionner dans `main`** (jobs `j4b2-*` de `ci.yml`).
@@ -89,8 +89,8 @@ Recalcul par l'auditeur : `python -I tests/qualification_j4b/verify.py export.js
 
 Après le pilote : supprimer le secret et révoquer la clé.
 
-Le marqueur poussé fera alors échouer `test_live_mode_is_closed_today` dans la CI de la branche : ce test atteste qu'aucune
-campagne n'est ouverte. L'adapter après l'audit, sans jamais supprimer le marqueur.
+Le marqueur `pilote-1` reste dans le dépôt. `test_live_mode_is_closed_today` l'exige désormais tel quel et vérifie qu'il épuise le
+budget de la phase : toute autre campagne est refusée. Ne jamais supprimer le marqueur.
 
 ## 6. Démonstration sans clé
 

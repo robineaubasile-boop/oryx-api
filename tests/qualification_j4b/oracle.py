@@ -65,22 +65,20 @@ def task(item: dict) -> dict:
             "request_status": item["reference"]["request_status"], "segments": segments}
 
 
-def focus(item: dict) -> dict:
-    ref = item["reference"]["focus"]
-    target = None
+def focus(item: dict, *, target_code: str | None = None, capabilities: tuple | None = None) -> dict:
+    """Sujet choisi d'après la DEMANDE annotée, jamais d'après le profil : le classificateur réel ne reçoit pas le
+    profil. Par défaut : première compétence cible, sa première capacité admise (la plus centrale), et les
+    compétences support admises dont l'annotation nomme une capacité. target_code et capabilities :
+    autre sujet admis par l'annotation (reachability.py)."""
+    ref, target, supporting = item["reference"]["focus"], None, []
     if ref["status"][0] == "resolved":
-        code = ref["target"][0]
-        tokens = sorted(f"{c}@r1" for c in ref["capabilities_any"] if c.split("_")[0] == code)
+        code = target_code or ref["target"][0]
+        of = lambda c: [k for k in ref["capabilities_any"] if k.split("_")[0] == c]  # noqa: E731
+        tokens = sorted(f"{c}@r1" for c in (of(code)[:1] if capabilities is None else capabilities))
         target = {"competency_code": code, "scope_mode": "localized" if tokens else "competency_only",
                   "capability_tokens": tokens}
-    supporting = []
-    if target:  # le profil met à portée du classificateur des acquis utiles ET inutiles
-        known = sorted(corpus.read("profiles.json")["profiles"][item["profile"]])
-        of = lambda c: [f"{k}@r1" for k in known if k.split("_")[0] == c]  # noqa: E731
-        target["capability_tokens"] = tokens = sorted({*target["capability_tokens"], *of(target["competency_code"])})
-        target["scope_mode"] = "localized" if tokens else "competency_only"
-        supporting = [{"competency_code": c, "scope_mode": "localized", "capability_tokens": of(c)}
-                      for c in sorted(ref["supporting_ok"], key=lambda c: int(c[1:])) if of(c) and c != target["competency_code"]]
+        supporting = [{"competency_code": c, "scope_mode": "localized", "capability_tokens": sorted(f"{k}@r1" for k in of(c))}
+                      for c in sorted(ref["supporting_ok"], key=lambda c: int(c[1:])) if c != code and of(c)]
     return {"schema_version": FOCUS_SCHEMA_VERSION, "policy_version": FOCUS_POLICY_VERSION,
             "resolution_status": ref["status"][0], "target": target, "supporting": supporting}
 
@@ -108,17 +106,19 @@ def _allocate(posture: str, operations: list, answer: set, form: str, mode: str)
 
 def support(item: dict, user: str, mode: str = "reference") -> dict:
     data, ref = json.loads(user), item["reference"]["support"]
-    scopes = {c["competency_code"]: {k["capability_token"]: k["safe_stages"] for k in c["capabilities"]}
-              for c in data["catalogue"]["competencies"]}
+    entries = lambda keys: {c["competency_code"]: {k["capability_token"]: k["safe_stages"]  # noqa: E731
+                                                   for key in keys for k in c.get(key, ())}
+                            for c in data["catalogue"]["competencies"]}
+    subject, reachable = entries(("capabilities",)), entries(("capabilities", "acquired_neighbours"))
 
-    def pick(keep):
+    def pick(scopes, keep):
         chosen = {code: [t for t, stages in caps.items() if keep(t.split("@")[0], stages)] for code, caps in scopes.items()}
         return [{"competency_code": c, "scope_mode": "localized", "capability_tokens": t} for c, t in chosen.items() if t]
 
     useful = set(ref["assumptions"]["allowed"])
-    assumed = pick(lambda c, stages: stages and mode != "ignores_profile" and (c in useful or mode == "presumes_everything"))
+    assumed = pick(reachable, lambda c, stages: stages and mode != "ignores_profile" and (c in useful or mode == "presumes_everything"))
     wanted = set(ref["bridges"]["preferred"])
-    bridges = [] if mode in ("never_explains", "only_hints") else pick(lambda c, _: c in wanted or mode == "reexplains")
+    bridges = [] if mode in ("never_explains", "only_hints") else pick(subject, lambda c, _: c in wanted or mode == "reexplains")
     return {"schema_version": SUPPORT_PLAN_SCHEMA_VERSION, "policy_version": SUPPORT_POLICY_VERSION, "segments": [{
         "segment_index": s["segment_index"], "relevant_safe_assumptions": assumed, "conceptual_bridges": bridges,
         "operation_allocations": [{"operation": o, "allocation": a} for o, a in _allocate(
@@ -126,7 +126,7 @@ def support(item: dict, user: str, mode: str = "reference") -> dict:
         for s, r in zip(data["segments"], ref["segments"])]}
 
 
-def reference_guidance(item: dict):
+def reference_guidance(item: dict, *, profiles: dict | None = None):
     """Consignes que donnerait une classification conforme aux annotations (aucun appel)."""
     from tests.qualification_j4b.runner import _Reads
 
@@ -138,7 +138,7 @@ def reference_guidance(item: dict):
             return json.dumps(self._answer(user_message), ensure_ascii=False)
 
     return prepare_guidance_from(
-        _Reads(corpus.read("profiles.json")["profiles"][item["profile"]]), user_id="u", message=item["message"],
+        _Reads((profiles or corpus.read("profiles.json")["profiles"])[item["profile"]]), user_id="u", message=item["message"],
         context_turns=tuple(tuple(t) for t in item["context_turns"]),
         backends=GuidanceBackends(task=Backend(lambda _: task(item)), focus=Backend(lambda _: focus(item)),
                                   support=Backend(lambda user: support(item, user))))

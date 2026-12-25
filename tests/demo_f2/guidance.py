@@ -117,8 +117,14 @@ def main() -> int:
     def without_stages(text) -> str:
         data = json.loads(text[text.rindex('\n{\n "segments"'):])
         for competency in data["catalogue"]["competencies"]:
+            shown = {capability["capability_token"] for capability in competency["capabilities"]}
             for capability in competency["capabilities"]:
                 capability.pop("safe_stages")
+            # Acquis voisins : eux aussi un acquis validé, hors du sujet demandé et déjà utilisé sur un cas.
+            for neighbour in competency.pop("acquired_neighbours", ()):
+                assert competency["role"] == "target" and neighbour["capability_token"] not in shown
+                assert neighbour["capability_token"].split("_")[0] == competency["competency_code"]
+                assert "application" in neighbour["safe_stages"]
         return json.dumps(data)
 
     check("seuls_les_acquis_valides_different", a.support.received != b.support.received

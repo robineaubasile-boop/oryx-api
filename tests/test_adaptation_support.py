@@ -203,11 +203,12 @@ EXPLAIN_SEG = seg("Donne-moi juste l'explication", "direct_answer_requested",
                   ("explain_mechanism", "interpret_evidence", "form_conclusion"))
 
 
-def inputs(task=None, ctx=None, taxonomy=None, posture=None):
+def inputs(task=None, ctx=None, taxonomy=None, posture=None, neighbours=None):
     task = task if task is not None else profile(EXPLAIN_SEG)
     return dict(task_profile=task, posture_baseline=posture if posture is not None else build_posture_baseline(task),
                 context=ctx if ctx is not None else default_context(),
-                taxonomy=taxonomy if taxonomy is not None else TAXONOMY)
+                taxonomy=taxonomy if taxonomy is not None else TAXONOMY,
+                **({} if neighbours is None else {"neighbours": neighbours}))
 
 
 def ref(code, *tokens, mode=None):
@@ -258,7 +259,7 @@ def allocations_of(plan_, index=0):
 
 def test_frozen_distinct_versions():
     assert SUPPORT_PLAN_SCHEMA_VERSION == "interaction-support-plan-v1"
-    assert SUPPORT_POLICY_VERSION == "support-policy-1"
+    assert SUPPORT_POLICY_VERSION == "support-policy-2"
     assert SUPPORT_PLAN_SCHEMA_VERSION != SUPPORT_POLICY_VERSION
 
 
@@ -282,7 +283,7 @@ EXPECTED_FIELDS = {
     CatalogueCapability: ["definition_id", "capability_token", "label", "definition", "mapping_guidance",
                           "safe_stages"],
     CatalogueCompetency: ["role", "competency_code", "label", "central_question", "scope_mode", "capabilities",
-                          "competency_only_safe_stages"],
+                          "competency_only_safe_stages", "neighbours"],
     RestrictedSupportCatalogue: ["policy_version", "resolution_status", "competencies"],
     SupportSegmentInput: ["segment_index", "source_excerpt", "explicit_intent", "cognitive_operations",
                           "task_characteristics", "posture"],
@@ -302,7 +303,7 @@ EXPECTED_FIELDS = {
                              "source_posture_policy_version", "source_pedagogical_context_schema_version",
                              "request_status", "pedagogical_resolution_status", "segments"],
     ProjectedCapability: ["capability_token", "label", "definition"],
-    ProjectedSafeAssumption: ["competency_code", "competency_label", "capability", "safe_stages"],
+    ProjectedSafeAssumption: ["competency_code", "competency_label", "capability", "safe_stages", "neighbour"],
     ProjectedConceptualBridge: ["competency_code", "competency_label", "scope_mode", "capabilities"],
     SegmentSupportProjection: ["segment_index", "source_excerpt", "posture", "relevant_safe_assumptions",
                                "conceptual_bridges", "operation_allocations"],
@@ -322,9 +323,10 @@ def test_public_api_is_preflight_validator_and_projection():
                     if inspect.isfunction(value) and value.__module__ == adaptation_support.__name__
                     and not name.startswith("_"))
     assert public == ["prepare_support_planning", "project_support_plan", "validate_support_plan_proposal"]
-    for function, names in ((prepare_support_planning, ["task_profile", "posture_baseline", "context", "taxonomy"]),
+    for function, names in ((prepare_support_planning, ["task_profile", "posture_baseline", "context", "taxonomy",
+                                                      "neighbours"]),
                             (validate_support_plan_proposal,
-                             ["proposal", "task_profile", "posture_baseline", "context", "taxonomy"]),
+                             ["proposal", "task_profile", "posture_baseline", "context", "taxonomy", "neighbours"]),
                             (project_support_plan, ["plan", "catalogue"])):
         parameters = inspect.signature(function).parameters
         assert list(parameters) == names
@@ -926,7 +928,7 @@ def test_capabilities_follow_the_focus_order_never_a_uuid_sort():
 
 @pytest.mark.parametrize("prop, match", [
     (proposal(sp(), schema_version="interaction-support-plan-v2"), "schema_version"),
-    (proposal(sp(), policy_version="support-policy-2"), "policy_version"),
+    (proposal(sp(), policy_version="support-policy-1"), "policy_version"),
     (proposal(sp(), schema_version=None), "schema_version"),
     (proposal(), "segment"),
     (proposal(sp(), sp(1)), "segment"),

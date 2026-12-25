@@ -35,7 +35,7 @@ WIRING = "core/authz_f2/decryptage_guidance.py"  # J3-D1 : seul appelant applica
 STEP6 = {
     "core.adaptation_assumptions": {"AssumptionBaselineError", "build_assumption_baseline"},
     "core.adaptation_context": {"PedagogicalResponseContextError", "build_pedagogical_response_context"},
-    "core.adaptation_focus": {"RESOLVED", "FocusError", "load_current_focus_taxonomy", "validate_focus_proposal"},
+    "core.adaptation_focus": {"LOCALIZED", "RESOLVED", "FocusError", "load_current_focus_taxonomy", "validate_focus_proposal"},
     "core.adaptation_focus_classifier": {"FocusClassifierBackend", "InteractionFocusInput", "SemanticContextTurn",
                                          "classify_focus_proposal"},
     "core.adaptation_posture": {"CHALLENGE", "CO_REASON", "EXPLAIN", "GUIDE", "PostureBaselineError",
@@ -58,7 +58,7 @@ def test_imports_are_only_the_public_step6_contracts():
         assert not isinstance(node, ast.Import)
         if isinstance(node, ast.ImportFrom):
             imported[node.module] = {a.name for a in node.names}
-    assert imported == {**STEP6, "contextlib": {"contextmanager"}, "dataclasses": {"dataclass"}}
+    assert imported == {**STEP6, "contextlib": {"contextmanager"}, "dataclasses": {"dataclass", "replace"}}
 
 
 def test_the_guidance_is_only_wired_through_the_f2_decrypter_module():
@@ -109,7 +109,7 @@ def test_rendering_of_several_parts_never_quotes_the_user_nor_a_code():
     assert text.split("\n\n")[2:] == [
         "Pour la partie 1 sur 2 de la demande, dans son ordre :\n"
         "- Réponds directement et complètement ; n'en fais pas un exercice.\n"
-        "- Points d'appui, à ne pas réexpliquer sauf s'ils figurent aussi dans les points à expliciter :\n"
+        "- Points d'appui, à mobiliser sans les réexpliquer, sauf si l'utilisateur le demande :\n"
         "  - Business (notion déjà abordée)\n"
         "- Points à expliciter dans la réponse, là où ils servent :\n"
         "  - Coûts — Définition.\n"
@@ -117,7 +117,8 @@ def test_rendering_of_several_parts_never_quotes_the_user_nor_a_code():
         "Pour la partie 2 sur 2 de la demande, dans son ordre :\n"
         "- Construis l'analyse avec l'utilisateur, en y contribuant réellement.\n"
         "- À faire dans la réponse : comparer.\n"
-        "- À construire avec l'utilisateur : conclure."]
+        "- À construire avec l'utilisateur : dégager ce que l'analyse établit et ce qui reste incertain, sans trancher de "
+        "décision d'investissement."]
     for hidden in (injection, "C6", "C4", "@r1", "discovery", "co_reason"):
         assert hidden not in text, hidden
 

@@ -136,7 +136,8 @@ def score_personalization(item: dict, record: dict) -> dict:
                      None if target is None else target["competency_code"]]
     usable = record["status"] == "ok" and task is not None and parsed.get("support") is not None
     support = accompaniment.judge(item, task["segments"] if usable else None, parsed["support"]["segments"] if usable else None)
-    return {"support": support, "valid": record["status"] == "ok", "task": ok_task, "focus": ok_focus, "scope": ok_scope,
+    return {"support": support, "listed_twice": accompaniment.listed_twice(parsed["support"]["segments"]) if usable else [],
+            "valid": record["status"] == "ok", "task": ok_task, "focus": ok_focus, "scope": ok_scope,
             "personalized": personalized, "signature": signature, "under_limit":
             record["status"] == "ok" and record["seconds"] < CRITERIA["personalization"]["latency"]["under_seconds"]}
 
@@ -245,7 +246,8 @@ def report_personalization(items: list, records: list, *, passes: int = 1) -> di
                "strict": rate(s["strict"] for s in supports),
                "when_request_understood": rate(s["support"]["support"] for _, _, s in rows
                                                if s["support"] is not None and s["task"] and s["focus"] is not False),
-               "findings": {i: s["findings"] for i, s in judged.items() if s["findings"]}}
+               "findings": {i: s["findings"] for i, s in judged.items() if s["findings"]},
+               "listed_twice": {f"{item['id']}/{r['pass']}": s["listed_twice"] for item, r, s in rows if s["listed_twice"]}}
     latency = rate(s["under_limit"] for _, _, s in rows)
     verdicts = {f: _verdict(rates[f], m, complete) for f, m in rules["minimum_rates"].items()}
     verdicts.update({f"support.{d}": _verdict(support["dimensions"][d], m, complete)

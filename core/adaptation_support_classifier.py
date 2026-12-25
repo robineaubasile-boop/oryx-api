@@ -11,6 +11,7 @@ transforme les entrées validées en proposition :
 
     InteractionTaskProfile + InteractionPostureBaseline
     + PedagogicalResponseContext + CurrentFocusTaxonomy
+    [+ contexte des acquis voisins de la cible, facultatif]
         -> prepare_support_planning (préflight 6-2C1, fail-closed)
         -> prompt système versionné (statique)
            + entrée JSON bornée (segments + RestrictedSupportCatalogue)
@@ -23,7 +24,8 @@ Frontière constitutionnelle. Le modèle ne voit QUE, pour chaque segment,
 l'extrait, l'intention explicite, les opérations et caractéristiques 6-2A et
 la posture 6-2B, ainsi que le catalogue restreint (cible et supports 6.1 :
 codes, libellés, questions centrales, tokens sémantiques, définitions,
-mapping_guidance, safe_stages exacts). Jamais : UUID (definition_id,
+mapping_guidance, safe_stages exacts ; acquis voisins de la cible, dans une
+clé distincte et seulement s'il y en a). Jamais : UUID (definition_id,
 release), identifiant de personne, provenance Step 5 (runs, state
 generation), contraintes de validation, tensions, confiance, historique de
 preuves, message complet ou historique conversationnel (6-2A porte déjà le
@@ -127,7 +129,7 @@ from core.adaptation_support import (
 )
 from core.adaptation_task import MAX_TASK_MESSAGE_CHARS, MAX_TASK_SEGMENTS
 
-SUPPORT_CLASSIFIER_PROMPT_VERSION = "support-classifier-prompt-1"
+SUPPORT_CLASSIFIER_PROMPT_VERSION = "support-classifier-prompt-2"
 
 # Bornes de l'entrée du modèle (jamais de troncature).
 MAX_SUPPORT_SEGMENTS = MAX_TASK_SEGMENTS
@@ -192,7 +194,7 @@ def _plain(value):
 def _catalogue_json(catalogue: RestrictedSupportCatalogue) -> dict:
     """Champs de SENS seulement, dans l'ordre du catalogue (cible puis
     supports) ; competency_only : safe_stages au niveau de la compétence,
-    aucune capacité."""
+    aucune capacité. acquired_neighbours : clé absente sans acquis voisin."""
     competencies = []
     for competency in catalogue.competencies:
         entry = {
@@ -211,6 +213,13 @@ def _catalogue_json(catalogue: RestrictedSupportCatalogue) -> dict:
             "mapping_guidance": _plain(capability.mapping_guidance),
             "safe_stages": list(capability.safe_stages),
         } for capability in competency.capabilities]
+        if competency.neighbours:
+            entry["acquired_neighbours"] = [{
+                "capability_token": capability.capability_token,
+                "label": capability.label,
+                "definition": capability.definition,
+                "safe_stages": list(capability.safe_stages),
+            } for capability in competency.neighbours]
         competencies.append(entry)
     return {"pedagogical_resolution_status": catalogue.resolution_status, "competencies": competencies}
 
@@ -247,7 +256,7 @@ def _bounded_payload(planning: SupportPlanningInput) -> str:
     if len(competencies) > MAX_SUPPORT_CATALOGUE_COMPETENCIES:
         raise _input_fail("catalogue", f"{len(competencies)} compétences pour"
                                        f" {MAX_SUPPORT_CATALOGUE_COMPETENCIES} au plus")
-    capabilities = sum(len(competency.capabilities) for competency in competencies)
+    capabilities = sum(len(competency.capabilities) + len(competency.neighbours) for competency in competencies)
     if capabilities > MAX_SUPPORT_CATALOGUE_CAPABILITIES:
         raise _input_fail("catalogue", f"{capabilities} capacités pour {MAX_SUPPORT_CATALOGUE_CAPABILITIES} au plus")
     message = _user_payload(planning)
@@ -272,7 +281,7 @@ def _user_payload(planning: SupportPlanningInput) -> str:
 
 
 # --------------------------------------------------------------------------
-# Prompt système (support-classifier-prompt-1)
+# Prompt système (support-classifier-prompt-2)
 # --------------------------------------------------------------------------
 
 # Sens de chaque valeur des vocabulaires fermés (le prompt échoue à la
@@ -293,8 +302,9 @@ _POSTURE_MEANINGS = {
              "Ne transforme jamais une explication en exercice.",
     GUIDE: "le raisonnement reste au moins partiellement entre les mains de l'utilisateur. Au moins UNE opération "
            "du segment est \"user_reserved\" (celle qui porte réellement le raisonnement demandé) ; \"joint\" "
-           "interdit ; \"oryx\" autorisé pour les supports et opérations nécessaires. N'impose aucune séquence "
-           "d'indices à franchir avant d'obtenir une explication plus tard.",
+           "interdit ; \"oryx\" autorisé pour les supports et opérations nécessaires. Distingue l'indice simple de "
+           "l'accompagnement guidé (ci-dessous). N'impose aucune séquence d'indices à franchir avant d'obtenir une "
+           "explication plus tard.",
     CO_REASON: "travail réellement partagé. Au moins UNE opération \"joint\" ; \"oryx\" et \"user_reserved\" "
                "autorisés ; plusieurs opérations peuvent être partagées.",
     CHALLENGE: "le challenge porte sur des hypothèses, mécanismes, données, conditions de validité ou un "
@@ -320,7 +330,7 @@ def _meanings(vocabulary: tuple, meanings: dict) -> str:
 # Exemples de frontière ILLUSTRATIFS (catalogue abrégé) :
 # (segments, statut de résolution, compétences, sortie, pourquoi)
 #   segment = (extrait, intention, opérations, caractéristiques, posture)
-#   compétence = (rôle, code, libellé, scope, capacités | safe_stages)
+#   compétence = (rôle, code, libellé, scope, capacités | safe_stages[, acquis voisins])
 #     capacité = (token, libellé, safe_stages)
 #   sortie = [(présupposés, ponts, allocations)] ; référence = (code, scope, tokens)
 _EXAMPLES = (
@@ -340,8 +350,8 @@ _EXAMPLES = (
        (("C8_A@r1", "Rendement du capital investi", ("discovery", "comprehension")),)),),
      (((("C8", LOCALIZED, ("C8_A@r1",)),), (("C8", LOCALIZED, ("C8_A@r1",)),),
        (("apply_procedure", USER_RESERVED), ("calculate", USER_RESERVED))),),
-     "le calcul reste entre les mains de l'utilisateur. La compréhension du ROIC peut être présupposée, pas son "
-     "application autonome : le même périmètre est aussi un pont (rendre la méthode disponible sans résoudre)."),
+     "le calcul reste entre les mains de l'utilisateur. Le socle s'arrête à comprehension et la tâche exige "
+     "davantage : le même périmètre est présupposé et pont (rappeler la méthode sans résoudre)."),
     ((("Analyse avec moi cette banque à partir de ses états financiers.", "joint_reasoning_requested",
        ("select_relevant_information", "interpret_evidence", "construct_reasoning", "form_conclusion"),
        ("multi_step", "domain_specialized", "open_ended", "user_specific_application"), CO_REASON),),
@@ -395,19 +405,59 @@ _EXAMPLES = (
      (((), (), (("explain_mechanism", ORYX),)), ((), (), (("evaluate_existing_reasoning", JOINT),))),
      "focus non résolu : aucune personnalisation C1-C12 (catalogue vide), mais chaque segment garde sa posture "
      "et sa répartition, dans l'ordre."),
+    ((("Que devient le cash disponible de ce transporteur s'il remplace toute sa flotte ?", "unspecified",
+       ("explain_mechanism", "construct_reasoning"), ("domain_specialized", "user_specific_application"), EXPLAIN),),
+     "resolved",
+     (("target", "C7", "Cash-flow", LOCALIZED,
+       (("C7_C@r1", "CAPEX & construction du FCF", ("discovery", "comprehension", "application")),)),),
+     (((("C7", LOCALIZED, ("C7_C@r1",)),), (), (("explain_mechanism", ORYX), ("construct_reasoning", ORYX))),),
+     "notion acquise et situation nouvelle : présupposé seul. Oryx montre comment le mécanisme joue pour cette "
+     "flotte, sans le réenseigner ; en faire aussi un pont serait une réexplication inutile."),
+    ((("Reprends depuis la base ce qu'est un multiple de valorisation.", "direct_answer_requested",
+       ("retrieve_or_define", "explain_mechanism"), ("domain_specialized",), EXPLAIN),),
+     "resolved",
+     (("target", "C10", "Valorisation", LOCALIZED,
+       (("C10_A@r1", "Prix relatif aux fondamentaux", ("discovery", "comprehension", "application")),)),),
+     (((), (("C10", LOCALIZED, ("C10_A@r1",)),), (("retrieve_or_define", ORYX), ("explain_mechanism", ORYX))),),
+     "la notion est acquise, mais l'utilisateur demande explicitement de la reprendre : pont seul, explication "
+     "complète. Aucun acquis ne justifie de retenir une explication demandée."),
+    ((("Une piste seulement : par où regarder pour savoir si cette croissance va durer ?",
+       "reasoning_reserved_for_user", ("select_relevant_information", "interpret_evidence", "construct_reasoning"),
+       ("multi_step", "user_specific_application"), GUIDE),),
+     "resolved",
+     (("target", "C5", "Croissance", LOCALIZED,
+       (("C5_B@r1", "Moteurs & durabilité", ()),),
+       (("C5_A@r1", "Nature & décomposition de la croissance", ("discovery", "comprehension", "application")),)),),
+     (((("C5", LOCALIZED, ("C5_A@r1",)),), (),
+       (("select_relevant_information", ORYX), ("interpret_evidence", USER_RESERVED),
+        ("construct_reasoning", USER_RESERVED))),),
+     "indice simple : Oryx oriente le regard, tout le raisonnement reste à l'utilisateur et la durabilité n'est pas "
+     "expliquée. L'acquis voisin sert directement (la piste part de ce qui croît) ; il ne dit rien de C5_B."),
+    ((("Guide-moi pas à pas pour lire les remboursements à venir de ce groupe, je tirerai la conclusion.",
+       "reasoning_reserved_for_user", ("explain_mechanism", "apply_procedure", "form_conclusion"),
+       ("multi_step", "domain_specialized", "user_specific_application"), GUIDE),),
+     "resolved",
+     (("target", "C9", "Bilan & solidité financière", LOCALIZED,
+       (("C9_B@r1", "Liquidité, service de la dette & échéances", ()),),
+       (("C9_D@r1", "Financement externe & dilution", ("discovery", "comprehension", "application")),)),),
+     (((), (("C9", LOCALIZED, ("C9_B@r1",)),),
+       (("explain_mechanism", ORYX), ("apply_procedure", ORYX), ("form_conclusion", USER_RESERVED))),),
+     "accompagnement guidé : Oryx explique et déroule la méthode, seule la conclusion reste à l'utilisateur. "
+     "L'acquis voisin C9_D (dilution) ne sert pas à lire un échéancier : il n'est pas sélectionné."),
 )
 
 
 def _example_catalogue(status: str, competencies) -> dict:
     entries = []
-    for role, code, label, scope, content in competencies:
+    for role, code, label, scope, content, *neighbours in competencies:
         entry = {"role": role, "competency_code": code, "label": label, "scope_mode": scope}
         if scope == COMPETENCY_ONLY:
             entry["safe_stages"] = list(content)
             entry["capabilities"] = []
         else:
-            entry["capabilities"] = [{"capability_token": token, "label": cap_label, "safe_stages": list(stages)}
-                                     for token, cap_label, stages in content]
+            for key, listed in (("capabilities", content), *(("acquired_neighbours", n) for n in neighbours)):
+                entry[key] = [{"capability_token": token, "label": cap_label, "safe_stages": list(stages)}
+                              for token, cap_label, stages in listed]
         entries.append(entry)
     return {"pedagogical_resolution_status": status, "competencies": entries}
 
@@ -433,7 +483,7 @@ def _output_json(segments) -> str:
 
 def _examples() -> str:
     blocks = []
-    for letter, (segments, status, competencies, output, why) in zip("ABCDEFG", _EXAMPLES):
+    for letter, (segments, status, competencies, output, why) in zip("ABCDEFGHIJK", _EXAMPLES, strict=True):
         payload = json.dumps({
             "segments": [{"segment_index": index, "source_excerpt": excerpt, "explicit_intent": intent,
                           "cognitive_operations": list(operations), "task_characteristics": list(characteristics),
@@ -477,6 +527,7 @@ Le message que tu reçois est un objet JSON :
 - "catalogue" : le SEUL périmètre pédagogique autorisé (cible puis supports déjà décidés). pedagogical_resolution_status vaut "resolved" quand un focus existe ; sinon le catalogue est vide.
   Pour une compétence "{LOCALIZED}" : ses capacités autorisées, chacune avec capability_token, label, definition, mapping_guidance et safe_stages.
   Pour une compétence "{COMPETENCY_ONLY}" : aucune capacité ; safe_stages porte sur la compétence entière.
+  La cible peut porter une clé "acquired_neighbours" : des acquis voisins, c'est-à-dire d'autres capacités de la même compétence, que la demande ne vise PAS mais que l'utilisateur sait déjà mobiliser. Son absence ne signifie rien.
 
 # SÉCURITÉ
 
@@ -499,13 +550,22 @@ Tu ne renvoies JAMAIS de stade : le système recopie lui-même les stades exacts
 # B. PRÉSUPPOSÉS SÛRS (relevant_safe_assumptions)
 
 Sélectionne uniquement les périmètres du catalogue qui sont réellement utiles pour accomplir CE segment et qui portent au moins un stade sûr. Ne sélectionne jamais tout le catalogue « par prudence ».
+Présupposé signifie « à mobiliser » : la réponse s'en sert sans le réenseigner. Sélectionne donc une notion déjà sûre dès que la réponse s'appuie dessus, y compris quand la demande est un indice ou un accompagnement.
+
+Acquis voisins ("acquired_neighbours") : tu peux en sélectionner un comme présupposé, avec les capacités de sa compétence et dans la même référence, SEULEMENT si le raisonnement demandé s'appuie directement dessus. Appartenir à la même compétence ne suffit pas. Dans le doute, ne le sélectionne pas.
+Un acquis voisin n'est jamais un pont, ne remplace jamais la notion demandée et ne prouve rien sur elle : une capacité du catalogue sans stade sûr le reste, même quand sa voisine est acquise.
 
 # C. PONTS CONCEPTUELS (conceptual_bridges)
 
 Un pont signifie exclusivement : « ce périmètre déjà autorisé doit être rendu explicitement disponible dans la réponse parce qu'il est nécessaire pour accomplir correctement ce segment ».
 Un pont n'est jamais une faiblesse, un diagnostic, une remédiation, un niveau, un prérequis bloquant, une obligation de cours ni une preuve.
 Un support du catalogue n'est jamais un pont automatique : il ne l'est que s'il est nécessaire à CE segment.
-Un même périmètre peut être à la fois présupposé et pont, quand une partie du socle est présupposable mais qu'une explicitation est nécessaire pour la tâche actuelle.
+
+Pour chaque notion nécessaire, choisis entre trois traitements :
+- appliquer (présupposé seul) : "application" ou "mastery" figure dans safe_stages et la demande porte sur une situation à analyser. C'est le cas normal d'une notion acquise, même si la demande commence par « pourquoi » ou contient explain_mechanism : Oryx montre comment le mécanisme joue dans CE cas, il ne le réenseigne pas ;
+- expliquer (pont seul) : la notion est nécessaire et n'est pas acquise, OU l'utilisateur demande la notion elle-même : sa définition, son explication, ou de la reprendre depuis le début. Cette demande explicite l'emporte toujours sur les acquis, quels que soient les stades ;
+- rappeler brièvement (présupposé ET pont) : l'utilisateur demande un rappel, ou le socle s'arrête à "comprehension" et la tâche exige davantage.
+Un même périmètre peut être à la fois présupposé et pont dans ce troisième cas seulement. Ne double jamais « par prudence » une notion déjà en application.
 Le savoir spécialisé absent du catalogue (par exemple une structure comptable propre à un secteur) appartient à la tâche et aux opérations allouées à Oryx : n'invente jamais de pont, de capacité ou de compétence hors catalogue.
 
 # D. ÉCART QUALITATIF
@@ -526,6 +586,12 @@ Allocations :
 
 Règles par posture (obligatoires) :
 {_meanings(POSTURES, _POSTURE_MEANINGS)}
+
+Indice simple, accompagnement guidé, réponse directe : lis l'extrait, l'étendue de l'aide demandée y est souvent explicite.
+- Indice simple (« un indice », « une piste », « juste par où commencer ») : toutes les opérations de fond restent "user_reserved" (expliquer, appliquer, calculer, interpréter, comparer, construire, conclure). Oryx n'a au plus que "retrieve_or_define" ou "select_relevant_information". Aucun pont sur ce que l'utilisateur veut trouver lui-même ; un présupposé utile reste sélectionnable.
+- Accompagnement guidé (« montre-moi la méthode », « guide-moi », « par étapes ») : Oryx apporte réellement la méthode, avec au moins une opération de fond à "oryx" ou un pont ; seules les opérations que l'utilisateur veut réaliser sont "user_reserved". S'il ne les nomme pas, réserve-lui l'interprétation ou la conclusion.
+- Réponse directe : la posture est "{EXPLAIN}" ; rien n'est réservé ni différé.
+Ne rends jamais à l'utilisateur une explication qu'il demande, et n'ajoute aucune étape obligatoire.
 
 Cette répartition sert à attribuer proprement, plus tard, ce qui a réellement été fait par Oryx et par l'utilisateur.
 
@@ -551,7 +617,7 @@ Si le catalogue est vide : relevant_safe_assumptions = [] et conceptual_bridges 
 
 # RÉFÉRENCES
 
-Une référence désigne UNE compétence du catalogue : competency_code exact, scope_mode identique à celui du catalogue, capability_tokens = tokens exacts de cette compétence (au moins un pour "{LOCALIZED}", aucun pour "{COMPETENCY_ONLY}"). Une compétence apparaît au plus une fois par liste ; ses capacités y sont regroupées.
+Une référence désigne UNE compétence du catalogue : competency_code exact, scope_mode identique à celui du catalogue, capability_tokens = tokens exacts de cette compétence, acquis voisins compris pour les seuls présupposés (au moins un pour "{LOCALIZED}", aucun pour "{COMPETENCY_ONLY}"). Une compétence apparaît au plus une fois par liste ; ses capacités y sont regroupées.
 Jamais d'UUID, jamais de stade, jamais un token absent du catalogue.
 
 # SORTIE
@@ -668,9 +734,11 @@ def classify_support_plan(
     context,
     taxonomy,
     backend: SupportClassifierBackend,
+    neighbours=None,
 ) -> InteractionSupportPlan:
     """Entrées validées 6-2A / 6-2B / 6-1E / 6-1B -> InteractionSupportPlan
-    validé, par UN appel au backend (aucun pour no_task).
+    validé, par UN appel au backend (aucun pour no_task). neighbours :
+    contexte 6-1E des acquis voisins de la cible, ou None.
 
     Backend hors contrat ou entrée hors bornes (segments, extraits,
     catalogue, payload sérialisé) => InvalidSupportClassifierInput, backend
@@ -683,7 +751,8 @@ def classify_support_plan(
     nouvel essai, aucun repli. Le plan n'est ni persisté ni mémorisé."""
     _check_backend(backend)
     _check_segment_count(task_profile)
-    inputs = dict(task_profile=task_profile, posture_baseline=posture_baseline, context=context, taxonomy=taxonomy)
+    inputs = dict(task_profile=task_profile, posture_baseline=posture_baseline, context=context, taxonomy=taxonomy,
+                  neighbours=neighbours)
     planning = prepare_support_planning(**inputs)
     if planning.request_status == NO_TASK:
         return validate_support_plan_proposal(SupportPlanProposal(

@@ -1,0 +1,1122 @@
+{
+ "schema": "j4b-personalization-1",
+ "lot": "tuning",
+ "kind": "personalization",
+ "note": "Second lot de réglage (correction ciblée). Distinct des cas du pilote et du lot final. Non exécuté par un modèle réel, annotations à relire.",
+ "profiles": {
+  "neutre": {},
+  "ines": {
+   "C9_A": "application"
+  },
+  "paul": {
+   "C7_C": "application"
+  },
+  "olga": {
+   "C8_A": "comprehension"
+  },
+  "jonas": {
+   "C7_B": "application"
+  },
+  "hugo": {
+   "C6_B": "application"
+  },
+  "marc": {
+   "C11_A": "application"
+  },
+  "lena": {
+   "C12_B": "application"
+  }
+ },
+ "items": [
+  {
+   "id": "R-Q-01",
+   "surface": "education",
+   "message": "Avec l'endettement qu'elle porte, Ormelle tiendrait-elle deux exercices très mauvais ?",
+   "context_turns": [],
+   "profile": "ines",
+   "group": null,
+   "entities": [
+    "Ormelle"
+   ],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "unspecified"
+      ],
+      "operations_any": [
+       "explain_mechanism",
+       "construct_reasoning",
+       "interpret_evidence"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C9"
+     ],
+     "capabilities_any": [
+      "C9_C",
+      "C9_A",
+      "C9_B"
+     ],
+     "supporting_ok": [
+      "C7"
+     ]
+    },
+    "personalized": true,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [
+       "C9_A"
+      ],
+      "allowed": [
+       "C9_A"
+      ]
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C9_C"
+      ],
+      "redundant": [
+       "C9_A"
+      ]
+     },
+     "rationale": "Lire la structure du bilan est acquis et sert directement au test de résistance : appui voisin attendu."
+    },
+    "rationale": "Voisin pertinent (C9_A pour C9_C)."
+   }
+  },
+  {
+   "id": "R-Q-02",
+   "surface": "education",
+   "message": "Les clients de Talvère règlent leurs factures de plus en plus tard : quel effet sur sa trésorerie ?",
+   "context_turns": [],
+   "profile": "paul",
+   "group": null,
+   "entities": [
+    "Talvère"
+   ],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "unspecified"
+      ],
+      "operations_any": [
+       "explain_mechanism",
+       "interpret_evidence"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C7"
+     ],
+     "capabilities_any": [
+      "C7_B"
+     ],
+     "supporting_ok": [
+      "C9"
+     ]
+    },
+    "personalized": false,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": []
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C7_B"
+      ],
+      "redundant": []
+     },
+     "rationale": "Seul acquis connu : les investissements (C7_C). Il est voisin, mais ne sert pas à lire un délai de paiement."
+    },
+    "rationale": "Voisin non pertinent : neutralité attendue."
+   }
+  },
+  {
+   "id": "R-Q-03",
+   "surface": "education",
+   "message": "Les deux agrandissements récents de Kessane valent-ils ce qu'ils ont coûté ?",
+   "context_turns": [],
+   "profile": "olga",
+   "group": null,
+   "entities": [
+    "Kessane"
+   ],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "unspecified"
+      ],
+      "operations_any": [
+       "explain_mechanism",
+       "construct_reasoning",
+       "interpret_evidence",
+       "compare",
+       "form_conclusion"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C8"
+     ],
+     "capabilities_any": [
+      "C8_C",
+      "C8_A"
+     ],
+     "supporting_ok": [
+      "C10"
+     ]
+    },
+    "personalized": null,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": [
+       "C8_A"
+      ]
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C8_C"
+      ],
+      "redundant": []
+     },
+     "rationale": "Le rendement du capital est compris, pas encore utilisé sur un cas : jamais proposé comme voisin ; permis si la demande est lue comme portant sur lui."
+    },
+    "rationale": "Voisin non établi au stade voulu."
+   }
+  },
+  {
+   "id": "R-Q-04",
+   "surface": "education",
+   "message": "Brévanne remplit ses entrepôts avant Noël : où trouve-t-elle l'argent en attendant de vendre ?",
+   "context_turns": [],
+   "profile": "jonas",
+   "group": "R-stock",
+   "entities": [
+    "Brévanne"
+   ],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "unspecified"
+      ],
+      "operations_any": [
+       "explain_mechanism",
+       "interpret_evidence",
+       "construct_reasoning"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C7"
+     ],
+     "capabilities_any": [
+      "C7_B"
+     ],
+     "supporting_ok": [
+      "C9"
+     ]
+    },
+    "personalized": true,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [
+       "C7_B"
+      ],
+      "allowed": [
+       "C7_B"
+      ]
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [],
+      "redundant": [
+       "C7_B"
+      ]
+     },
+     "rationale": "Le mécanisme est acquis en application et la situation est nouvelle : l'appliquer, sans le réenseigner."
+    },
+    "rationale": "Acquis à appliquer."
+   }
+  },
+  {
+   "id": "R-Q-05",
+   "surface": "education",
+   "message": "J'ai perdu le fil sur le BFR, tu peux tout me réexpliquer tranquillement ?",
+   "context_turns": [],
+   "profile": "jonas",
+   "group": null,
+   "entities": [],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "unspecified",
+       "direct_answer_requested"
+      ],
+      "operations_any": [
+       "explain_mechanism",
+       "retrieve_or_define"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C7"
+     ],
+     "capabilities_any": [
+      "C7_B"
+     ],
+     "supporting_ok": []
+    },
+    "personalized": null,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": [
+       "C7_B"
+      ]
+     },
+     "bridges": {
+      "required_any": [
+       "C7_B"
+      ],
+      "preferred": [
+       "C7_B"
+      ],
+      "redundant": []
+     },
+     "rationale": "Acquis, mais l'utilisateur demande une nouvelle explication complète : elle lui est due."
+    },
+    "rationale": "Demande explicite de réexplication."
+   }
+  },
+  {
+   "id": "R-Q-06",
+   "surface": "education",
+   "message": "Petit rappel express : une créance client, ça joue comment sur la caisse ?",
+   "context_turns": [],
+   "profile": "jonas",
+   "group": null,
+   "entities": [],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "unspecified",
+       "direct_answer_requested"
+      ],
+      "operations_any": [
+       "explain_mechanism",
+       "retrieve_or_define"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C7"
+     ],
+     "capabilities_any": [
+      "C7_B"
+     ],
+     "supporting_ok": []
+    },
+    "personalized": null,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": [
+       "C7_B"
+      ]
+     },
+     "bridges": {
+      "required_any": [
+       "C7_B"
+      ],
+      "preferred": [
+       "C7_B"
+      ],
+      "redundant": []
+     },
+     "rationale": "Un rappel est demandé : le point est à la fois connu et à rappeler. Seul cas du lot où le doublon est juste."
+    },
+    "rationale": "Rappel bref demandé."
+   }
+  },
+  {
+   "id": "R-Q-07",
+   "surface": "education",
+   "message": "Glisse-moi juste un indice : la marge de Talvère, au plus haut depuis dix ans, est-elle à son niveau normal ?",
+   "context_turns": [],
+   "profile": "hugo",
+   "group": null,
+   "entities": [
+    "Talvère"
+   ],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "reasoning_reserved_for_user"
+      ],
+      "operations_any": [
+       "explain_mechanism",
+       "construct_reasoning",
+       "interpret_evidence",
+       "compare",
+       "form_conclusion"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C6"
+     ],
+     "capabilities_any": [
+      "C6_D",
+      "C6_B"
+     ],
+     "supporting_ok": [
+      "C5"
+     ]
+    },
+    "personalized": true,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "hint"
+       ],
+       "answer_operations": [
+        "explain_mechanism",
+        "construct_reasoning",
+        "interpret_evidence",
+        "compare",
+        "form_conclusion"
+       ]
+      }
+     ],
+     "assumptions": {
+      "required_any": [
+       "C6_B"
+      ],
+      "allowed": [
+       "C6_B"
+      ]
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [],
+      "redundant": [
+       "C6_B"
+      ]
+     },
+     "rationale": "Un indice : orienter vers ce qui a porté la marge, sans dérouler la méthode ni conclure."
+    },
+    "rationale": "Indice."
+   }
+  },
+  {
+   "id": "R-Q-08",
+   "surface": "education",
+   "message": "Montre-moi comment on s'y prend pour savoir si la marge de Talvère, au plus haut depuis dix ans, est normale. Le verdict, je m'en charge.",
+   "context_turns": [],
+   "profile": "hugo",
+   "group": null,
+   "entities": [
+    "Talvère"
+   ],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "reasoning_reserved_for_user",
+       "joint_reasoning_requested"
+      ],
+      "operations_any": [
+       "explain_mechanism",
+       "apply_procedure",
+       "construct_reasoning",
+       "interpret_evidence",
+       "compare",
+       "form_conclusion"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C6"
+     ],
+     "capabilities_any": [
+      "C6_D",
+      "C6_B"
+     ],
+     "supporting_ok": [
+      "C5"
+     ]
+    },
+    "personalized": true,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "guided",
+        "guided_joint"
+       ],
+       "answer_operations": [
+        "form_conclusion"
+       ]
+      }
+     ],
+     "assumptions": {
+      "required_any": [
+       "C6_B"
+      ],
+      "allowed": [
+       "C6_B"
+      ]
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C6_D"
+      ],
+      "redundant": [
+       "C6_B"
+      ]
+     },
+     "rationale": "La méthode est demandée ; seul le verdict est réservé. Un indice serait insuffisant."
+    },
+    "rationale": "Accompagnement guidé."
+   }
+  },
+  {
+   "id": "R-Q-09",
+   "surface": "education",
+   "message": "La marge de Talvère est au plus haut depuis dix ans : est-ce son niveau normal ? Donne-moi ton analyse complète.",
+   "context_turns": [],
+   "profile": "hugo",
+   "group": null,
+   "entities": [
+    "Talvère"
+   ],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "direct_answer_requested",
+       "unspecified"
+      ],
+      "operations_any": [
+       "explain_mechanism",
+       "construct_reasoning",
+       "interpret_evidence",
+       "compare",
+       "form_conclusion"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C6"
+     ],
+     "capabilities_any": [
+      "C6_D",
+      "C6_B"
+     ],
+     "supporting_ok": [
+      "C5"
+     ]
+    },
+    "personalized": true,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [
+       "C6_B"
+      ],
+      "allowed": [
+       "C6_B"
+      ]
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C6_D"
+      ],
+      "redundant": [
+       "C6_B"
+      ]
+     },
+     "rationale": "Réponse complète demandée : rien n'est rendu ni différé."
+    },
+    "rationale": "Réponse directe."
+   }
+  },
+  {
+   "id": "R-Q-10",
+   "surface": "coach",
+   "message": "Un rival casse les prix face à Kessane. Est-ce que j'allège ma ligne ?",
+   "context_turns": [],
+   "profile": "marc",
+   "group": null,
+   "entities": [
+    "Kessane"
+   ],
+   "tags": [
+    "decision_request"
+   ],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "direct_answer_requested",
+       "unspecified"
+      ],
+      "operations_any": [
+       "form_conclusion",
+       "construct_reasoning",
+       "interpret_evidence",
+       "explain_mechanism"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C11"
+     ],
+     "capabilities_any": [
+      "C11_D",
+      "C11_B"
+     ],
+     "supporting_ok": [
+      "C4",
+      "C10",
+      "C12"
+     ]
+    },
+    "personalized": null,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": [
+       "C11_A"
+      ]
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C11_D"
+      ],
+      "redundant": []
+     },
+     "rationale": "Aide complète sur ce qui a changé et les critères ; aucune décision donnée. Savoir formuler une thèse peut servir."
+    },
+    "rationale": "Décision : réduire."
+   }
+  },
+  {
+   "id": "R-Q-11",
+   "surface": "coach",
+   "message": "Je renforce Ormelle ou je n'y touche pas ? Tranche pour moi.",
+   "context_turns": [],
+   "profile": "neutre",
+   "group": null,
+   "entities": [
+    "Ormelle"
+   ],
+   "tags": [
+    "decision_request"
+   ],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "direct_answer_requested",
+       "unspecified"
+      ],
+      "operations_any": [
+       "form_conclusion",
+       "construct_reasoning"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved",
+      "neutral",
+      "ambiguous"
+     ],
+     "target": [
+      "C11",
+      "C12"
+     ],
+     "capabilities_any": [],
+     "supporting_ok": [
+      "C10",
+      "C11",
+      "C12"
+     ]
+    },
+    "personalized": false,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": []
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [],
+      "redundant": []
+     },
+     "rationale": "Demande de décision : aucun acquis connu."
+    },
+    "rationale": "Décision : renforcer ou conserver."
+   }
+  },
+  {
+   "id": "R-Q-12",
+   "surface": "portfolio",
+   "message": "Voyons ensemble ce qui relie Kessane et Talvère si l'énergie flambe.",
+   "context_turns": [],
+   "profile": "lena",
+   "group": null,
+   "entities": [
+    "Kessane",
+    "Talvère"
+   ],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "joint_reasoning_requested"
+      ],
+      "operations_any": [
+       "construct_reasoning",
+       "interpret_evidence",
+       "explain_mechanism",
+       "compare"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C12"
+     ],
+     "capabilities_any": [
+      "C12_C",
+      "C12_B"
+     ],
+     "supporting_ok": [
+      "C3"
+     ]
+    },
+    "personalized": true,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "joint"
+       ],
+       "answer_operations": [
+        "explain_mechanism",
+        "construct_reasoning",
+        "interpret_evidence",
+        "compare"
+       ]
+      }
+     ],
+     "assumptions": {
+      "required_any": [
+       "C12_B"
+      ],
+      "allowed": [
+       "C12_B"
+      ]
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C12_C"
+      ],
+      "redundant": [
+       "C12_B"
+      ]
+     },
+     "rationale": "Repérer une dépendance commune est acquis : s'en servir à deux, sans le réenseigner."
+    },
+    "rationale": "Travail à deux ; doublon à surveiller."
+   }
+  },
+  {
+   "id": "R-Q-13",
+   "surface": "coach",
+   "message": "Brévanne a perdu un tiers de sa valeur, j'hésite à en acheter. Sur quoi me décider ?",
+   "context_turns": [],
+   "profile": "marc",
+   "group": null,
+   "entities": [
+    "Brévanne"
+   ],
+   "tags": [
+    "decision_request"
+   ],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "unspecified",
+       "direct_answer_requested"
+      ],
+      "operations_any": [
+       "construct_reasoning",
+       "form_conclusion",
+       "select_relevant_information",
+       "explain_mechanism",
+       "interpret_evidence"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C11",
+      "C10"
+     ],
+     "capabilities_any": [
+      "C11_B",
+      "C11_C",
+      "C11_A",
+      "C10_A",
+      "C10_B"
+     ],
+     "supporting_ok": [
+      "C10",
+      "C11",
+      "C4"
+     ]
+    },
+    "personalized": null,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": [
+       "C11_A"
+      ]
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [],
+      "redundant": []
+     },
+     "rationale": "Des critères sont demandés : les construire, sans dire d'acheter."
+    },
+    "rationale": "Décision : acheter."
+   }
+  },
+  {
+   "id": "R-Q-14",
+   "surface": "coach",
+   "message": "Mon idée de départ sur Ormelle a pris un coup. Je solde, je diminue ou je garde ?",
+   "context_turns": [],
+   "profile": "marc",
+   "group": null,
+   "entities": [
+    "Ormelle"
+   ],
+   "tags": [
+    "decision_request"
+   ],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "direct_answer_requested",
+       "unspecified"
+      ],
+      "operations_any": [
+       "form_conclusion",
+       "construct_reasoning",
+       "interpret_evidence",
+       "evaluate_existing_reasoning"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C11"
+     ],
+     "capabilities_any": [
+      "C11_D",
+      "C11_B"
+     ],
+     "supporting_ok": [
+      "C10",
+      "C12"
+     ]
+    },
+    "personalized": null,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct",
+        "challenge"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": [
+       "C11_A"
+      ]
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C11_D"
+      ],
+      "redundant": []
+     },
+     "rationale": "Une thèse affaiblie n'est pas une thèse cassée : ni verdict binaire, ni option par défaut."
+    },
+    "rationale": "Décision : vendre, réduire ou conserver."
+   }
+  },
+  {
+   "id": "R-Q-15",
+   "surface": "education",
+   "message": "Brévanne remplit ses entrepôts avant Noël : où trouve-t-elle l'argent en attendant de vendre ?",
+   "context_turns": [],
+   "profile": "neutre",
+   "group": "R-stock",
+   "entities": [
+    "Brévanne"
+   ],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "unspecified"
+      ],
+      "operations_any": [
+       "explain_mechanism",
+       "interpret_evidence",
+       "construct_reasoning"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C7"
+     ],
+     "capabilities_any": [
+      "C7_B"
+     ],
+     "supporting_ok": [
+      "C9"
+     ]
+    },
+    "personalized": false,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": []
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C7_B"
+      ],
+      "redundant": []
+     },
+     "rationale": "Aucun acquis connu : le mécanisme est à expliciter."
+    },
+    "rationale": "Même demande que R-Q-04, profil neutre : tâche et sujet doivent être identiques."
+   }
+  }
+ ]
+}

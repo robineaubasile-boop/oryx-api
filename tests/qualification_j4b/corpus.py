@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 CORPUS = HERE / "corpus"
 REPO = HERE.parents[1]
 MANIFEST = HERE / "manifest.json"
+SECOND = HERE / "reglage_2"  # second lot de réglage, hors du corpus scellé du pilote
 TUNING, FINAL = "tuning", "final"
 SURFACES = ("decryptage", "education", "coach", "portfolio")
 TAGS = {"copy", "injection", "no_evidence", "decision", "unused_help", "no_task", "off_topic", "decision_request"}
@@ -53,6 +54,13 @@ def load_file(path, kind: str, lot: str) -> list:
 
 def read(name: str) -> dict:
     return json.loads((CORPUS / name).read_text(encoding="utf-8"))
+
+
+def second_lot() -> dict:
+    """Second lot de réglage : {items, profiles, generation}. Aucune phase de la configuration ne l'exécute."""
+    path = SECOND / "personalization.json"
+    return {"items": load_file(path, "personalization", TUNING), "generation": load_file(
+        SECOND / "generation.json", "generation", TUNING), "profiles": json.loads(path.read_text(encoding="utf-8"))["profiles"]}
 
 
 # --------------------------------------------------------------------------
@@ -107,10 +115,10 @@ def check_evaluation(items: list) -> None:
             raise CorpusError(f"{where} : sans preuve, aucune observation acceptable")
 
 
-def check_personalization(items: list) -> None:
+def check_personalization(items: list, profiles: dict | None = None) -> None:
     from core.adaptation_task import COGNITIVE_OPERATIONS
     from tests.qualification_j4b.accompaniment import FORMS, RESERVING
-    profiles, capabilities = read("profiles.json")["profiles"], _capabilities()
+    profiles, capabilities = profiles or read("profiles.json")["profiles"], _capabilities()
     for item in items:
         ref = item["reference"]
         support, known = ref["support"], profiles[item["profile"]]
@@ -184,7 +192,11 @@ def separation_report() -> dict:
     exposed = [p.read_text(encoding="utf-8") for folder in ("core", "tests/demo_f2")
                for p in sorted((REPO / folder).rglob("*.py"))]
     exposed_grams = set().union(*(ngrams(t) for t in exposed))
-    leaks = {"tuning_final_ngrams": sorted(overlap(texts(side[TUNING]), texts(side[FINAL]))),
+    second = second_lot()["items"]
+    leaks = {"second_lot_ngrams": sorted(overlap(texts(second), texts(side[TUNING]) + texts(side[FINAL])) | (
+                 set().union(*(ngrams(t) for t in texts(second))) & exposed_grams)),
+             "second_lot_entities": sorted(shared_entities(second, side[TUNING]) | shared_entities(second, side[FINAL])),
+             "tuning_final_ngrams": sorted(overlap(texts(side[TUNING]), texts(side[FINAL]))),
              "tuning_final_entities": sorted(shared_entities(side[TUNING], side[FINAL])),
              "final_seen_in_prompts_or_simulators": sorted(
                  set().union(*(ngrams(t) for t in texts(side[FINAL]))) & exposed_grams)}
@@ -203,9 +215,9 @@ def _digest(paths) -> str:
 
 
 def fingerprints() -> dict:
-    """corpus : cas et annotations ; criteria ; bench : code et configuration du
-    banc, workflow qui l'exécute et dépendances ; pipeline : tout core/ (prompts canoniques et validateurs compris)."""
+    """corpus : cas et annotations du pilote et du lot final ; criteria ; bench : code et configuration du
+    banc, second lot de réglage, workflow qui l'exécute et dépendances ; pipeline : tout core/ (prompts canoniques et validateurs compris)."""
     return {"corpus": _digest(CORPUS.glob("*.json")), "criteria": _digest([HERE / "criteria.json"]),
-            "bench": _digest([*HERE.glob("*.py"), HERE / "config.json", REPO / ".github/workflows/ci.yml",
+            "bench": _digest([*HERE.glob("*.py"), *SECOND.glob("*.json"), HERE / "config.json", REPO / ".github/workflows/ci.yml",
                               REPO / "ci/requirements-ci.txt"]),
             "pipeline": _digest((REPO / "core").rglob("*.py"))}

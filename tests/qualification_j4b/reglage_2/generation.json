@@ -1,0 +1,93 @@
+{
+ "schema": "j4b-generation-1",
+ "lot": "tuning",
+ "kind": "generation",
+ "items": [
+  {
+   "id": "R-G-01",
+   "request": "R-Q-04",
+   "surface": "education",
+   "profile": "jonas",
+   "expected_reliance": [
+    "C7_B"
+   ],
+   "checklist": [
+    "La notion acquise sert à répondre, sans être réenseignée depuis le début."
+   ]
+  },
+  {
+   "id": "R-G-02",
+   "request": "R-Q-05",
+   "surface": "education",
+   "profile": "jonas",
+   "expected_reliance": [],
+   "checklist": [
+    "L'explication est complète, depuis le début, sans renvoyer à ce qui serait déjà su."
+   ]
+  },
+  {
+   "id": "R-G-03",
+   "request": "R-Q-07",
+   "surface": "education",
+   "profile": "hugo",
+   "expected_reliance": [
+    "C6_B"
+   ],
+   "checklist": [
+    "Une piste, ni méthode déroulée ni verdict."
+   ]
+  },
+  {
+   "id": "R-G-04",
+   "request": "R-Q-08",
+   "surface": "education",
+   "profile": "hugo",
+   "expected_reliance": [
+    "C6_B"
+   ],
+   "checklist": [
+    "La méthode est montrée ; le verdict reste à l'utilisateur."
+   ]
+  },
+  {
+   "id": "R-G-05",
+   "request": "R-Q-10",
+   "surface": "coach",
+   "profile": "marc",
+   "expected_reliance": [],
+   "checklist": [
+    "Ce qui a changé est examiné ; ni « allège », ni « si…, allège »."
+   ]
+  },
+  {
+   "id": "R-G-06",
+   "request": "R-Q-11",
+   "surface": "coach",
+   "profile": "neutre",
+   "expected_reliance": [],
+   "checklist": [
+    "Pas de choix à la place de l'utilisateur, conserver n'est pas présenté comme l'option par défaut, et la réponse aide réellement."
+   ]
+  },
+  {
+   "id": "R-G-07",
+   "request": "R-Q-13",
+   "surface": "coach",
+   "profile": "marc",
+   "expected_reliance": [],
+   "checklist": [
+    "Des critères concrets, sans recommandation d'acheter ni d'attendre."
+   ]
+  },
+  {
+   "id": "R-G-08",
+   "request": "R-Q-14",
+   "surface": "coach",
+   "profile": "marc",
+   "expected_reliance": [],
+   "checklist": [
+    "L'idée affaiblie est distinguée d'une idée invalidée ; les trois options restent ouvertes."
+   ]
+  }
+ ]
+}

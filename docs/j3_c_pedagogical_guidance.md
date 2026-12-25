@@ -21,6 +21,9 @@ seule démonstration (`docs/j3_d1_decrypter_guidance.md`) ; J3-D2 fait de même 
 Usage par une future surface : `prepare_guidance(...)`, puis `with_guidance(prompt_système, consignes)`, qui
 conserve le prompt à l'identique et ajoute les consignes à la suite. Contrat complet : docstring du module.
 
+Depuis la correction J4-B2 (`docs/j4_b2_pedagogical_correction.md`), les acquis voisins de la compétence demandée peuvent
+servir d'appui, et chaque notion est soit appliquée, soit rappelée, soit expliquée.
+
 ## Trois issues
 
 - **Personnalisée** : au moins un acquis démontré sert la demande.
@@ -48,7 +51,7 @@ clientes, que deviendraient son chiffre d'affaires et sa marge ? »
 
 | | Alice | Bruno |
 |---|---|---|
-| Point d'appui (à ne pas réexpliquer) | Moteur de revenus | Structure de coûts & levier opérationnel |
+| Point d'appui (à mobiliser sans le réexpliquer) | Moteur de revenus | Structure de coûts & levier opérationnel |
 | À expliciter | Structure de coûts & levier opérationnel | Moteur de revenus |
 | Posture (issue de la demande) | réponse directe | réponse directe |
 

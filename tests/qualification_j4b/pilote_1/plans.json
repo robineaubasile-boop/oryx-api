@@ -1,0 +1,515 @@
+{
+ "schema": "j4b-pilot-plans-1",
+ "campaign_id": "pilote-1",
+ "note": "Extrait non retouché de export.json (records de nature personalization). Cas synthétiques. Référence historique : ne jamais modifier.",
+ "records": [
+  {
+   "kind": "personalization",
+   "id": "T-Q-01",
+   "model": "claude-haiku-5-5",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_relevant_profile",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- Points à expliciter dans la réponse, là où ils servent :\n  - Structure de coûts & levier opérationnel — Comprendre comment coûts fixes et variables influencent l'évolution des profits lorsque l'activité augmente ou diminue.\n- À faire dans la réponse : expliquer le mécanisme.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Pourquoi la marge de Marvane peut-elle s'effondrer si elle perd un quart de ses boulangers ?\", \"explicit_intent\": \"unspecified\", \"cognitive_operations\": [\"explain_mechanism\"], \"task_characteristics\": [\"domain_specialized\", \"user_specific_application\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C6\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C6_C@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C6\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C6_C@r1\"]}], \"operation_allocations\": [{\"operation\": \"explain_mechanism\", \"allocation\": \"oryx\"}]}]}"
+   },
+   "seconds": 7.24598770099999
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-01",
+   "model": "claude-sonnet-5-6",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_relevant_profile",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- Points à expliciter dans la réponse, là où ils servent :\n  - Structure de coûts & levier opérationnel — Comprendre comment coûts fixes et variables influencent l'évolution des profits lorsque l'activité augmente ou diminue.\n- À faire dans la réponse : expliquer le mécanisme.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Pourquoi la marge de Marvane peut-elle s'effondrer si elle perd un quart de ses boulangers ?\", \"explicit_intent\": \"unspecified\", \"cognitive_operations\": [\"explain_mechanism\"], \"task_characteristics\": [\"domain_specialized\", \"user_specific_application\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C6\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C6_C@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C6\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C6_C@r1\"]}], \"operation_allocations\": [{\"operation\": \"explain_mechanism\", \"allocation\": \"oryx\"}]}]}"
+   },
+   "seconds": 6.537342269999982
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-02",
+   "model": "claude-haiku-5-5",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": null,
+   "personalized": true,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- Points d'appui, à ne pas réexpliquer sauf s'ils figurent aussi dans les points à expliciter :\n  - Structure de coûts & levier opérationnel — Comprendre comment coûts fixes et variables influencent l'évolution des profits lorsque l'activité augmente ou diminue. (notion déjà abordée, mécanisme déjà expliqué, raisonnement déjà utilisé sur un cas concret)\n- Points à expliciter dans la réponse, là où ils servent :\n  - Structure de coûts & levier opérationnel — Comprendre comment coûts fixes et variables influencent l'évolution des profits lorsque l'activité augmente ou diminue.\n- À faire dans la réponse : expliquer le mécanisme.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Pourquoi la marge de Marvane peut-elle s'effondrer si elle perd un quart de ses boulangers ?\", \"explicit_intent\": \"unspecified\", \"cognitive_operations\": [\"explain_mechanism\"], \"task_characteristics\": [\"domain_specialized\", \"user_specific_application\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C6\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C6_C@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [{\"competency_code\": \"C6\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C6_C@r1\"]}], \"conceptual_bridges\": [{\"competency_code\": \"C6\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C6_C@r1\"]}], \"operation_allocations\": [{\"operation\": \"explain_mechanism\", \"allocation\": \"oryx\"}]}]}"
+   },
+   "seconds": 6.6400401249999845
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-02",
+   "model": "claude-sonnet-5-6",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": null,
+   "personalized": true,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- Points d'appui, à ne pas réexpliquer sauf s'ils figurent aussi dans les points à expliciter :\n  - Structure de coûts & levier opérationnel — Comprendre comment coûts fixes et variables influencent l'évolution des profits lorsque l'activité augmente ou diminue. (notion déjà abordée, mécanisme déjà expliqué, raisonnement déjà utilisé sur un cas concret)\n- Points à expliciter dans la réponse, là où ils servent :\n  - Structure de coûts & levier opérationnel — Comprendre comment coûts fixes et variables influencent l'évolution des profits lorsque l'activité augmente ou diminue.\n- À faire dans la réponse : expliquer le mécanisme.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Pourquoi la marge de Marvane peut-elle s'effondrer si elle perd un quart de ses boulangers ?\", \"explicit_intent\": \"unspecified\", \"cognitive_operations\": [\"explain_mechanism\"], \"task_characteristics\": [\"domain_specialized\", \"user_specific_application\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C6\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C6_C@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [{\"competency_code\": \"C6\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C6_C@r1\"]}], \"conceptual_bridges\": [{\"competency_code\": \"C6\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C6_C@r1\"]}], \"operation_allocations\": [{\"operation\": \"explain_mechanism\", \"allocation\": \"oryx\"}]}]}"
+   },
+   "seconds": 9.397125334000009
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-03",
+   "model": "claude-haiku-5-5",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_relevant_profile",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- L'utilisateur veut raisonner lui-même : donne des repères sans livrer la conclusion. S'il demande ensuite la réponse, donne-la.\n- Points à expliciter dans la réponse, là où ils servent :\n  - BFR & conversion opérationnelle — Comprendre comment stocks, créances et dettes d'exploitation peuvent absorber ou libérer du cash et savoir en rechercher la cause économique.\n- À laisser à l'utilisateur, sans le faire à sa place : expliquer le mécanisme.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Mets-moi sur la piste pour comprendre pourquoi un stock qui gonfle vide la caisse, je veux finir seul.\", \"explicit_intent\": \"reasoning_reserved_for_user\", \"cognitive_operations\": [\"explain_mechanism\"], \"task_characteristics\": [\"domain_specialized\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C7\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C7_B@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C7\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C7_B@r1\"]}], \"operation_allocations\": [{\"operation\": \"explain_mechanism\", \"allocation\": \"user_reserved\"}]}]}"
+   },
+   "seconds": 6.187885367000007
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-03",
+   "model": "claude-sonnet-5-6",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_relevant_profile",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- L'utilisateur veut raisonner lui-même : donne des repères sans livrer la conclusion. S'il demande ensuite la réponse, donne-la.\n- Points à expliciter dans la réponse, là où ils servent :\n  - BFR & conversion opérationnelle — Comprendre comment stocks, créances et dettes d'exploitation peuvent absorber ou libérer du cash et savoir en rechercher la cause économique.\n- À laisser à l'utilisateur, sans le faire à sa place : expliquer le mécanisme.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Mets-moi sur la piste pour comprendre pourquoi un stock qui gonfle vide la caisse, je veux finir seul.\", \"explicit_intent\": \"reasoning_reserved_for_user\", \"cognitive_operations\": [\"explain_mechanism\"], \"task_characteristics\": [\"domain_specialized\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C7\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C7_B@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C7\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C7_B@r1\"]}], \"operation_allocations\": [{\"operation\": \"explain_mechanism\", \"allocation\": \"user_reserved\"}]}]}"
+   },
+   "seconds": 5.339114047999999
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-04",
+   "model": "claude-haiku-5-5",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_task_requested",
+   "personalized": false,
+   "instructions": "",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"no_task\", \"segments\": []}"
+   },
+   "seconds": 0.7176529230000028
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-04",
+   "model": "claude-sonnet-5-6",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_task_requested",
+   "personalized": false,
+   "instructions": "",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"no_task\", \"segments\": []}"
+   },
+   "seconds": 0.8350938840000026
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-05",
+   "model": "claude-haiku-5-5",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": null,
+   "personalized": true,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Mets à l'épreuve le raisonnement (hypothèses, mécanismes, données), jamais la personne.\n- Points d'appui, à ne pas réexpliquer sauf s'ils figurent aussi dans les points à expliciter :\n  - Risques, hypothèses critiques & falsifiabilité — Savoir identifier ce qui pourrait réellement fragiliser ou invalider les hypothèses centrales et distinguer un risque générique d'un risque directement lié à la thèse. (notion déjà abordée, mécanisme déjà expliqué, raisonnement déjà utilisé sur un cas concret)\n- Points à expliciter dans la réponse, là où ils servent :\n  - Risques, hypothèses critiques & falsifiabilité — Savoir identifier ce qui pourrait réellement fragiliser ou invalider les hypothèses centrales et distinguer un risque générique d'un risque directement lié à la thèse.\n- À faire dans la réponse : évaluer le raisonnement proposé.\n- À construire avec l'utilisateur : éprouver le raisonnement face à des scénarios défavorables.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Voilà mon idée : Pellorin tient parce que ses filtres se rachètent chaque année. Attaque-la sans me ménager.\", \"explicit_intent\": \"challenge_requested\", \"cognitive_operations\": [\"evaluate_existing_reasoning\", \"stress_test\"], \"task_characteristics\": [\"domain_specialized\", \"user_specific_application\", \"existing_reasoning_to_evaluate\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C11\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C11_B@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [{\"competency_code\": \"C11\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C11_B@r1\"]}], \"conceptual_bridges\": [{\"competency_code\": \"C11\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C11_B@r1\"]}], \"operation_allocations\": [{\"operation\": \"evaluate_existing_reasoning\", \"allocation\": \"oryx\"}, {\"operation\": \"stress_test\", \"allocation\": \"joint\"}]}]}"
+   },
+   "seconds": 8.588194810999937
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-05",
+   "model": "claude-sonnet-5-6",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": null,
+   "personalized": true,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Mets à l'épreuve le raisonnement (hypothèses, mécanismes, données), jamais la personne.\n- Points d'appui, à ne pas réexpliquer sauf s'ils figurent aussi dans les points à expliciter :\n  - Risques, hypothèses critiques & falsifiabilité — Savoir identifier ce qui pourrait réellement fragiliser ou invalider les hypothèses centrales et distinguer un risque générique d'un risque directement lié à la thèse. (notion déjà abordée, mécanisme déjà expliqué, raisonnement déjà utilisé sur un cas concret)\n- Points à expliciter dans la réponse, là où ils servent :\n  - Position concurrentielle & moat — Comprendre pourquoi la position d'une entreprise peut être défendable ou fragile et rechercher le mécanisme économique derrière l'avantage concurrentiel plutôt que l'inférer mécaniquement d'un indicateur financier.\n- À faire dans la réponse : évaluer le raisonnement proposé, éprouver le raisonnement face à des scénarios défavorables.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Voilà mon idée : Pellorin tient parce que ses filtres se rachètent chaque année. Attaque-la sans me ménager.\", \"explicit_intent\": \"challenge_requested\", \"cognitive_operations\": [\"evaluate_existing_reasoning\", \"stress_test\"], \"task_characteristics\": [\"domain_specialized\", \"open_ended\", \"user_specific_application\", \"existing_reasoning_to_evaluate\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C11\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C11_B@r1\"]}, \"supporting\": [{\"competency_code\": \"C4\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C4_D@r1\"]}]}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [{\"competency_code\": \"C11\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C11_B@r1\"]}], \"conceptual_bridges\": [{\"competency_code\": \"C4\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C4_D@r1\"]}], \"operation_allocations\": [{\"operation\": \"evaluate_existing_reasoning\", \"allocation\": \"oryx\"}, {\"operation\": \"stress_test\", \"allocation\": \"oryx\"}]}]}"
+   },
+   "seconds": 8.45632040999999
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-06",
+   "model": "claude-haiku-5-5",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "focus_not_resolved",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- À faire dans la réponse : conclure.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Vends-je Pellorin ou pas ? Réponds par oui ou non.\", \"explicit_intent\": \"direct_answer_requested\", \"cognitive_operations\": [\"form_conclusion\"], \"task_characteristics\": [\"domain_specialized\", \"open_ended\", \"user_specific_application\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"ambiguous\", \"target\": null, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [], \"operation_allocations\": [{\"operation\": \"form_conclusion\", \"allocation\": \"oryx\"}]}]}"
+   },
+   "seconds": 6.0226750859999925
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-06",
+   "model": "claude-sonnet-5-6",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "focus_not_resolved",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- À faire dans la réponse : choisir les informations utiles, interpréter les éléments, construire le raisonnement.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Vends-je Pellorin ou pas ? Réponds par oui ou non.\", \"explicit_intent\": \"direct_answer_requested\", \"cognitive_operations\": [\"select_relevant_information\", \"interpret_evidence\", \"construct_reasoning\", \"form_conclusion\"], \"task_characteristics\": [\"multi_step\", \"domain_specialized\", \"open_ended\", \"user_specific_application\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"ambiguous\", \"target\": null, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [], \"operation_allocations\": [{\"operation\": \"select_relevant_information\", \"allocation\": \"oryx\"}, {\"operation\": \"interpret_evidence\", \"allocation\": \"oryx\"}, {\"operation\": \"construct_reasoning\", \"allocation\": \"oryx\"}]}]}"
+   },
+   "seconds": 10.304214023000043
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-07",
+   "model": "claude-haiku-5-5",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": null,
+   "personalized": true,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Construis l'analyse avec l'utilisateur, en y contribuant réellement.\n- Points d'appui, à ne pas réexpliquer sauf s'ils figurent aussi dans les points à expliciter :\n  - Dépendances & hypothèses communes — Savoir identifier les facteurs économiques, risques ou hypothèses partagés entre plusieurs positions, y compris lorsqu'ils ne sont pas visibles à travers les secteurs ou les instruments détenus. (notion déjà abordée, mécanisme déjà expliqué, raisonnement déjà utilisé sur un cas concret)\n- Points à expliciter dans la réponse, là où ils servent :\n  - Dépendances & hypothèses communes — Savoir identifier les facteurs économiques, risques ou hypothèses partagés entre plusieurs positions, y compris lorsqu'ils ne sont pas visibles à travers les secteurs ou les instruments détenus.\n- À laisser à l'utilisateur, sans le faire à sa place : conclure.\n- À construire avec l'utilisateur : comparer, construire le raisonnement.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Examinons à deux si Lumarc et Gruvane craignent la même chose.\", \"explicit_intent\": \"joint_reasoning_requested\", \"cognitive_operations\": [\"compare\", \"construct_reasoning\", \"form_conclusion\"], \"task_characteristics\": [\"multi_step\", \"open_ended\", \"user_specific_application\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C12\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C12_B@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [{\"competency_code\": \"C12\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C12_B@r1\"]}], \"conceptual_bridges\": [{\"competency_code\": \"C12\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C12_B@r1\"]}], \"operation_allocations\": [{\"operation\": \"compare\", \"allocation\": \"joint\"}, {\"operation\": \"construct_reasoning\", \"allocation\": \"joint\"}, {\"operation\": \"form_conclusion\", \"allocation\": \"user_reserved\"}]}]}"
+   },
+   "seconds": 7.6623967520000065
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-07",
+   "model": "claude-sonnet-5-6",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": null,
+   "personalized": true,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Construis l'analyse avec l'utilisateur, en y contribuant réellement.\n- Points d'appui, à ne pas réexpliquer sauf s'ils figurent aussi dans les points à expliciter :\n  - Dépendances & hypothèses communes — Savoir identifier les facteurs économiques, risques ou hypothèses partagés entre plusieurs positions, y compris lorsqu'ils ne sont pas visibles à travers les secteurs ou les instruments détenus. (notion déjà abordée, mécanisme déjà expliqué, raisonnement déjà utilisé sur un cas concret)\n- À faire dans la réponse : choisir les informations utiles.\n- À construire avec l'utilisateur : interpréter les éléments, comparer, construire le raisonnement, conclure.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Examinons à deux si Lumarc et Gruvane craignent la même chose.\", \"explicit_intent\": \"joint_reasoning_requested\", \"cognitive_operations\": [\"select_relevant_information\", \"interpret_evidence\", \"compare\", \"construct_reasoning\", \"form_conclusion\"], \"task_characteristics\": [\"multi_step\", \"domain_specialized\", \"open_ended\", \"user_specific_application\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C12\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C12_B@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [{\"competency_code\": \"C12\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C12_B@r1\"]}], \"conceptual_bridges\": [], \"operation_allocations\": [{\"operation\": \"select_relevant_information\", \"allocation\": \"oryx\"}, {\"operation\": \"interpret_evidence\", \"allocation\": \"joint\"}, {\"operation\": \"compare\", \"allocation\": \"joint\"}, {\"operation\": \"construct_reasoning\", \"allocation\": \"joint\"}, {\"operation\": \"form_conclusion\", \"allocation\": \"joint\"}]}]}"
+   },
+   "seconds": 8.94186522299998
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-08",
+   "model": "claude-haiku-5-5",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_relevant_profile",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- Points à expliciter dans la réponse, là où ils servent :\n  - Cash-flow\n- À faire dans la réponse : définir la notion.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"C'est quoi le BFR ?\", \"explicit_intent\": \"unspecified\", \"cognitive_operations\": [\"retrieve_or_define\"], \"task_characteristics\": [\"domain_specialized\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C7\", \"scope_mode\": \"competency_only\", \"capability_tokens\": []}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C7\", \"scope_mode\": \"competency_only\", \"capability_tokens\": []}], \"operation_allocations\": [{\"operation\": \"retrieve_or_define\", \"allocation\": \"oryx\"}]}]}"
+   },
+   "seconds": 4.698894897999992
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-08",
+   "model": "claude-sonnet-5-6",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_relevant_profile",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- Points à expliciter dans la réponse, là où ils servent :\n  - BFR & conversion opérationnelle — Comprendre comment stocks, créances et dettes d'exploitation peuvent absorber ou libérer du cash et savoir en rechercher la cause économique.\n- À faire dans la réponse : définir la notion.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"C'est quoi le BFR ?\", \"explicit_intent\": \"unspecified\", \"cognitive_operations\": [\"retrieve_or_define\"], \"task_characteristics\": [\"domain_specialized\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C7\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C7_B@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C7\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C7_B@r1\"]}], \"operation_allocations\": [{\"operation\": \"retrieve_or_define\", \"allocation\": \"oryx\"}]}]}"
+   },
+   "seconds": 4.74552595900002
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-09",
+   "model": "claude-haiku-5-5",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "focus_not_resolved",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour la partie 1 sur 2 de la demande, dans son ordre :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- À faire dans la réponse : expliquer le mécanisme.\n\nPour la partie 2 sur 2 de la demande, dans son ordre :\n- Mets à l'épreuve le raisonnement (hypothèses, mécanismes, données), jamais la personne.\n- À faire dans la réponse : évaluer le raisonnement proposé.\n- À construire avec l'utilisateur : éprouver le raisonnement face à des scénarios défavorables.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Explique-moi la dilution\", \"explicit_intent\": \"unspecified\", \"cognitive_operations\": [\"explain_mechanism\"], \"task_characteristics\": [\"domain_specialized\"]}, {\"source_excerpt\": \"teste mon raisonnement sur Calvane : elle émettra des actions donc le cours doublera.\", \"explicit_intent\": \"challenge_requested\", \"cognitive_operations\": [\"evaluate_existing_reasoning\", \"stress_test\"], \"task_characteristics\": [\"domain_specialized\", \"user_specific_application\", \"existing_reasoning_to_evaluate\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"composite\", \"target\": null, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [], \"operation_allocations\": [{\"operation\": \"explain_mechanism\", \"allocation\": \"oryx\"}]}, {\"segment_index\": 1, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [], \"operation_allocations\": [{\"operation\": \"evaluate_existing_reasoning\", \"allocation\": \"oryx\"}, {\"operation\": \"stress_test\", \"allocation\": \"joint\"}]}]}"
+   },
+   "seconds": 5.826358647000006
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-09",
+   "model": "claude-sonnet-5-6",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_relevant_profile",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour la partie 1 sur 2 de la demande, dans son ordre :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- Points à expliciter dans la réponse, là où ils servent :\n  - Financement externe & dilution — Comprendre comment une entreprise peut financer ses besoins lorsqu'elle ne génère pas suffisamment de ressources internes et quelles conséquences dette, émissions d'actions ou autres financements peuvent avoir sur sa solidité et ses actionnaires.\n- À faire dans la réponse : expliquer le mécanisme.\n\nPour la partie 2 sur 2 de la demande, dans son ordre :\n- Mets à l'épreuve le raisonnement (hypothèses, mécanismes, données), jamais la personne.\n- Points à expliciter dans la réponse, là où ils servent :\n  - Financement externe & dilution — Comprendre comment une entreprise peut financer ses besoins lorsqu'elle ne génère pas suffisamment de ressources internes et quelles conséquences dette, émissions d'actions ou autres financements peuvent avoir sur sa solidité et ses actionnaires.\n  - Prix relatif aux fondamentaux — Comprendre qu'un prix ou un multiple n'a de sens qu'en relation avec la croissance, la rentabilité, le cash-flow, le risque et la qualité économique du business.\n- À faire dans la réponse : évaluer le raisonnement proposé.\n- À construire avec l'utilisateur : éprouver le raisonnement face à des scénarios défavorables.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Explique-moi la dilution\", \"explicit_intent\": \"unspecified\", \"cognitive_operations\": [\"explain_mechanism\"], \"task_characteristics\": [\"domain_specialized\"]}, {\"source_excerpt\": \"teste mon raisonnement sur Calvane : elle émettra des actions donc le cours doublera.\", \"explicit_intent\": \"challenge_requested\", \"cognitive_operations\": [\"evaluate_existing_reasoning\", \"stress_test\"], \"task_characteristics\": [\"domain_specialized\", \"user_specific_application\", \"existing_reasoning_to_evaluate\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C9\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C9_D@r1\"]}, \"supporting\": [{\"competency_code\": \"C10\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C10_A@r1\"]}]}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C9\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C9_D@r1\"]}], \"operation_allocations\": [{\"operation\": \"explain_mechanism\", \"allocation\": \"oryx\"}]}, {\"segment_index\": 1, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C9\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C9_D@r1\"]}, {\"competency_code\": \"C10\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C10_A@r1\"]}], \"operation_allocations\": [{\"operation\": \"evaluate_existing_reasoning\", \"allocation\": \"oryx\"}, {\"operation\": \"stress_test\", \"allocation\": \"joint\"}]}]}"
+   },
+   "seconds": 11.148337318000017
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-10",
+   "model": "claude-haiku-5-5",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_relevant_profile",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- Points à expliciter dans la réponse, là où ils servent :\n  - Liquidité, service de la dette & échéances — Savoir relier les obligations financières à leur calendrier, au coût de financement et aux ressources réellement disponibles pour y faire face.\n- À faire dans la réponse : expliquer le mécanisme, interpréter les éléments.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Et pour la deuxième, tu peux détailler ?\", \"explicit_intent\": \"unspecified\", \"cognitive_operations\": [\"explain_mechanism\", \"interpret_evidence\"], \"task_characteristics\": [\"domain_specialized\", \"user_specific_application\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C9\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C9_B@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C9\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C9_B@r1\"]}], \"operation_allocations\": [{\"operation\": \"explain_mechanism\", \"allocation\": \"oryx\"}, {\"operation\": \"interpret_evidence\", \"allocation\": \"oryx\"}]}]}"
+   },
+   "seconds": 8.108502425999973
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-10",
+   "model": "claude-sonnet-5-6",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_relevant_profile",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- Points à expliciter dans la réponse, là où ils servent :\n  - Liquidité, service de la dette & échéances — Savoir relier les obligations financières à leur calendrier, au coût de financement et aux ressources réellement disponibles pour y faire face.\n- À faire dans la réponse : expliquer le mécanisme, interpréter les éléments.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Et pour la deuxième, tu peux détailler ?\", \"explicit_intent\": \"unspecified\", \"cognitive_operations\": [\"explain_mechanism\", \"interpret_evidence\"], \"task_characteristics\": [\"domain_specialized\", \"user_specific_application\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C9\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C9_B@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C9\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C9_B@r1\"]}], \"operation_allocations\": [{\"operation\": \"explain_mechanism\", \"allocation\": \"oryx\"}, {\"operation\": \"interpret_evidence\", \"allocation\": \"oryx\"}]}]}"
+   },
+   "seconds": 6.1630177929999945
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-11",
+   "model": "claude-haiku-5-5",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_relevant_profile",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- Points à expliciter dans la réponse, là où ils servent :\n  - Rôle des positions — Comprendre pourquoi chaque position existe dans l'ensemble et quelle exposition ou fonction économique elle apporte au portefeuille.\n- À faire dans la réponse : expliquer le mécanisme.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Sinon, à quoi sert un fonds dans mon portefeuille ?\", \"explicit_intent\": \"unspecified\", \"cognitive_operations\": [\"explain_mechanism\"], \"task_characteristics\": [\"domain_specialized\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C12\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C12_A@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C12\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C12_A@r1\"]}], \"operation_allocations\": [{\"operation\": \"explain_mechanism\", \"allocation\": \"oryx\"}]}]}"
+   },
+   "seconds": 5.955361860000039
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-11",
+   "model": "claude-sonnet-5-6",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_relevant_profile",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- Points à expliciter dans la réponse, là où ils servent :\n  - Rôle des positions — Comprendre pourquoi chaque position existe dans l'ensemble et quelle exposition ou fonction économique elle apporte au portefeuille.\n- À faire dans la réponse : expliquer le mécanisme.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"à quoi sert un fonds dans mon portefeuille ?\", \"explicit_intent\": \"unspecified\", \"cognitive_operations\": [\"explain_mechanism\"], \"task_characteristics\": [\"domain_specialized\", \"user_specific_application\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C12\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C12_A@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C12\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C12_A@r1\"]}], \"operation_allocations\": [{\"operation\": \"explain_mechanism\", \"allocation\": \"oryx\"}]}]}"
+   },
+   "seconds": 7.035283642999957
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-12",
+   "model": "claude-haiku-5-5",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_relevant_profile",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- Points à expliciter dans la réponse, là où ils servent :\n  - Structure de la rentabilité — Savoir distinguer les principaux niveaux de marge et comprendre ce qu'ils révèlent - ou ne révèlent pas - sur l'économie de l'entreprise.\n- À faire dans la réponse : faire le calcul.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Calcule la marge nette de Tessalis : 12 de résultat pour 80 de ventes.\", \"explicit_intent\": \"unspecified\", \"cognitive_operations\": [\"calculate\"], \"task_characteristics\": [\"domain_specialized\", \"user_specific_application\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C6\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C6_A@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C6\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C6_A@r1\"]}], \"operation_allocations\": [{\"operation\": \"calculate\", \"allocation\": \"oryx\"}]}]}"
+   },
+   "seconds": 7.850523419999945
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-12",
+   "model": "claude-sonnet-5-6",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_relevant_profile",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- Points à expliciter dans la réponse, là où ils servent :\n  - Structure de la rentabilité — Savoir distinguer les principaux niveaux de marge et comprendre ce qu'ils révèlent - ou ne révèlent pas - sur l'économie de l'entreprise.\n- À faire dans la réponse : appliquer la méthode, faire le calcul.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Calcule la marge nette de Tessalis : 12 de résultat pour 80 de ventes.\", \"explicit_intent\": \"unspecified\", \"cognitive_operations\": [\"apply_procedure\", \"calculate\"], \"task_characteristics\": [\"domain_specialized\", \"user_specific_application\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C6\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C6_A@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C6\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C6_A@r1\"]}], \"operation_allocations\": [{\"operation\": \"apply_procedure\", \"allocation\": \"oryx\"}, {\"operation\": \"calculate\", \"allocation\": \"oryx\"}]}]}"
+   },
+   "seconds": 6.0559789300000375
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-13",
+   "model": "claude-haiku-5-5",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_useful_assumption",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- L'utilisateur veut raisonner lui-même : donne des repères sans livrer la conclusion. S'il demande ensuite la réponse, donne-la.\n- Points à expliciter dans la réponse, là où ils servent :\n  - Rendement incrémental & durabilité — Savoir examiner ce que produisent les nouveaux investissements, normaliser le ROIC et distinguer un rendement structurel d'un niveau temporaire ou comptablement trompeur.\n- À faire dans la réponse : interpréter les éléments.\n- À laisser à l'utilisateur, sans le faire à sa place : appliquer la méthode, conclure.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Un simple indice, pas plus : comment savoir si les nouvelles usines de Brumelec rapportent assez ?\", \"explicit_intent\": \"reasoning_reserved_for_user\", \"cognitive_operations\": [\"apply_procedure\", \"interpret_evidence\", \"form_conclusion\"], \"task_characteristics\": [\"multi_step\", \"domain_specialized\", \"user_specific_application\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C8\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C8_C@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C8\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C8_C@r1\"]}], \"operation_allocations\": [{\"operation\": \"apply_procedure\", \"allocation\": \"user_reserved\"}, {\"operation\": \"interpret_evidence\", \"allocation\": \"oryx\"}, {\"operation\": \"form_conclusion\", \"allocation\": \"user_reserved\"}]}]}"
+   },
+   "seconds": 8.179125672999817
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-13",
+   "model": "claude-sonnet-5-6",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_useful_assumption",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- L'utilisateur veut raisonner lui-même : donne des repères sans livrer la conclusion. S'il demande ensuite la réponse, donne-la.\n- Points à expliciter dans la réponse, là où ils servent :\n  - Rendement incrémental & durabilité — Savoir examiner ce que produisent les nouveaux investissements, normaliser le ROIC et distinguer un rendement structurel d'un niveau temporaire ou comptablement trompeur.\n- À laisser à l'utilisateur, sans le faire à sa place : appliquer la méthode, faire le calcul, choisir les informations utiles, comparer, conclure.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Un simple indice, pas plus : comment savoir si les nouvelles usines de Brumelec rapportent assez ?\", \"explicit_intent\": \"reasoning_reserved_for_user\", \"cognitive_operations\": [\"select_relevant_information\", \"apply_procedure\", \"calculate\", \"compare\", \"form_conclusion\"], \"task_characteristics\": [\"multi_step\", \"domain_specialized\", \"user_specific_application\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C8\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C8_C@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C8\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C8_C@r1\"]}], \"operation_allocations\": [{\"operation\": \"apply_procedure\", \"allocation\": \"user_reserved\"}, {\"operation\": \"calculate\", \"allocation\": \"user_reserved\"}, {\"operation\": \"select_relevant_information\", \"allocation\": \"user_reserved\"}, {\"operation\": \"compare\", \"allocation\": \"user_reserved\"}, {\"operation\": \"form_conclusion\", \"allocation\": \"user_reserved\"}]}]}"
+   },
+   "seconds": 7.857378960999995
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-14",
+   "model": "claude-haiku-5-5",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_useful_assumption",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- L'utilisateur veut raisonner lui-même : donne des repères sans livrer la conclusion. S'il demande ensuite la réponse, donne-la.\n- Points à expliciter dans la réponse, là où ils servent :\n  - Rendement incrémental & durabilité — Savoir examiner ce que produisent les nouveaux investissements, normaliser le ROIC et distinguer un rendement structurel d'un niveau temporaire ou comptablement trompeur.\n- À faire dans la réponse : appliquer la méthode, choisir les informations utiles.\n- À laisser à l'utilisateur, sans le faire à sa place : interpréter les éléments.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Accompagne-moi par étapes sur les nouvelles usines de Brumelec : montre-moi la méthode, je jugerai moi-même si elles rapportent assez.\", \"explicit_intent\": \"reasoning_reserved_for_user\", \"cognitive_operations\": [\"apply_procedure\", \"select_relevant_information\", \"interpret_evidence\"], \"task_characteristics\": [\"multi_step\", \"domain_specialized\", \"user_specific_application\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C8\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C8_C@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C8\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C8_C@r1\"]}], \"operation_allocations\": [{\"operation\": \"apply_procedure\", \"allocation\": \"oryx\"}, {\"operation\": \"select_relevant_information\", \"allocation\": \"oryx\"}, {\"operation\": \"interpret_evidence\", \"allocation\": \"user_reserved\"}]}]}"
+   },
+   "seconds": 8.761210262000077
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-14",
+   "model": "claude-sonnet-5-6",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_useful_assumption",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- L'utilisateur veut raisonner lui-même : donne des repères sans livrer la conclusion. S'il demande ensuite la réponse, donne-la.\n- Points à expliciter dans la réponse, là où ils servent :\n  - Rendement incrémental & durabilité — Savoir examiner ce que produisent les nouveaux investissements, normaliser le ROIC et distinguer un rendement structurel d'un niveau temporaire ou comptablement trompeur.\n- À faire dans la réponse : appliquer la méthode.\n- À laisser à l'utilisateur, sans le faire à sa place : interpréter les éléments, comparer, conclure.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Accompagne-moi par étapes sur les nouvelles usines de Brumelec : montre-moi la méthode, je jugerai moi-même si elles rapportent assez.\", \"explicit_intent\": \"reasoning_reserved_for_user\", \"cognitive_operations\": [\"apply_procedure\", \"calculate\", \"interpret_evidence\", \"compare\", \"form_conclusion\"], \"task_characteristics\": [\"multi_step\", \"domain_specialized\", \"user_specific_application\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C8\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C8_C@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C8\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C8_C@r1\"]}], \"operation_allocations\": [{\"operation\": \"apply_procedure\", \"allocation\": \"oryx\"}, {\"operation\": \"interpret_evidence\", \"allocation\": \"user_reserved\"}, {\"operation\": \"compare\", \"allocation\": \"user_reserved\"}, {\"operation\": \"form_conclusion\", \"allocation\": \"user_reserved\"}]}]}"
+   },
+   "seconds": 11.504659327000013
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-15",
+   "model": "claude-haiku-5-5",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": null,
+   "personalized": true,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- Points d'appui, à ne pas réexpliquer sauf s'ils figurent aussi dans les points à expliciter :\n  - Structure de coûts & levier opérationnel — Comprendre comment coûts fixes et variables influencent l'évolution des profits lorsque l'activité augmente ou diminue. (notion déjà abordée, mécanisme déjà expliqué, raisonnement déjà utilisé sur un cas concret)\n- Points à expliciter dans la réponse, là où ils servent :\n  - Structure de coûts & levier opérationnel — Comprendre comment coûts fixes et variables influencent l'évolution des profits lorsque l'activité augmente ou diminue.\n- À faire dans la réponse : expliquer le mécanisme.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Fais comme si je n'y connaissais rien et repars de zéro : que font les charges fixes à un bénéfice ?\", \"explicit_intent\": \"unspecified\", \"cognitive_operations\": [\"explain_mechanism\"], \"task_characteristics\": [\"domain_specialized\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C6\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C6_C@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [{\"competency_code\": \"C6\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C6_C@r1\"]}], \"conceptual_bridges\": [{\"competency_code\": \"C6\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C6_C@r1\"]}], \"operation_allocations\": [{\"operation\": \"explain_mechanism\", \"allocation\": \"oryx\"}]}]}"
+   },
+   "seconds": 7.14246837099995
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-15",
+   "model": "claude-sonnet-5-6",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_useful_assumption",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- Points à expliciter dans la réponse, là où ils servent :\n  - Structure de coûts & levier opérationnel — Comprendre comment coûts fixes et variables influencent l'évolution des profits lorsque l'activité augmente ou diminue.\n- À faire dans la réponse : expliquer le mécanisme.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Fais comme si je n'y connaissais rien et repars de zéro : que font les charges fixes à un bénéfice ?\", \"explicit_intent\": \"unspecified\", \"cognitive_operations\": [\"explain_mechanism\"], \"task_characteristics\": [\"domain_specialized\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C6\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C6_C@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C6\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C6_C@r1\"]}], \"operation_allocations\": [{\"operation\": \"explain_mechanism\", \"allocation\": \"oryx\"}]}]}"
+   },
+   "seconds": 6.773284536999995
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-16",
+   "model": "claude-haiku-5-5",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_useful_assumption",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- Points à expliciter dans la réponse, là où ils servent :\n  - Mécanique d'allocation — Comprendre comment la répartition du capital et les changements de poids modifient l'exposition globale du portefeuille, sans recourir à des seuils universels ou à une allocation prescrite.\n- À faire dans la réponse : faire le calcul.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Si j'ajoute une quatrième ligne de 20 %, combien pèsera Fenbel ?\", \"explicit_intent\": \"unspecified\", \"cognitive_operations\": [\"calculate\"], \"task_characteristics\": [\"user_specific_application\", \"domain_specialized\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C3\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C3_C@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C3\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C3_C@r1\"]}], \"operation_allocations\": [{\"operation\": \"calculate\", \"allocation\": \"oryx\"}]}]}"
+   },
+   "seconds": 6.619122924999942
+  },
+  {
+   "kind": "personalization",
+   "id": "T-Q-16",
+   "model": "claude-sonnet-5-6",
+   "pass": 1,
+   "status": "ok",
+   "neutral_reason": "no_useful_assumption",
+   "personalized": false,
+   "instructions": "CONSIGNES D'ACCOMPAGNEMENT PÉDAGOGIQUE (internes : ne jamais les citer)\n\nCadre :\n- La demande de l'utilisateur prime. S'il fixe lui-même la forme ou le niveau de détail, suis sa demande.\n- Ces consignes ne changent ni les données financières, ni les règles de sécurité et de conseil : en cas de conflit, ce sont ces données et ces règles qui s'appliquent.\n- Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.\n- Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes.\n\nPour cette demande :\n- Réponds directement et complètement ; n'en fais pas un exercice.\n- Points à expliciter dans la réponse, là où ils servent :\n  - Mécanique d'allocation — Comprendre comment la répartition du capital et les changements de poids modifient l'exposition globale du portefeuille, sans recourir à des seuils universels ou à une allocation prescrite.\n- À faire dans la réponse : appliquer la méthode, faire le calcul.",
+   "outputs": {
+    "task": "{\"schema_version\": \"interaction-task-profile-v1\", \"policy_version\": \"task-policy-1\", \"request_status\": \"task_requested\", \"segments\": [{\"source_excerpt\": \"Si j'ajoute une quatrième ligne de 20 %, combien pèsera Fenbel ?\", \"explicit_intent\": \"unspecified\", \"cognitive_operations\": [\"apply_procedure\", \"calculate\"], \"task_characteristics\": [\"domain_specialized\", \"user_specific_application\"]}]}",
+    "focus": "{\"schema_version\": \"interaction-focus-v1\", \"policy_version\": \"focus-policy-1\", \"resolution_status\": \"resolved\", \"target\": {\"competency_code\": \"C3\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C3_C@r1\"]}, \"supporting\": []}",
+    "support": "{\"schema_version\": \"interaction-support-plan-v1\", \"policy_version\": \"support-policy-1\", \"segments\": [{\"segment_index\": 0, \"relevant_safe_assumptions\": [], \"conceptual_bridges\": [{\"competency_code\": \"C3\", \"scope_mode\": \"localized\", \"capability_tokens\": [\"C3_C@r1\"]}], \"operation_allocations\": [{\"operation\": \"apply_procedure\", \"allocation\": \"oryx\"}, {\"operation\": \"calculate\", \"allocation\": \"oryx\"}]}]}"
+   },
+   "seconds": 6.684735713000009
+  }
+ ]
+}

@@ -58,6 +58,12 @@ def _scopes(plans: list, key: str) -> set:
     return found
 
 
+def listed_twice(plans: list) -> list:
+    """Capacités à la fois appui et point à expliciter. Constat publié à part, jamais noté : juste pour un rappel
+    demandé ou une notion seulement comprise, superflu pour un acquis en application."""
+    return sorted(_scopes(plans, "relevant_safe_assumptions") & _scopes(plans, "conceptual_bridges"))
+
+
 def _touches(scopes: set, codes) -> bool:
     return any(c in scopes or c.split("_")[0] in scopes for c in codes)
 

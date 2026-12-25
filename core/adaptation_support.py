@@ -12,6 +12,7 @@ classificateur 6-2C2 (core/adaptation_support_classifier.py) :
 
     6-2A InteractionTaskProfile + 6-2B InteractionPostureBaseline
     + 6-1E PedagogicalResponseContext + 6-1B CurrentFocusTaxonomy
+    [+ second contexte 6-1E, facultatif : acquis voisins de la cible]
         -> prepare_support_planning (préflight) -> SupportPlanningInput
            (segments + RestrictedSupportCatalogue, seule matière de 6-2C2)
     SupportPlanProposal (NON FIABLE, sortie de 6-2C2) + les MÊMES entrées
@@ -63,10 +64,25 @@ Invariants :
   SafeAssumptionCoverage correspondant) ; competency_only : aucun token
   inventé, la couverture competency_only (definition_id None) conservée.
   Ni contrainte de validation, ni provenance Step 5, ni identité de
-  personne. Focus non résolu (neutral / ambiguous / composite) : aucune
+  personne. Seul ajout possible : les acquis voisins de la cible, dans un
+  champ distinct (ci-dessous). Focus non résolu (neutral / ambiguous / composite) : aucune
   compétence, donc aucun présupposé ni pont ; la répartition cognitive
   reste possible (absence de personnalisation C1-C12 != absence de
   posture).
+
+- Acquis voisins (CatalogueCompetency.neighbours, support-policy-2) :
+  capacités de la compétence CIBLE que la demande ne vise pas, mais que
+  l'état validé permet de présupposer. Ce sont des appuis POSSIBLES, jamais
+  des capacités concernées. Ils arrivent par un second contexte 6-1E
+  (neighbours), produit par 6-1C et 6-1D sur les capacités hors focus :
+  fragilités, tensions et révisions y sont donc déjà appliquées, rien n'est
+  recalculé ici. Le préflight exige la même taxonomie, la même compétence
+  cible, la même provenance Step 5 et des capacités disjointes du focus ;
+  il ne garde que celles dont les stades sûrs contiennent application, seul
+  socle présupposé mobilisable sur un cas concret. Un acquis voisin peut
+  être un présupposé pertinent ; il n'est jamais un pont, n'élargit jamais
+  le focus et ne dit rien des capacités de la demande. Absence de
+  neighbours : catalogue identique à celui de support-policy-1.
 
 - Proposition NON FIABLE (SupportPlanProposal) : désignations par
   competency_code + scope_mode + tokens sémantiques ; jamais d'UUID, jamais
@@ -129,7 +145,7 @@ Invariants :
 
 Ordres canoniques : segments dans l'ordre de 6-2A ; compétences cible puis
 supports (ordre 6.1) ; capacités dans l'ordre du focus (taxonomique, jamais
-un tri d'UUID) ; présupposés et ponts dans l'ordre du catalogue ;
+un tri d'UUID), puis acquis voisins dans l'ordre taxonomique ; présupposés et ponts dans l'ordre du catalogue ;
 allocations dans l'ordre de COGNITIVE_OPERATIONS. L'ordre du JSON proposé
 n'est jamais une décision pédagogique.
 """
@@ -185,7 +201,11 @@ from core.adaptation_task import (
 )
 
 SUPPORT_PLAN_SCHEMA_VERSION = "interaction-support-plan-v1"
-SUPPORT_POLICY_VERSION = "support-policy-1"
+SUPPORT_POLICY_VERSION = "support-policy-2"
+
+# Un acquis voisin n'est proposé que si ce stade (« application ») fait partie
+# de ses stades sûrs : appartenance exacte, aucune comparaison de stades.
+_, _, NEIGHBOUR_REQUIRED_STAGE, _ = ASSUMPTION_STAGE_ORDER
 
 # ProposedOperationAllocation.allocation / PlannedOperationAllocation.allocation
 ORYX = "oryx"
@@ -244,7 +264,8 @@ class CatalogueCompetency:
     """Une compétence AUTORISÉE par 6.1 (cible ou support). localized :
     capacités du périmètre exact, competency_only_safe_stages None ;
     competency_only : aucune capacité, safe_stages de la couverture
-    competency_only (definition_id None)."""
+    competency_only (definition_id None). neighbours : acquis voisins (cible
+    localized seulement), appuis possibles mais HORS du périmètre demandé."""
     role: str
     competency_code: str
     label: str
@@ -252,6 +273,7 @@ class CatalogueCompetency:
     scope_mode: str
     capabilities: tuple[CatalogueCapability, ...]
     competency_only_safe_stages: tuple[str, ...] | None
+    neighbours: tuple[CatalogueCapability, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -398,6 +420,7 @@ class ProjectedSafeAssumption:
     competency_label: str
     capability: ProjectedCapability | None
     safe_stages: tuple[str, ...]
+    neighbour: bool = False  # acquis voisin : hors du périmètre de la demande
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -558,24 +581,43 @@ def _check_taxonomy(taxonomy: CurrentFocusTaxonomy) -> None:
         raise InvalidSupportPlanContent(f"taxonomie : {exc}") from exc
 
 
-def _catalogue(context: PedagogicalResponseContext, taxonomy: CurrentFocusTaxonomy) -> RestrictedSupportCatalogue:
+def _same_taxonomy(context: PedagogicalResponseContext, taxonomy: CurrentFocusTaxonomy) -> None:
+    for name in ("taxonomy_release_id", "taxonomy_spec_fingerprint", "focus_policy_version"):
+        if getattr(context.envelope, name) != getattr(taxonomy, name):
+            raise _incompatible(name, f"contexte {getattr(context.envelope, name)!r}, taxonomie"
+                                      f" {getattr(taxonomy, name)!r} (aucun remapping entre releases)")
+
+
+def _neighbour_part(neighbours: PedagogicalResponseContext, context: PedagogicalResponseContext,
+                    taxonomy: CurrentFocusTaxonomy):
+    """Contexte 6-1E des capacités hors focus, apparié à la cible : même
+    taxonomie, même compétence, même état Step 5, capacités disjointes."""
+    projection = _projected_context(neighbours)
+    _same_taxonomy(neighbours, taxonomy)
+    part, target = projection.target, context.target
+    if part is None or projection.supporting or part.scope_mode != LOCALIZED:
+        raise _incompatible("neighbours", f"une cible {LOCALIZED} et aucun support attendus")
+    if (target is None or target.pedagogy.scope_mode != LOCALIZED
+            or part.competency_code != target.pedagogy.competency_code):
+        raise _incompatible("neighbours", "acquis voisins hors de la compétence cible, ou cible sans capacité")
+    if neighbours.target.provenance != target.provenance:
+        raise _incompatible("neighbours", "état Step 5 différent de celui de la cible")
+    if set(part.capability_definition_ids) & set(target.pedagogy.capability_definition_ids):
+        raise _incompatible("neighbours", "capacité déjà concernée par la demande")
+    return part
+
+
+def _catalogue(context: PedagogicalResponseContext, taxonomy: CurrentFocusTaxonomy,
+               neighbours: PedagogicalResponseContext | None) -> RestrictedSupportCatalogue:
     projection = _projected_context(context)
     _check_taxonomy(taxonomy)
-    envelope = context.envelope
-    for name in ("taxonomy_release_id", "taxonomy_spec_fingerprint", "focus_policy_version"):
-        if getattr(envelope, name) != getattr(taxonomy, name):
-            raise _incompatible(name, f"contexte {getattr(envelope, name)!r}, taxonomie {getattr(taxonomy, name)!r}"
-                                      " (aucun remapping entre releases)")
+    _same_taxonomy(context, taxonomy)
     competencies = {competency.competency_code: competency for competency in taxonomy.competencies}
     capabilities = {capability.definition_id: capability for capability in taxonomy.capabilities}
     position = {capability.definition_id: index for index, capability in enumerate(taxonomy.capabilities)}
 
-    allowed = []
-    parts = () if projection.target is None else (projection.target, *projection.supporting)
-    for index, part in enumerate(parts):
-        path = "target" if index == 0 else f"supporting[{index - 1}]"
-        code = part.competency_code
-        ids = part.capability_definition_ids
+    def entries(part, path: str) -> tuple[CatalogueCapability, ...]:
+        code, ids = part.competency_code, part.capability_definition_ids
         for definition_id in ids:
             capability = capabilities.get(definition_id)
             if capability is None:
@@ -585,38 +627,53 @@ def _catalogue(context: PedagogicalResponseContext, taxonomy: CurrentFocusTaxono
         if list(ids) != sorted(ids, key=position.__getitem__):
             raise _incompatible(path, "capacités hors de l'ordre taxonomique (jamais réordonnées)")
         coverages = {coverage.capability_definition_id: coverage.safe_stages for coverage in part.safe_assumptions}
-        competency = competencies[code]
+        return tuple(CatalogueCapability(
+            definition_id=definition_id,
+            capability_token=f"{capabilities[definition_id].capability_code}"
+                             f"@r{capabilities[definition_id].semantic_revision}",
+            label=capabilities[definition_id].label,
+            definition=capabilities[definition_id].definition,
+            mapping_guidance=capabilities[definition_id].mapping_guidance,
+            safe_stages=coverages[definition_id],
+        ) for definition_id in ids)
+
+    acquired = ()
+    if neighbours is not None:
+        part = _neighbour_part(neighbours, context, taxonomy)
+        acquired = tuple(capability for capability in entries(part, "neighbours")
+                         if NEIGHBOUR_REQUIRED_STAGE in capability.safe_stages)
+    allowed = []
+    parts = () if projection.target is None else (projection.target, *projection.supporting)
+    for index, part in enumerate(parts):
+        competency = competencies[part.competency_code]
+        [only] = [c.safe_stages for c in part.safe_assumptions] if part.scope_mode == COMPETENCY_ONLY else [None]
         allowed.append(CatalogueCompetency(
             role=part.role,
-            competency_code=code,
+            competency_code=part.competency_code,
             label=competency.label,
             central_question=competency.central_question,
             scope_mode=part.scope_mode,
-            capabilities=tuple(CatalogueCapability(
-                definition_id=definition_id,
-                capability_token=f"{capabilities[definition_id].capability_code}"
-                                 f"@r{capabilities[definition_id].semantic_revision}",
-                label=capabilities[definition_id].label,
-                definition=capabilities[definition_id].definition,
-                mapping_guidance=capabilities[definition_id].mapping_guidance,
-                safe_stages=coverages[definition_id],
-            ) for definition_id in ids),
-            competency_only_safe_stages=coverages[None] if part.scope_mode == COMPETENCY_ONLY else None,
+            capabilities=entries(part, "target" if index == 0 else f"supporting[{index - 1}]"),
+            competency_only_safe_stages=only,
+            neighbours=acquired if index == 0 else (),
         ))
     return RestrictedSupportCatalogue(policy_version=SUPPORT_POLICY_VERSION,
                                       resolution_status=projection.resolution_status,
                                       competencies=tuple(allowed))
 
 
-def _preflight(task_profile, posture_baseline, context, taxonomy) -> SupportPlanningInput:
+def _preflight(task_profile, posture_baseline, context, taxonomy, neighbours) -> SupportPlanningInput:
     for value, expected, name in ((task_profile, InteractionTaskProfile, "task_profile"),
                                   (posture_baseline, InteractionPostureBaseline, "posture_baseline"),
                                   (context, PedagogicalResponseContext, "context"),
                                   (taxonomy, CurrentFocusTaxonomy, "taxonomy")):
         if type(value) is not expected:
             raise InvalidSupportPlanArgument(f"{name} : {expected.__name__} attendu, reçu {type(value).__name__}")
+    if neighbours is not None and type(neighbours) is not PedagogicalResponseContext:
+        raise InvalidSupportPlanArgument(f"neighbours : PedagogicalResponseContext ou None attendu, reçu "
+                                         f"{type(neighbours).__name__}")
     _check_task_and_posture(task_profile, posture_baseline)
-    catalogue = _catalogue(context, taxonomy)
+    catalogue = _catalogue(context, taxonomy, neighbours)
     return SupportPlanningInput(
         request_status=task_profile.request_status,
         segments=tuple(SupportSegmentInput(
@@ -645,9 +702,10 @@ def _tuple(value, path: str) -> tuple:
     return value
 
 
-def _reference(proposed, catalogue: RestrictedSupportCatalogue, path: str):
+def _reference(proposed, catalogue: RestrictedSupportCatalogue, path: str, *, neighbours: bool):
     """Référence NON FIABLE -> (compétence du catalogue, capacités
-    désignées dans l'ordre du catalogue)."""
+    désignées dans l'ordre du catalogue). neighbours : acquis voisins admis
+    (présupposés seulement, jamais les ponts)."""
     if type(proposed) is not ProposedPedagogicalReference:
         raise _proposal_fail(path, f"ProposedPedagogicalReference attendue, reçu {type(proposed).__name__}")
     allowed = {competency.competency_code: competency for competency in catalogue.competencies}
@@ -666,25 +724,28 @@ def _reference(proposed, catalogue: RestrictedSupportCatalogue, path: str):
         return competency, ()
     if not tokens:
         raise _proposal_fail(path, f"{LOCALIZED} sans capacité")
-    by_token = {capability.capability_token: capability for capability in competency.capabilities}
+    selectable = competency.capabilities + (competency.neighbours if neighbours else ())
+    by_token = {capability.capability_token: capability for capability in selectable}
+    acquired = {capability.capability_token for capability in competency.neighbours}
     owners = {capability.capability_token: other.competency_code
               for other in catalogue.competencies for capability in other.capabilities}
     for index, token in enumerate(tokens):
         if type(token) is not str or token not in by_token:
             where = (f"appartient à {owners[token]}, pas à {code}" if type(token) is str and token in owners
+                     else "acquis voisin : un appui possible, jamais un pont" if token in acquired
                      else "absent du catalogue restreint (aucune capacité hors du périmètre 6.1)")
             raise _proposal_fail(f"{path}.capability_tokens[{index}]", f"{token!r} {where}")
     if len(set(tokens)) != len(tokens):
         raise _proposal_fail(f"{path}.capability_tokens", "token en double")
-    return competency, tuple(capability for capability in competency.capabilities
+    return competency, tuple(capability for capability in selectable
                              if capability.capability_token in tokens)
 
 
-def _references(values, catalogue: RestrictedSupportCatalogue, path: str) -> list:
+def _references(values, catalogue: RestrictedSupportCatalogue, path: str, *, neighbours: bool = False) -> list:
     """Références distinctes par compétence, dans l'ordre du catalogue."""
     resolved = {}
     for index, proposed in enumerate(_tuple(values, path)):
-        competency, chosen = _reference(proposed, catalogue, f"{path}[{index}]")
+        competency, chosen = _reference(proposed, catalogue, f"{path}[{index}]", neighbours=neighbours)
         if competency.competency_code in resolved:
             raise _proposal_fail(f"{path}[{index}]", f"{competency.competency_code} en double (capacités d'une"
                                                      " compétence regroupées dans UNE référence)")
@@ -694,7 +755,7 @@ def _references(values, catalogue: RestrictedSupportCatalogue, path: str) -> lis
 
 def _safe_assumptions(values, catalogue, path: str) -> tuple[RelevantSafeAssumption, ...]:
     assumptions = []
-    for competency, chosen in _references(values, catalogue, path):
+    for competency, chosen in _references(values, catalogue, path, neighbours=True):
         coverages = ([(capability.definition_id, capability.safe_stages, capability.capability_token)
                       for capability in chosen] if competency.scope_mode == LOCALIZED
                      else [(None, competency.competency_only_safe_stages, COMPETENCY_ONLY)])
@@ -803,8 +864,13 @@ def _check_catalogue(catalogue: RestrictedSupportCatalogue) -> None:
             if capabilities:
                 raise _content_fail(path, f"{COMPETENCY_ONLY} avec {len(capabilities)} capacité(s)")
             _stages(competency.competency_only_safe_stages, f"{path}.competency_only_safe_stages")
-        for position, capability in enumerate(capabilities):
-            name = f"{path}.capabilities[{position}]"
+        neighbours = competency.neighbours
+        if type(neighbours) is not tuple or any(type(c) is not CatalogueCapability for c in neighbours):
+            raise _content_fail(f"{path}.neighbours", "tuple de CatalogueCapability attendu")
+        if neighbours and (index != 0 or competency.scope_mode != LOCALIZED):
+            raise _content_fail(f"{path}.neighbours", f"acquis voisins réservés à une cible {LOCALIZED}")
+        for name, capability in (*((f"{path}.capabilities[{i}]", c) for i, c in enumerate(capabilities)),
+                                 *((f"{path}.neighbours[{i}]", c) for i, c in enumerate(neighbours))):
             if type(capability.definition_id) is not uuid.UUID or capability.definition_id in seen_ids:
                 raise _content_fail(name, "definition_id uuid.UUID unique attendu")
             seen_ids.add(capability.definition_id)
@@ -815,6 +881,8 @@ def _check_catalogue(catalogue: RestrictedSupportCatalogue) -> None:
                 raise _content_fail(name, f"{capability.capability_token} en double")
             seen_tokens.add(capability.capability_token)
             _stages(capability.safe_stages, f"{name}.safe_stages")
+        if any(NEIGHBOUR_REQUIRED_STAGE not in capability.safe_stages for capability in neighbours):
+            raise _content_fail(f"{path}.neighbours", f"stade sûr {NEIGHBOUR_REQUIRED_STAGE} attendu")
 
 
 def _check_plan_segment(segment, index: int, catalogue: RestrictedSupportCatalogue) -> None:
@@ -828,10 +896,11 @@ def _check_plan_segment(segment, index: int, catalogue: RestrictedSupportCatalog
     if type(segment.posture) is not str or segment.posture not in POSTURES:
         raise _content_fail(f"{path}.posture", f"{segment.posture!r} hors vocabulaire")
 
-    # Ordre canonique attendu : compétences, puis capacités, du catalogue.
+    # Ordre canonique attendu : compétences, puis capacités et acquis voisins.
     order = []
     for competency in catalogue.competencies:
-        order += ([((competency.competency_code, c.definition_id), c.safe_stages) for c in competency.capabilities]
+        order += ([((competency.competency_code, c.definition_id), c.safe_stages)
+                   for c in (*competency.capabilities, *competency.neighbours)]
                   or [((competency.competency_code, None), competency.competency_only_safe_stages)])
     assumptions = segment.relevant_safe_assumptions
     if type(assumptions) is not tuple or any(
@@ -914,15 +983,18 @@ def prepare_support_planning(
     posture_baseline: InteractionPostureBaseline,
     context: PedagogicalResponseContext,
     taxonomy: CurrentFocusTaxonomy,
+    neighbours: PedagogicalResponseContext | None = None,
 ) -> SupportPlanningInput:
     """Préflight DÉTERMINISTE de 6-2C : revérifie et apparie tâche <->
     posture et contexte <-> taxonomie, puis construit le
-    RestrictedSupportCatalogue et les segments à planifier. Fonction PURE.
+    RestrictedSupportCatalogue et les segments à planifier. neighbours :
+    contexte 6-1E des capacités de la cible hors focus, sur le même état
+    (None : aucun acquis voisin). Fonction PURE.
 
     Erreurs : InvalidSupportPlanArgument, UnsupportedSupportPlanVersion,
     IncompatibleSupportPlanInputs, InvalidSupportPlanContent (erreurs amont
     chaînées). Aucun appel modèle ; rien n'est corrigé."""
-    return _preflight(task_profile, posture_baseline, context, taxonomy)
+    return _preflight(task_profile, posture_baseline, context, taxonomy, neighbours)
 
 
 def validate_support_plan_proposal(
@@ -932,6 +1004,7 @@ def validate_support_plan_proposal(
     posture_baseline: InteractionPostureBaseline,
     context: PedagogicalResponseContext,
     taxonomy: CurrentFocusTaxonomy,
+    neighbours: PedagogicalResponseContext | None = None,
 ) -> InteractionSupportPlan:
     """SupportPlanProposal NON FIABLE -> InteractionSupportPlan validé.
     Fonction PURE : mêmes entrées + même proposition => même plan.
@@ -942,12 +1015,12 @@ def validate_support_plan_proposal(
     références du seul catalogue restreint (compétence autorisée, périmètre
     6.1 exact, tokens existants de CETTE compétence, aucun doublon) ;
     présupposés copiés EXACTEMENT des SafeAssumptionCoverage (au moins un
-    stade sûr) ; ponts dans le périmètre autorisé ; allocations sur les
+    stade sûr), acquis voisins compris ; ponts dans le seul périmètre 6.1 ; allocations sur les
     opérations du segment, vocabulaire fermé, règles de posture. Ensembles
     canonicalisés (ordre du catalogue, ordre de COGNITIVE_OPERATIONS).
     Proposition invalide => InvalidSupportPlanProposal ; jamais un plan
     partiel ni corrigé."""
-    planning = _preflight(task_profile, posture_baseline, context, taxonomy)
+    planning = _preflight(task_profile, posture_baseline, context, taxonomy, neighbours)
     if type(proposal) is not SupportPlanProposal:
         raise InvalidSupportPlanArgument(f"SupportPlanProposal attendue, reçu {type(proposal).__name__}")
     for name, expected in (("schema_version", SUPPORT_PLAN_SCHEMA_VERSION),
@@ -990,7 +1063,9 @@ def project_support_plan(
         raise InvalidSupportPlanArgument(f"RestrictedSupportCatalogue attendu, reçu {type(catalogue).__name__}")
     _check_plan(plan, catalogue)
     competencies = {competency.competency_code: competency for competency in catalogue.competencies}
-    capabilities = {c.definition_id: c for competency in catalogue.competencies for c in competency.capabilities}
+    acquired = {c.definition_id for competency in catalogue.competencies for c in competency.neighbours}
+    capabilities = {c.definition_id: c for competency in catalogue.competencies
+                    for c in (*competency.capabilities, *competency.neighbours)}
 
     def capability(definition_id) -> ProjectedCapability:
         source = capabilities[definition_id]
@@ -1011,6 +1086,7 @@ def project_support_plan(
                 capability=(None if assumption.capability_definition_id is None
                             else capability(assumption.capability_definition_id)),
                 safe_stages=assumption.safe_stages,
+                neighbour=assumption.capability_definition_id in acquired,
             ) for assumption in segment.relevant_safe_assumptions),
             conceptual_bridges=tuple(ProjectedConceptualBridge(
                 competency_code=bridge.competency_code,

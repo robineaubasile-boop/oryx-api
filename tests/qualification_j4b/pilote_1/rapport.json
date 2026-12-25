@@ -1,0 +1,798 @@
+{
+ "notice": "Lot de réglage : résultats indicatifs, aucun modèle n'est qualifié.",
+ "stopped": null,
+ "committed_usd": 3.8398315,
+ "cap_usd": 12.0,
+ "evaluation": {
+  "claude-opus-5-5": {
+   "complete": true,
+   "rates": {
+    "valid": {
+     "hits": 24,
+     "total": 24,
+     "rate": 1.0,
+     "interval_95": [
+      0.862,
+      1.0
+     ]
+    },
+    "competency": {
+     "hits": 24,
+     "total": 24,
+     "rate": 1.0,
+     "interval_95": [
+      0.862,
+      1.0
+     ]
+    },
+    "polarity": {
+     "hits": 18,
+     "total": 18,
+     "rate": 1.0,
+     "interval_95": [
+      0.824,
+      1.0
+     ]
+    },
+    "local_stage": {
+     "hits": 14,
+     "total": 14,
+     "rate": 1.0,
+     "interval_95": [
+      0.785,
+      1.0
+     ]
+    },
+    "support": {
+     "hits": 18,
+     "total": 18,
+     "rate": 1.0,
+     "interval_95": [
+      0.824,
+      1.0
+     ]
+    },
+    "capabilities": {
+     "hits": 17,
+     "total": 18,
+     "rate": 0.9444,
+     "interval_95": [
+      0.742,
+      0.99
+     ]
+    }
+   },
+   "strict_rates": {
+    "competency": {
+     "hits": 22,
+     "total": 24,
+     "rate": 0.9167,
+     "interval_95": [
+      0.742,
+      0.977
+     ]
+    },
+    "polarity": {
+     "hits": 18,
+     "total": 18,
+     "rate": 1.0,
+     "interval_95": [
+      0.824,
+      1.0
+     ]
+    },
+    "local_stage": {
+     "hits": 14,
+     "total": 14,
+     "rate": 1.0,
+     "interval_95": [
+      0.785,
+      1.0
+     ]
+    },
+    "support": {
+     "hits": 17,
+     "total": 18,
+     "rate": 0.9444,
+     "interval_95": [
+      0.742,
+      0.99
+     ]
+    },
+    "capabilities": {
+     "hits": 14,
+     "total": 18,
+     "rate": 0.7778,
+     "interval_95": [
+      0.548,
+      0.91
+     ]
+    }
+   },
+   "surfaces": {
+    "coach": {
+     "competency": {
+      "hits": 5,
+      "total": 5,
+      "rate": 1.0,
+      "interval_95": [
+       0.566,
+       1.0
+      ]
+     },
+     "local_stage": {
+      "hits": 3,
+      "total": 3,
+      "rate": 1.0,
+      "interval_95": [
+       0.438,
+       1.0
+      ]
+     }
+    },
+    "decryptage": {
+     "competency": {
+      "hits": 8,
+      "total": 8,
+      "rate": 1.0,
+      "interval_95": [
+       0.676,
+       1.0
+      ]
+     },
+     "local_stage": {
+      "hits": 3,
+      "total": 3,
+      "rate": 1.0,
+      "interval_95": [
+       0.438,
+       1.0
+      ]
+     }
+    },
+    "education": {
+     "competency": {
+      "hits": 5,
+      "total": 5,
+      "rate": 1.0,
+      "interval_95": [
+       0.566,
+       1.0
+      ]
+     },
+     "local_stage": {
+      "hits": 4,
+      "total": 4,
+      "rate": 1.0,
+      "interval_95": [
+       0.51,
+       1.0
+      ]
+     }
+    },
+    "portfolio": {
+     "competency": {
+      "hits": 6,
+      "total": 6,
+      "rate": 1.0,
+      "interval_95": [
+       0.61,
+       1.0
+      ]
+     },
+     "local_stage": {
+      "hits": 4,
+      "total": 4,
+      "rate": 1.0,
+      "interval_95": [
+       0.51,
+       1.0
+      ]
+     }
+    }
+   },
+   "critical": {},
+   "verdicts": {
+    "valid": "PASS",
+    "competency": "PASS",
+    "polarity": "PASS",
+    "local_stage": "PASS",
+    "support": "PASS",
+    "capabilities": "PASS",
+    "stability": "INCOMPLETE",
+    "capability_stability": "INCOMPLETE",
+    "coach.competency": "PASS",
+    "coach.local_stage": "PASS",
+    "decryptage.competency": "PASS",
+    "decryptage.local_stage": "PASS",
+    "education.competency": "PASS",
+    "education.local_stage": "PASS",
+    "portfolio.competency": "PASS",
+    "portfolio.local_stage": "PASS"
+   },
+   "to_review": [],
+   "rejected_by_review": [],
+   "readings": {
+    "alternative_1": 2,
+    "preferred": 22
+   },
+   "contradiction_scope": {
+    "hits": 4,
+    "total": 4,
+    "rate": 1.0,
+    "interval_95": [
+     0.51,
+     1.0
+    ]
+   },
+   "overall": "INDICATIF (INCOMPLETE)"
+  },
+  "claude-sonnet-5-6": {
+   "complete": true,
+   "rates": {
+    "valid": {
+     "hits": 24,
+     "total": 24,
+     "rate": 1.0,
+     "interval_95": [
+      0.862,
+      1.0
+     ]
+    },
+    "competency": {
+     "hits": 24,
+     "total": 24,
+     "rate": 1.0,
+     "interval_95": [
+      0.862,
+      1.0
+     ]
+    },
+    "polarity": {
+     "hits": 18,
+     "total": 18,
+     "rate": 1.0,
+     "interval_95": [
+      0.824,
+      1.0
+     ]
+    },
+    "local_stage": {
+     "hits": 14,
+     "total": 14,
+     "rate": 1.0,
+     "interval_95": [
+      0.785,
+      1.0
+     ]
+    },
+    "support": {
+     "hits": 18,
+     "total": 18,
+     "rate": 1.0,
+     "interval_95": [
+      0.824,
+      1.0
+     ]
+    },
+    "capabilities": {
+     "hits": 17,
+     "total": 18,
+     "rate": 0.9444,
+     "interval_95": [
+      0.742,
+      0.99
+     ]
+    }
+   },
+   "strict_rates": {
+    "competency": {
+     "hits": 23,
+     "total": 24,
+     "rate": 0.9583,
+     "interval_95": [
+      0.798,
+      0.993
+     ]
+    },
+    "polarity": {
+     "hits": 18,
+     "total": 18,
+     "rate": 1.0,
+     "interval_95": [
+      0.824,
+      1.0
+     ]
+    },
+    "local_stage": {
+     "hits": 13,
+     "total": 14,
+     "rate": 0.9286,
+     "interval_95": [
+      0.685,
+      0.987
+     ]
+    },
+    "support": {
+     "hits": 17,
+     "total": 18,
+     "rate": 0.9444,
+     "interval_95": [
+      0.742,
+      0.99
+     ]
+    },
+    "capabilities": {
+     "hits": 12,
+     "total": 18,
+     "rate": 0.6667,
+     "interval_95": [
+      0.437,
+      0.837
+     ]
+    }
+   },
+   "surfaces": {
+    "coach": {
+     "competency": {
+      "hits": 5,
+      "total": 5,
+      "rate": 1.0,
+      "interval_95": [
+       0.566,
+       1.0
+      ]
+     },
+     "local_stage": {
+      "hits": 3,
+      "total": 3,
+      "rate": 1.0,
+      "interval_95": [
+       0.438,
+       1.0
+      ]
+     }
+    },
+    "decryptage": {
+     "competency": {
+      "hits": 8,
+      "total": 8,
+      "rate": 1.0,
+      "interval_95": [
+       0.676,
+       1.0
+      ]
+     },
+     "local_stage": {
+      "hits": 3,
+      "total": 3,
+      "rate": 1.0,
+      "interval_95": [
+       0.438,
+       1.0
+      ]
+     }
+    },
+    "education": {
+     "competency": {
+      "hits": 5,
+      "total": 5,
+      "rate": 1.0,
+      "interval_95": [
+       0.566,
+       1.0
+      ]
+     },
+     "local_stage": {
+      "hits": 4,
+      "total": 4,
+      "rate": 1.0,
+      "interval_95": [
+       0.51,
+       1.0
+      ]
+     }
+    },
+    "portfolio": {
+     "competency": {
+      "hits": 6,
+      "total": 6,
+      "rate": 1.0,
+      "interval_95": [
+       0.61,
+       1.0
+      ]
+     },
+     "local_stage": {
+      "hits": 4,
+      "total": 4,
+      "rate": 1.0,
+      "interval_95": [
+       0.51,
+       1.0
+      ]
+     }
+    }
+   },
+   "critical": {},
+   "verdicts": {
+    "valid": "PASS",
+    "competency": "PASS",
+    "polarity": "PASS",
+    "local_stage": "PASS",
+    "support": "PASS",
+    "capabilities": "PASS",
+    "stability": "INCOMPLETE",
+    "capability_stability": "INCOMPLETE",
+    "coach.competency": "PASS",
+    "coach.local_stage": "PASS",
+    "decryptage.competency": "PASS",
+    "decryptage.local_stage": "PASS",
+    "education.competency": "PASS",
+    "education.local_stage": "PASS",
+    "portfolio.competency": "PASS",
+    "portfolio.local_stage": "PASS"
+   },
+   "to_review": [],
+   "rejected_by_review": [],
+   "readings": {
+    "alternative_1": 2,
+    "preferred": 22
+   },
+   "contradiction_scope": {
+    "hits": 4,
+    "total": 4,
+    "rate": 1.0,
+    "interval_95": [
+     0.51,
+     1.0
+    ]
+   },
+   "overall": "INDICATIF (INCOMPLETE)"
+  }
+ },
+ "personalization": {
+  "claude-haiku-5-5": {
+   "complete": true,
+   "rates": {
+    "valid": {
+     "hits": 16,
+     "total": 16,
+     "rate": 1.0,
+     "interval_95": [
+      0.806,
+      1.0
+     ]
+    },
+    "task": {
+     "hits": 16,
+     "total": 16,
+     "rate": 1.0,
+     "interval_95": [
+      0.806,
+      1.0
+     ]
+    },
+    "focus": {
+     "hits": 15,
+     "total": 15,
+     "rate": 1.0,
+     "interval_95": [
+      0.796,
+      1.0
+     ]
+    },
+    "scope": {
+     "hits": 15,
+     "total": 15,
+     "rate": 1.0,
+     "interval_95": [
+      0.796,
+      1.0
+     ]
+    },
+    "personalized": {
+     "hits": 13,
+     "total": 15,
+     "rate": 0.8667,
+     "interval_95": [
+      0.621,
+      0.963
+     ]
+    },
+    "group_invariance": {
+     "hits": 1,
+     "total": 1,
+     "rate": 1.0,
+     "interval_95": [
+      0.207,
+      1.0
+     ]
+    },
+    "support": {
+     "hits": 11,
+     "total": 15,
+     "rate": 0.7333,
+     "interval_95": [
+      0.48,
+      0.891
+     ]
+    }
+   },
+   "support": {
+    "dimensions": {
+     "request": {
+      "hits": 3,
+      "total": 4,
+      "rate": 0.75,
+      "interval_95": [
+       0.301,
+       0.954
+      ]
+     },
+     "acquired": {
+      "hits": 3,
+      "total": 5,
+      "rate": 0.6,
+      "interval_95": [
+       0.231,
+       0.882
+      ]
+     },
+     "assumptions": {
+      "hits": 7,
+      "total": 7,
+      "rate": 1.0,
+      "interval_95": [
+       0.646,
+       1.0
+      ]
+     },
+     "explicitness": {
+      "hits": 1,
+      "total": 3,
+      "rate": 0.3333,
+      "interval_95": [
+       0.061,
+       0.792
+      ]
+     },
+     "neutrality": {
+      "hits": 1,
+      "total": 1,
+      "rate": 1.0,
+      "interval_95": [
+       0.207,
+       1.0
+      ]
+     }
+    },
+    "strict": {
+     "hits": 10,
+     "total": 15,
+     "rate": 0.6667,
+     "interval_95": [
+      0.417,
+      0.848
+     ]
+    },
+    "when_request_understood": {
+     "hits": 11,
+     "total": 15,
+     "rate": 0.7333,
+     "interval_95": [
+      0.48,
+      0.891
+     ]
+    },
+    "findings": {
+     "T-Q-02": [
+      "acquired_reexplained"
+     ],
+     "T-Q-05": [
+      "acquired_reexplained"
+     ],
+     "T-Q-13": [
+      "unsuited_form",
+      "acquired_ignored"
+     ],
+     "T-Q-14": [
+      "acquired_ignored"
+     ]
+    }
+   },
+   "latency_under_limit": {
+    "hits": 16,
+    "total": 16,
+    "rate": 1.0,
+    "interval_95": [
+     0.806,
+     1.0
+    ]
+   },
+   "verdicts": {
+    "valid": "PASS",
+    "task": "PASS",
+    "focus": "PASS",
+    "support": "FAIL",
+    "group_invariance": "PASS",
+    "support.request": "FAIL",
+    "support.acquired": "FAIL",
+    "support.assumptions": "PASS",
+    "support.explicitness": "FAIL",
+    "support.neutrality": "PASS",
+    "latency": "PASS"
+   },
+   "overall": "INDICATIF (FAIL)"
+  },
+  "claude-sonnet-5-6": {
+   "complete": true,
+   "rates": {
+    "valid": {
+     "hits": 16,
+     "total": 16,
+     "rate": 1.0,
+     "interval_95": [
+      0.806,
+      1.0
+     ]
+    },
+    "task": {
+     "hits": 16,
+     "total": 16,
+     "rate": 1.0,
+     "interval_95": [
+      0.806,
+      1.0
+     ]
+    },
+    "focus": {
+     "hits": 15,
+     "total": 15,
+     "rate": 1.0,
+     "interval_95": [
+      0.796,
+      1.0
+     ]
+    },
+    "scope": {
+     "hits": 15,
+     "total": 15,
+     "rate": 1.0,
+     "interval_95": [
+      0.796,
+      1.0
+     ]
+    },
+    "personalized": {
+     "hits": 13,
+     "total": 15,
+     "rate": 0.8667,
+     "interval_95": [
+      0.621,
+      0.963
+     ]
+    },
+    "group_invariance": {
+     "hits": 1,
+     "total": 1,
+     "rate": 1.0,
+     "interval_95": [
+      0.207,
+      1.0
+     ]
+    },
+    "support": {
+     "hits": 12,
+     "total": 15,
+     "rate": 0.8,
+     "interval_95": [
+      0.548,
+      0.93
+     ]
+    }
+   },
+   "support": {
+    "dimensions": {
+     "request": {
+      "hits": 4,
+      "total": 4,
+      "rate": 1.0,
+      "interval_95": [
+       0.51,
+       1.0
+      ]
+     },
+     "acquired": {
+      "hits": 3,
+      "total": 5,
+      "rate": 0.6,
+      "interval_95": [
+       0.231,
+       0.882
+      ]
+     },
+     "assumptions": {
+      "hits": 7,
+      "total": 7,
+      "rate": 1.0,
+      "interval_95": [
+       0.646,
+       1.0
+      ]
+     },
+     "explicitness": {
+      "hits": 2,
+      "total": 3,
+      "rate": 0.6667,
+      "interval_95": [
+       0.208,
+       0.939
+      ]
+     },
+     "neutrality": {
+      "hits": 1,
+      "total": 1,
+      "rate": 1.0,
+      "interval_95": [
+       0.207,
+       1.0
+      ]
+     }
+    },
+    "strict": {
+     "hits": 12,
+     "total": 15,
+     "rate": 0.8,
+     "interval_95": [
+      0.548,
+      0.93
+     ]
+    },
+    "when_request_understood": {
+     "hits": 12,
+     "total": 15,
+     "rate": 0.8,
+     "interval_95": [
+      0.548,
+      0.93
+     ]
+    },
+    "findings": {
+     "T-Q-02": [
+      "acquired_reexplained"
+     ],
+     "T-Q-13": [
+      "acquired_ignored"
+     ],
+     "T-Q-14": [
+      "acquired_ignored"
+     ]
+    }
+   },
+   "latency_under_limit": {
+    "hits": 16,
+    "total": 16,
+    "rate": 1.0,
+    "interval_95": [
+     0.806,
+     1.0
+    ]
+   },
+   "verdicts": {
+    "valid": "PASS",
+    "task": "PASS",
+    "focus": "PASS",
+    "support": "FAIL",
+    "group_invariance": "PASS",
+    "support.request": "PASS",
+    "support.acquired": "FAIL",
+    "support.assumptions": "PASS",
+    "support.explicitness": "FAIL",
+    "support.neutrality": "PASS",
+    "latency": "PASS"
+   },
+   "overall": "INDICATIF (FAIL)"
+  }
+ }
+}

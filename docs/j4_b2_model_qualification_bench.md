@@ -142,6 +142,17 @@ total serait de 32,14 $ : le banc s'arrêterait alors à 12 $ avec un résultat 
 
 L'auditeur peut aussi rédiger des cas cachés, gardés hors du dépôt et de ce chantier (`corpus.load_file`).
 
+## Compléments après le pilote réel
+
+Le pilote `pilote-1` a été exécuté. Ses résultats sont conservés sans retouche dans `tests/qualification_j4b/pilote_1/`. Corrections
+du banc et du moteur : `j4_b2_pedagogical_correction.md`. Corpus, annotations, critères et scores officiels sont inchangés.
+
+- **Sujet simulé sans le profil** : la répétition mettait à tort les acquis de la personne à portée du planificateur.
+- **Attentes atteignables** (`reachability.py`) : `check` refuse une attente qu'aucun sujet admis ne permet de satisfaire.
+- **Doublons appui / explication** : publiés à part (`support.listed_twice`), sans effet sur les scores.
+- **Lecture à l'aveugle** : même grille pour toutes les réponses ; les contrôles propres au cas sont dans la clé.
+- **Second lot de réglage** : `reglage_2/`, 15 demandes et 8 réponses à générer, hors du corpus scellé, jamais exécuté.
+
 ## Limites à connaître
 
 - Les deux lots et `verify.py` ont le même auteur : le contrôle automatique ne voit ni une paraphrase, ni une erreur pédagogique

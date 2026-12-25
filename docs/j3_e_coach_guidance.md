@@ -187,9 +187,9 @@ Dans Chromium, sur une autre base fraîche : `up`, `pedagogy`, puis `coach-brows
 
 - **Documents de référence absents.** `Oryx_Coach_Systeme_Preuve_FINAL` et `Oryx_Systeme_Preuve_Transversal_FINAL` ne
   sont pas dans le dépôt. Seules les règles reprises dans la demande J3-E ont été appliquées.
-- **Vente trop binaire, dette toujours présente.** `core/coach_engine.py` dit « VENDRE → la thèse est-elle cassée, oui
-  ou non ». Réduire, une thèse partiellement affaiblie, le poids de la position ou un besoin de liquidité n'y ont pas
-  de place. Non corrigé ici.
+- **Vente trop binaire : corrigé en J4-B2** (`docs/j4_b2_pedagogical_correction.md`). `core/coach_engine.py` ne demande plus
+  si la thèse est « cassée, oui ou non », mais ce qui a changé dans la thèse, la valorisation, le risque ou le rôle de la
+  position.
 - **Une compétence principale, règle non transversale.** Le contrat commun de Décrypter et d'Éducation admet toujours
   plusieurs compétences principales. L'aligner changerait des évaluations validées.
 - **« Application » sur un seul raisonnement.** Le moteur l'accorde à Alice pour C11 sur un unique événement ; il

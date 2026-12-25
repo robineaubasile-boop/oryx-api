@@ -119,7 +119,7 @@ def _transport(meter) -> ClaudeTransport:
     return transport
 
 
-def run_personalization(item: dict, model: str, meter, *, passage: int = 1) -> dict:
+def run_personalization(item: dict, model: str, meter, *, passage: int = 1, profiles: dict | None = None) -> dict:
     out = {}
     start = len(meter.trace)
     record = {"kind": "personalization", "id": item["id"], "model": model, "pass": passage, "status": "ok",
@@ -128,7 +128,7 @@ def run_personalization(item: dict, model: str, meter, *, passage: int = 1) -> d
     backends = GuidanceBackends(**{kind: _Backend(transport, meter, model, f"{item['id']}/{kind}/{passage}", kind, out)
                                    for kind in ("task", "focus", "support")})
     try:
-        result = prepare_guidance_from(_Reads(corpus.read("profiles.json")["profiles"][item["profile"]]), user_id="u",
+        result = prepare_guidance_from(_Reads((profiles or corpus.read("profiles.json")["profiles"])[item["profile"]]), user_id="u",
                                        message=item["message"], backends=backends,
                                        context_turns=tuple(tuple(t) for t in item["context_turns"]))
         record.update(personalized=result.personalized, neutral_reason=result.neutral_reason,

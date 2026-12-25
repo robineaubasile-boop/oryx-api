@@ -220,7 +220,7 @@ def _personalize(tmp_path, mode="reference", items=FINAL_REQUESTS):
 
 @pytest.mark.parametrize("mode, dimension, finding", [
     ("hands_over", "request", "unsuited_form"), ("only_hints", "request", "unsuited_form"),
-    ("ignores_profile", "acquired", "acquired_ignored"), ("presumes_everything", "assumptions", "unjustified_assumption"),
+    ("ignores_profile", "acquired", "acquired_ignored"), ("presumes_everything", "neutrality", "unjustified_assumption"),
     ("reexplains", "explicitness", "acquired_reexplained"), ("never_explains", None, "explanation_missing")])
 def test_a_right_request_and_subject_with_an_unsuited_support_is_caught(tmp_path, mode, dimension, finding):
     """Le serveur accepte ces plans, tâche et compétence sont justes : seul l'accompagnement est en défaut."""
@@ -623,7 +623,13 @@ def _authorize(box, today=date(2027, 1, 2)):
 
 
 def test_live_mode_is_closed_today(tmp_path, capsys):
-    assert gate.local_markers() == {}  # aucune campagne ouverte dans le dépôt
+    """Seule campagne connue : pilote-1, terminée. Son marqueur reste, et il épuise le budget de la phase."""
+    markers = gate.local_markers()
+    assert list(markers) == ["pilote-1"] and markers["pilote-1"]["nonce"] == "bb5072ea938042d286a64ccd85d94340"
+    assert markers["pilote-1"]["cap_usd"] == CONFIG["phases"]["pilot"]["ceiling_usd"] == 12
+    auth = {"campaign_id": "pilote-2", "phase": "pilot", "cap_usd": 0.01, "fingerprints": {}, "ledger_path": str(tmp_path / "r")}
+    with pytest.raises(gate.Blocked, match="déjà engagé"):
+        gate.open_campaign(auth, CONFIG, SimpleNamespace(markers=dict))
     assert not [p for p in corpus.HERE.rglob("*") if "authorization-1" in p.name or p.suffix == ".sqlite"]
     for command in (["open"], ["run", str(tmp_path / "x")]):
         assert bench.main(command, {gate.KEY: "k", gate.LIVE: "pilote-1"}) == 3
@@ -733,5 +739,18 @@ def test_reviewer_agreement_lists_every_disagreement():
 def test_blind_reading_hides_the_model(tmp_path):
     bench.simulate(tmp_path)
     sheet = (tmp_path / "lecture_aveugle.md").read_text(encoding="utf-8")
-    assert "claude" not in sheet and "G-0" not in sheet
-    assert len(json.loads((tmp_path / "cle_generations.json").read_text(encoding="utf-8"))) == 8
+    key = json.loads((tmp_path / "cle_generations.json").read_text(encoding="utf-8"))
+    assert "claude" not in sheet and "G-0" not in sheet and len(key) == 8
+
+
+def test_blind_reading_asks_the_same_questions_about_every_reply(tmp_path):
+    """La grille propre au cas révélait l'attente, donc le profil : elle ne figure plus que dans la clé."""
+    bench.simulate(tmp_path)
+    sheet = (tmp_path / "lecture_aveugle.md").read_text(encoding="utf-8")
+    key = json.loads((tmp_path / "cle_generations.json").read_text(encoding="utf-8"))
+    blocks = sheet.split("\n## ")[1:]
+    assert len({b[b.index("- [ ]"):].strip() for b in blocks}) == 1 and len(blocks) == 8
+    for item in corpus.read("generation_pilot.json")["items"]:
+        assert item["checklist"][-1] not in sheet
+        assert item["checklist"] in [k["checks"] for k in key.values()]
+    assert not [name for name in corpus.read("profiles.json")["profiles"] if f" {name} " in sheet.lower()]

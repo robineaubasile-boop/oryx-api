@@ -21,7 +21,7 @@ import uuid
 from datetime import date, timedelta
 from pathlib import Path
 
-from tests.qualification_j4b import corpus, gate, ledger, oracle, runner, scoring, sheets
+from tests.qualification_j4b import corpus, gate, ledger, oracle, reachability, runner, scoring, sheets
 from tests.qualification_j4b.meter import MeteredClient, cost
 
 CONFIG = json.loads((corpus.HERE / "config.json").read_text(encoding="utf-8"))
@@ -33,6 +33,12 @@ def check() -> list:
     for lot in (corpus.TUNING, corpus.FINAL):
         corpus.check_evaluation(corpus.load("evaluation", lot, offline_control=True))
         corpus.check_personalization(corpus.load("personalization", lot, offline_control=True))
+        problems += [f"attente impossible à satisfaire : {name}" for name in reachability.report(
+            corpus.load("personalization", lot, offline_control=True))[reachability.NEVER]]
+    second = corpus.second_lot()
+    corpus.check_personalization(second["items"], second["profiles"])
+    problems += [f"attente impossible à satisfaire : {name}" for name in reachability.report(
+        second["items"], profiles=second["profiles"])[reachability.NEVER]]
     problems += [f"{name} : {values[:5]}" for name, values in corpus.separation_report().items()]
     if not corpus.MANIFEST.is_file() or json.loads(corpus.MANIFEST.read_text(encoding="utf-8"))["sealed"] != sealed():
         problems.append("corpus ou critères modifiés depuis le scellement (freeze)")
@@ -99,7 +105,7 @@ def finish(folder: Path, book, client, phase: dict) -> dict:
         for line in report[part].values():
             line["overall"] = f"INDICATIF ({line['overall']})"
     export = {"lot": phase["lot"], "cap": book.cap, "committed": book.committed(), "calls": book.export(), "records": records}
-    sheet, key = sheets.generation_sheet(records, corpus.read("generation_pilot.json")["items"])
+    sheet, key = sheets.generation_sheet(records, corpus.read("generation_pilot.json")["items"], requests)
     for name, data in (("rapport.json", report), ("export.json", export), ("cle_generations.json", key)):
         (folder / name).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     (folder / "lecture_aveugle.md").write_text(sheet, encoding="utf-8")
