@@ -88,3 +88,12 @@ Artefacts conservés 90 jours, à télécharger dès la fin :
 Recalcul par l'auditeur : `python -I tests/qualification_j4b/verify.py export.json rapport.json`.
 
 Après le pilote : supprimer le secret et révoquer la clé.
+
+Le marqueur poussé fera alors échouer `test_live_mode_is_closed_today` dans la CI de la branche : ce test atteste qu'aucune
+campagne n'est ouverte. L'adapter après l'audit, sans jamais supprimer le marqueur.
+
+## 6. Démonstration sans clé
+
+*Run workflow* sur la branche dédiée, `mode` = `repetition`, `campagne` = `repetition-1` : run vert, deux artefacts
+`j4b2-repetition-*`, un commit « campagne repetition-1 engagée » sur la branche, aucun déploiement. Le même lancement une
+seconde fois doit être **rouge** à l'étape « Ouverture ».

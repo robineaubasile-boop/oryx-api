@@ -150,11 +150,14 @@ def test_the_template_alone_authorizes_nothing(sandbox):  # noqa: F811
         _authorize(sandbox)
 
 
-def test_the_rehearsal_refuses_a_real_key_and_shares_nothing_with_the_real_budget(capsys):
+def test_the_rehearsal_refuses_a_real_key_and_shares_nothing_with_the_real_budget(capsys, monkeypatch, tmp_path):
     assert bench.main(["repetition", "preflight"], {gate.KEY: "sk-ant-x"}) == 3
     assert "jamais de vraie clé" in capsys.readouterr().out
     assert gate.CAMPAIGNS == corpus.HERE / "campaigns" and gate.REHEARSALS.parent == gate.CAMPAIGNS
-    assert gate.local_markers() == {}  # les marqueurs de répétition ne sont pas des campagnes
+    monkeypatch.setattr(gate, "CAMPAIGNS", tmp_path)
+    (tmp_path / "repetition").mkdir()
+    (tmp_path / "repetition/repetition-1.json").write_text("{}", encoding="utf-8")
+    assert gate.local_markers() == {}  # un marqueur de répétition n'est pas une campagne
 
 
 def test_the_workflow_and_the_dependencies_are_part_of_what_is_authorized(monkeypatch, tmp_path):
