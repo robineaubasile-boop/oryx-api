@@ -1,0 +1,13 @@
+{
+ "schema": "j4b-campaign-1",
+ "campaign_id": "repetition-requalification-1",
+ "phase": "requalification",
+ "cap_usd": 5,
+ "nonce": "ce80d95d1dc4451b8a468d887d4f178e",
+ "fingerprints": {
+  "corpus": "c0ef9070a3a21e8408bbbc5ea51950c54861f411fff1595daa77e8f413854f92",
+  "criteria": "b94c734084d2fb529fdb348c155df9b89e899347d8aa73593ae98736be8cbb71",
+  "bench": "02a53c602095d74e9e070387a20d5ddf38ab4b88608d47949ee15d988be7503a",
+  "pipeline": "7b1ab8932d0bb839d72e587aa5ddd156fca0fbbdd41941f2627132522ab8369f"
+ }
+}
