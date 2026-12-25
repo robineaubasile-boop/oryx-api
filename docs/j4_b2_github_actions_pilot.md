@@ -3,6 +3,9 @@
 Le pilote réel `pilote-1` a eu lieu ; aucune autre campagne n'est autorisée. Ce document décrit le dispositif et ce que le fondateur doit configurer.
 Banc et critères : `j4_b2_model_qualification_bench.md`.
 
+**Mise à jour J4-B2-R** : le dispositif sert désormais à la requalification. Le mode `pilote` est remplacé par `requalification`, avec sa phase,
+son plafond de 5 $ et un artefact de lecture à part. Lancement : `j4_b2_requalification.md`. Le reste de ce document décrit le pilote tel qu'il a eu lieu.
+
 Branche dédiée : `claude/hopeful-brahmagupta-tswuhl`. **À ne pas fusionner dans `main`** (jobs `j4b2-*` de `ci.yml`).
 
 ## 1. Fonctionnement

@@ -151,7 +151,8 @@ du banc et du moteur : `j4_b2_pedagogical_correction.md`. Corpus, annotations, c
 - **Attentes atteignables** (`reachability.py`) : `check` refuse une attente qu'aucun sujet admis ne permet de satisfaire.
 - **Doublons appui / explication** : publiés à part (`support.listed_twice`), sans effet sur les scores.
 - **Lecture à l'aveugle** : même grille pour toutes les réponses ; les contrôles propres au cas sont dans la clé.
-- **Second lot de réglage** : `reglage_2/`, 15 demandes et 8 réponses à générer, hors du corpus scellé, jamais exécuté.
+- **Second lot de réglage** : `reglage_2/`, 15 demandes et 9 réponses à générer, hors du corpus scellé, jamais exécuté.
+- **Notation de l'indice corrigée** et phase de requalification : `j4_b2_requalification.md`.
 
 ## Limites à connaître
 

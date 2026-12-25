@@ -33,7 +33,24 @@
    "evaluators": ["claude-opus-5-5", "claude-sonnet-5-6"],
    "classifiers": ["claude-haiku-5-5", "claude-sonnet-5-6"],
    "generators": ["claude-sonnet-5-6"]
+  },
+  "requalification": {
+   "ceiling_usd": 5,
+   "max_calls": 420,
+   "max_attempts_per_call": 2,
+   "max_consecutive_failures": 3,
+   "lot": "tuning",
+   "passes": {"claude-haiku-5-5": 3, "claude-sonnet-5-6": 1},
+   "evaluators": [],
+   "classifiers": ["claude-haiku-5-5", "claude-sonnet-5-6"],
+   "generators": ["claude-sonnet-5-6"]
   }
+ },
+ "measured": {
+  "note": "Coûts mesurés par pilote-1, en dollars. growth_percent : allongement du prompt de support depuis le pilote.",
+  "classifiers_per_request": {"claude-haiku-5-5": 0.0040, "claude-sonnet-5-6": 0.0762},
+  "generation": 0.021,
+  "growth_percent": 13
  },
  "estimate_tokens": {
   "note": "Hypothèses de J4-B1, à remplacer par les mesures du pilote.",

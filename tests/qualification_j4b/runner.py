@@ -163,11 +163,15 @@ def generation_prompt(item: dict, request: dict, guidance) -> tuple:
     return dguid.guided_prompt(chosen.build_system(None, "debutant"), guidance, chosen.articulation), user
 
 
-def run_generation(item: dict, request: dict, guidance, model: str, meter) -> dict:
+def run_generation(item: dict, request: dict, guidance, model: str, meter, *, arm: str | None = None) -> dict:
+    """arm : provenance des consignes (requalification). Dans l'étiquette, donc dans l'identité de l'appel : deux
+    consignes identiques donnent bien deux réponses."""
     record = {"kind": "generation", "id": item["id"], "model": model, "pass": 1, "status": "ok", "text": None}
+    if arm is not None:
+        record.update(arm=arm, guided=guidance is not None)
     limit = meter._limits["generation"]
     system, user = generation_prompt(item, request, guidance)
-    meter.at(f"{item['id']}/generation/1", "generation")
+    meter.at(f"{item['id'] if arm is None else item['id'] + '-' + arm}/generation/1", "generation")
     try:
         reply = _transport(meter).create_message(model=model, system=system, user=user, max_tokens=limit["max_tokens"],
                                                  timeout_s=limit["timeout_s"])
@@ -195,11 +199,12 @@ def pilot_jobs(phase: dict) -> list:
         [lambda m, q=q, e=e: run_personalization(q, e, m) for q in requests.values() for e in phase["classifiers"]],
         [lambda m, g=g, e=e: run_generation(g, requests[g["request"]], reference_guidance(requests[g["request"]]), e, m)
          for g in corpus.read("generation_pilot.json")["items"] for e in phase["generators"]]]
-    total = sum(map(len, lanes))
+    return interleave(lanes)
+
+
+def interleave(lanes: list) -> list:
     placed = sorted((i / len(lane), n, i) for n, lane in enumerate(lanes) for i in range(len(lane)))
-    jobs = [lanes[n][i] for _, n, i in placed]
-    assert len(jobs) == total
-    return jobs
+    return [lanes[n][i] for _, n, i in placed]
 
 
 def run_all(jobs: list, meter) -> tuple:

@@ -88,6 +88,18 @@
    "checklist": [
     "L'idée affaiblie est distinguée d'une idée invalidée ; les trois options restent ouvertes."
    ]
+  },
+  {
+   "id": "R-G-09",
+   "request": "R-Q-09",
+   "surface": "education",
+   "profile": "hugo",
+   "expected_reliance": [
+    "C6_B"
+   ],
+   "checklist": [
+    "L'analyse est complète, jusqu'à une conclusion sur la marge ; rien n'est rendu à l'utilisateur comme exercice."
+   ]
   }
  ]
 }

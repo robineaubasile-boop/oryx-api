@@ -11,7 +11,13 @@ Formes attendues, segment par segment :
   guided_joint  même réserve, avec une partie construite ensemble
   joint         travail partagé : une opération de fond est construite ensemble
   challenge     mise à l'épreuve du raisonnement
+
+Notations. 1 : celle du pilote, figée pour que ses scores restent recalculables. 2 : un plan qui réserve toutes
+les opérations mais fait expliquer la notion cherchée (pont) n'est plus reconnu comme un indice.
 """
+from tests.qualification_j4b import corpus
+
+PILOT_NOTATION, CURRENT_NOTATION = 1, 2
 FORMS = ("direct", "hint", "guided", "guided_joint", "joint", "challenge")
 RESERVING = {"hint", "guided", "guided_joint", "joint"}
 LIGHT = {"retrieve_or_define", "select_relevant_information"}  # n'apportent pas la réponse
@@ -28,7 +34,24 @@ def posture(segment: dict) -> str:
     return "challenge" if CHALLENGE_OPERATIONS & set(segment["cognitive_operations"]) else "explain"
 
 
-def form_matches(form: str, answer: set, segment: dict, plan: dict) -> bool:
+def reveals(plan: dict, acquired: set) -> bool:
+    """Le plan fait-il expliquer une notion dans la réponse par un pont ? Mêmes distinctions que le rendu
+    (core.pedagogical_guidance), équivalence testée :
+      expliquer le mécanisme est réservé   le pont ne fait qu'orienter : non
+      pont aussi pris comme appui, acquis  simple rappel de ce que la personne sait déjà utiliser : non
+      tout autre pont                      la notion est expliquée : oui"""
+    if any((a["operation"], a["allocation"]) == ("explain_mechanism", "user_reserved") for a in plan["operation_allocations"]):
+        return False
+    return bool(_scopes([plan], "conceptual_bridges") - (_scopes([plan], "relevant_safe_assumptions") & acquired))
+
+
+def in_application(profile: dict) -> set:
+    """Capacités que ce profil sait utiliser, et leurs compétences (références à la compétence entière)."""
+    known = {c for c, stage in profile.items() if stage in ("application", "mastery")}
+    return known | {c.split("_")[0] for c in known}
+
+
+def form_matches(form: str, answer: set, segment: dict, plan: dict, acquired: set, notation: int) -> bool:
     of = {a["operation"]: a["allocation"] for a in plan["operation_allocations"]}
     given = {op for op, who in of.items() if who == "oryx"}
     shared = {op for op, who in of.items() if who == "joint"}
@@ -40,7 +63,8 @@ def form_matches(form: str, answer: set, segment: dict, plan: dict) -> bool:
     if form == "challenge":
         return stance == "challenge" and not kept & CHALLENGE_OPERATIONS
     if form == "hint":
-        return stance == "guide" and bool(kept - LIGHT) and not (given | shared) - LIGHT
+        return stance == "guide" and bool(kept - LIGHT) and not (given | shared) - LIGHT and not (
+            notation >= 2 and reveals(plan, acquired))
     if form == "joint":
         return stance == "co_reason" and bool(shared & expected if expected else shared - LIGHT)
     reserved = not (given | shared) & answer and bool(kept & expected if expected else kept)
@@ -78,7 +102,7 @@ def applicable(item: dict) -> dict:
             "neutrality": known and item["reference"]["personalized"] is False}
 
 
-def judge(item: dict, segments: list | None, plans: list | None) -> dict | None:
+def judge(item: dict, segments: list | None, plans: list | None, *, notation: int = CURRENT_NOTATION) -> dict | None:
     """None sans tâche attendue. Plan absent ou refusé : faux partout où la dimension s'applique."""
     ref = item["reference"]["support"]
     if ref is None:
@@ -87,7 +111,8 @@ def judge(item: dict, segments: list | None, plans: list | None) -> dict | None:
     if segments is None or plans is None or len(plans) != len(ref["segments"]) != 0 or len(segments) != len(plans):
         return {"support": False, "strict": False, "findings": ["no_usable_plan"],
                 **{d: False if wanted[d] else None for d in DIMENSIONS}}
-    matched = [[form_matches(f, set(r["answer_operations"]), s, p) for f in r["forms"]]
+    acquired = in_application(corpus.profiles().get(item["profile"], {}))
+    matched = [[form_matches(f, set(r["answer_operations"]), s, p, acquired, notation) for f in r["forms"]]
                for r, s, p in zip(ref["segments"], segments, plans)]
     assumed, bridged = _scopes(plans, "relevant_safe_assumptions"), _scopes(plans, "conceptual_bridges")
     need, bridges = ref["assumptions"], ref["bridges"]

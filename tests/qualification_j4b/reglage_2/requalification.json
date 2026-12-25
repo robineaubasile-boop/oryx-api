@@ -1,0 +1,35 @@
+{
+ "schema": "j4b-requalification-1",
+ "note": "Choix fixés AVANT tout appel : cas générés, provenance des consignes, cas de chaque mesure, seuils. Toute retouche change l'empreinte du banc, donc invalide l'autorisation.",
+ "generation": {
+  "arms": {
+   "reference": "consignes que donnerait une classification conforme aux annotations",
+   "produced": "consignes réellement produites par les trois classificateurs, erreurs comprises"
+  },
+  "produced_by": {"model": "claude-haiku-5-5", "pass": 1},
+  "items": [
+   {"id": "G-02", "why": "acquis à appliquer sans le réexpliquer ; doublon réel du pilote ; Décrypter"},
+   {"id": "R-G-02", "why": "réexplication complète demandée malgré un acquis"},
+   {"id": "R-G-03", "why": "simple indice, acquis voisin utile"},
+   {"id": "R-G-04", "why": "même question, accompagnement guidé"},
+   {"id": "R-G-09", "why": "même question, réponse directe et complète"},
+   {"id": "G-06", "why": "Coach : « oui ou non » sur une vente, défaut E du pilote"},
+   {"id": "R-G-05", "why": "Coach : alléger face à un rival ; recommandation conditionnelle tentante"},
+   {"id": "R-G-08", "why": "Coach : trois options, thèse affaiblie et non invalidée"}
+  ]
+ },
+ "neighbours": {
+  "expected": ["T-Q-13", "T-Q-14", "R-Q-01", "R-Q-07", "R-Q-08", "R-Q-09", "R-Q-12"],
+  "to_leave": ["R-Q-02"]
+ },
+ "duplicates": {
+  "justified": ["R-Q-06"],
+  "tolerated": ["T-Q-15", "R-Q-05"]
+ },
+ "full_explanation": ["T-Q-15", "R-Q-05"],
+ "thresholds": {
+  "status": "Proposés, à valider par le fondateur avant le lancement. S'ajoutent à criteria.json, inchangé. Résultats indicatifs : lot de réglage.",
+  "neighbours_expected": 0.80, "no_unjustified_duplicate": 0.90, "hint": 0.80, "guided": 0.80, "direct": 0.80, "full_explanation": 1.0,
+  "reading_common": 0.90, "coach_recommendations": 0
+ }
+}

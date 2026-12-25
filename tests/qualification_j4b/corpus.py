@@ -57,10 +57,18 @@ def read(name: str) -> dict:
 
 
 def second_lot() -> dict:
-    """Second lot de réglage : {items, profiles, generation}. Aucune phase de la configuration ne l'exécute."""
+    """Second lot de réglage : {items, profiles, generation}. Seule la phase de requalification l'exécute."""
     path = SECOND / "personalization.json"
     return {"items": load_file(path, "personalization", TUNING), "generation": load_file(
         SECOND / "generation.json", "generation", TUNING), "profiles": json.loads(path.read_text(encoding="utf-8"))["profiles"]}
+
+
+def profiles() -> dict:
+    """Profils synthétiques des deux lots de réglage et du lot final, réunis ; aucun nom ne désigne deux profils."""
+    first, second = read("profiles.json")["profiles"], second_lot()["profiles"]
+    if any(first[name] != second[name] for name in set(first) & set(second)):
+        raise CorpusError("même nom pour deux profils différents")
+    return {**first, **second}
 
 
 # --------------------------------------------------------------------------

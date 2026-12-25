@@ -23,6 +23,7 @@ CAMPAIGNS = corpus.HERE / "campaigns"
 REHEARSALS = CAMPAIGNS / "repetition"  # marqueurs des répétitions sans clé : jamais lus par le mode réel
 REPOSITORY, ENVIRONMENT = "robineaubasile-boop/oryx-api", "j4b2-pilot"
 LIVE, AUTHORIZATION, KEY = "ORYX_QUALIF_LIVE", "ORYX_QUALIF_AUTHORIZATION", "ORYX_QUALIF_API_KEY"
+PHASE = "J4B_PHASE"  # phase que le workflow lance ; l'autorisation doit nommer la même
 FORBIDDEN_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "DATABASE_URL")
 AUTHORIZATION_KEYS = {"schema", "campaign_id", "phase", "cap_usd", "authorized_by", "authorized_on", "expires_on",
                       "console_limit_usd", "ledger_path", "branch", "fingerprints", "audit"}
@@ -76,7 +77,8 @@ def runner_reasons(env: dict, auth: dict) -> list:
         "branche différente de l'autorisation": env.get("GITHUB_REF") == f"refs/heads/{auth['branch']}",
         "relance d'une exécution : interdite": env.get("GITHUB_RUN_ATTEMPT") == "1",
         "registre hors du dossier temporaire du runner": bool(temporary)
-        and Path(auth["ledger_path"]).is_relative_to(temporary)}
+        and Path(auth["ledger_path"]).is_relative_to(temporary),
+        "phase différente de celle du workflow": env.get(PHASE) == auth["phase"]}
     return [message for message, ok in checks.items() if not ok]
 
 
@@ -92,11 +94,11 @@ def environment_reasons(settings: dict, policies: dict, branch: str) -> list:
     return [message for message, ok in checks.items() if not ok]
 
 
-def template(branch: str, *, campaign: str, ledger_path: str) -> dict:
+def template(branch: str, *, campaign: str, ledger_path: str, phase: str = "pilot", cap_usd: float = 12) -> dict:
     """Autorisation à compléter par le fondateur : les champs vides la rendent invalide."""
     current = corpus.fingerprints()
-    return {"schema": "j4b-authorization-1", "campaign_id": campaign, "phase": "pilot", "cap_usd": 12, "authorized_by": "",
-            "authorized_on": "", "expires_on": "", "console_limit_usd": 12, "ledger_path": ledger_path, "branch": branch,
+    return {"schema": "j4b-authorization-1", "campaign_id": campaign, "phase": phase, "cap_usd": cap_usd, "authorized_by": "",
+            "authorized_on": "", "expires_on": "", "console_limit_usd": cap_usd, "ledger_path": ledger_path, "branch": branch,
             "fingerprints": current,
             "audit": {"reviewer": "", "date": "", "verdict": "", "corpus": current["corpus"]}}
 
@@ -188,11 +190,11 @@ def real_sender(env: dict):
     return _real_client(env).messages.create
 
 
-def preflight(env: dict, config: dict, *, client=None) -> list:
+def preflight(env: dict, config: dict, *, phase: str = "pilot", client=None) -> list:
     """Clé et accès aux modèles, par des lectures sans génération ni tokens, AVANT d'engager la campagne :
     une clé mal copiée ne doit pas consommer l'unique budget."""
     client = client or _real_client(env)
-    phase = config["phases"]["pilot"]
+    phase = config["phases"][phase]
     models = sorted({*phase["evaluators"], *phase["classifiers"], *phase["generators"]})
     for model in models:
         try:

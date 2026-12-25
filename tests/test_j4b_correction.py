@@ -10,7 +10,7 @@ import pytest
 
 from core.adaptation_support import SUPPORT_POLICY_VERSION
 from core.pedagogical_guidance import GuidanceBackends, prepare_guidance_from
-from tests.qualification_j4b import corpus, gate, oracle, reachability, runner, scoring
+from tests.qualification_j4b import accompaniment, corpus, gate, oracle, reachability, runner, scoring
 from tests.test_guidance_accompaniment import EXPLAINED, LABEL, NEIGHBOUR_LIST, RECALLED, RELIED, section
 
 PILOT = corpus.HERE / "pilote_1"
@@ -64,7 +64,8 @@ def test_the_pilot_reference_is_the_published_one_and_its_annotations_have_not_m
 @pytest.mark.parametrize("model", [HAIKU, SONNET])
 def test_the_official_pilot_scores_are_recomputed_identically(model):
     official = json.loads((PILOT / "rapport.json").read_text(encoding="utf-8"))["personalization"][model]
-    again = scoring.report_personalization(list(REQUESTS.values()), [r for r in RECORDS if r["model"] == model])
+    again = scoring.report_personalization(list(REQUESTS.values()), [r for r in RECORDS if r["model"] == model],
+                                           notation=accompaniment.PILOT_NOTATION)
     twice = again["support"].pop("listed_twice")  # indicateur ajouté depuis, publié à part
     assert {**again, "overall": None} == {**official, "overall": None}
     assert twice.get("T-Q-07/1") == (["C12_B"] if model == HAIKU else None)
@@ -147,7 +148,7 @@ def test_the_detector_reports_an_impossible_expectation():
     assert reachability.reach(item) == {"assumptions": reachability.NEVER}
 
 
-def test_the_second_lot_is_sound_distinct_and_never_run_by_the_pilot():
+def test_the_second_lot_is_sound_and_distinct():
     corpus.check_personalization(SECOND["items"], SECOND["profiles"])
     assert reachability.report(SECOND["items"], profiles=SECOND["profiles"])[reachability.NEVER] == []
     known = {*REQUESTS, *(g["id"] for g in corpus.read("generation_pilot.json")["items"])}

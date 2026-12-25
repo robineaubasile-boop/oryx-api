@@ -117,6 +117,8 @@ Avec la notation inchangée, ces plans gardent leur score : Haiku 11/15, Sonnet 
 
 ## Requalification réelle proposée (non engagée)
 
+Proposition d'origine. Protocole retenu et procédure : `j4_b2_requalification.md`.
+
 | Travail | Passages | Coût estimé |
 |---|---|---|
 | Haiku, 31 demandes (16 + 15) | 3 | 0,45 $ |

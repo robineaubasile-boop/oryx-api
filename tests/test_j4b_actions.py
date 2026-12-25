@@ -13,7 +13,7 @@ from tests.test_j4b_qualification import CONFIG, IDENTITY, PHASE, _authorize, no
 
 BRANCH = "claude/hopeful-brahmagupta-tswuhl"
 JOBS = yaml.safe_load((corpus.REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
-REAL, REHEARSAL, LOCK = JOBS["j4b2-pilote"], JOBS["j4b2-repetition"], JOBS["j4b2-verrou"]
+REAL, REHEARSAL, LOCK = JOBS["j4b2-requalification"], JOBS["j4b2-repetition"], JOBS["j4b2-verrou"]
 
 
 # --------------------------------------------------------------------------
@@ -21,19 +21,20 @@ REAL, REHEARSAL, LOCK = JOBS["j4b2-pilote"], JOBS["j4b2-repetition"], JOBS["j4b2
 # --------------------------------------------------------------------------
 
 def test_the_pilot_jobs_only_start_by_hand_on_their_branch_and_on_the_first_attempt():
-    for job, mode in ((REAL, "pilote"), (LOCK, "pilote"), (REHEARSAL, "repetition")):
+    for job, mode in ((REAL, "requalification"), (LOCK, "requalification"), (REHEARSAL, "repetition")):
         assert job["if"].split(" && ") == [
             "github.event_name == 'workflow_dispatch'", f"inputs.mode == '{mode}'",
             "github.repository == 'robineaubasile-boop/oryx-api'", f"github.ref == 'refs/heads/{BRANCH}'",
             "github.run_attempt == 1"]
     workflow = yaml.safe_load((corpus.REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
     assert workflow[True]["workflow_dispatch"]["inputs"]["mode"]["default"] == "ci"
-    assert {n for n in JOBS if n.startswith("j4b2-")} == {"j4b2-repetition", "j4b2-verrou", "j4b2-pilote"}
+    assert {n for n in JOBS if n.startswith("j4b2-")} == {"j4b2-repetition", "j4b2-verrou", "j4b2-requalification"}
+    assert workflow[True]["workflow_dispatch"]["inputs"]["mode"]["options"] == ["ci", "repetition", "requalification"]
 
 
 def test_only_the_locked_pilot_uses_the_environment_and_never_as_a_deployment():
     assert REAL["environment"] == {"name": gate.ENVIRONMENT, "deployment": False} and REAL["needs"] == ["j4b2-verrou"]
-    assert all("environment" not in job for name, job in JOBS.items() if name != "j4b2-pilote")
+    assert all("environment" not in job for name, job in JOBS.items() if name != "j4b2-requalification")
     assert REAL["concurrency"] == REHEARSAL["concurrency"] == {"group": "j4b2-pilote", "cancel-in-progress": False}
 
 
@@ -43,7 +44,7 @@ def test_the_key_reaches_only_the_steps_that_need_it_and_never_the_step_holding_
     for name, job in JOBS.items():
         outside = {k: v for k, v in job.items() if k != "steps"}
         assert "secrets." not in json.dumps(outside), name
-        if name != "j4b2-pilote":
+        if name != "j4b2-requalification":
             assert "secrets." not in json.dumps(job), name
         for step in job["steps"]:
             assert not ("secrets." in json.dumps(step) and "github.token" in json.dumps(step))
@@ -65,7 +66,8 @@ def test_the_marker_is_pushed_before_the_paid_step_and_nothing_can_replay_it():
 def test_the_rehearsal_follows_the_same_delivery_as_the_pilot():
     names = lambda job: [s["name"] for s in job["steps"]]  # noqa: E731
     shared = ["Ouverture", "Marqueur poussé AVANT tout appel (jeton GitHub, sans clé)",
-              "Résultats et registre relus sans aucun appel", "Aucune clé dans la livraison", "Livraison pour l'audit"]
+              "Résultats et registre relus sans aucun appel", "Aucune clé dans la livraison", "Livraison pour l'audit",
+              "Lecture à l'aveugle (à ouvrir en premier)", "Clé de la lecture en aveugle (à part)"]
     for job in (REAL, REHEARSAL):
         assert [n for n in names(job) if n in shared] == shared
         for step in job["steps"]:
@@ -81,7 +83,7 @@ def test_the_rehearsal_follows_the_same_delivery_as_the_pilot():
 def runner(sandbox):  # noqa: F811
     sandbox.auth["branch"] = BRANCH
     sandbox.env.update(GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REPOSITORY=gate.REPOSITORY,
-                       GITHUB_REF=f"refs/heads/{BRANCH}", GITHUB_RUN_ATTEMPT="1",
+                       GITHUB_REF=f"refs/heads/{BRANCH}", GITHUB_RUN_ATTEMPT="1", J4B_PHASE="pilot",
                        RUNNER_TEMP=str(Path(sandbox.auth["ledger_path"]).parent))
     return sandbox
 
@@ -89,7 +91,7 @@ def runner(sandbox):  # noqa: F811
 @pytest.mark.parametrize("name, value, reason", [
     ("GITHUB_EVENT_NAME", "push", "non manuel"), ("GITHUB_EVENT_NAME", "pull_request", "non manuel"),
     ("GITHUB_REF", "refs/heads/main", "branche"), ("GITHUB_RUN_ATTEMPT", "2", "relance"),
-    ("GITHUB_REPOSITORY", "autre/oryx-api", "dépôt"), ("RUNNER_TEMP", "/ailleurs", "runner")])
+    ("GITHUB_REPOSITORY", "autre/oryx-api", "dépôt"), ("J4B_PHASE", "requalification", "phase"), ("RUNNER_TEMP", "/ailleurs", "runner")])
 def test_the_runner_context_must_match_the_authorization(runner, name, value, reason):
     _authorize(runner)
     runner.env[name] = value

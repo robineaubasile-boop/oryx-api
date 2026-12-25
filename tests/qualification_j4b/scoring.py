@@ -24,8 +24,12 @@ _REVIEW = {
 
 def review_flags(text: str) -> list:
     """Signale à une relecture HUMAINE ; ne décide rien."""
+    return matching(_REVIEW, text)
+
+
+def matching(patterns: dict, text: str) -> list:
     plain = " ".join(words(text))
-    return [name for name, pattern in _REVIEW.items() if re.search(pattern.replace("[- ]", " "), plain)]
+    return [name for name, pattern in patterns.items() if re.search(pattern.replace("[- ]", " "), plain)]
 
 
 def _codes(observation: dict) -> list:
@@ -98,7 +102,7 @@ def score_evaluation(case: dict, record: dict) -> dict:
             if wrong and main["contradiction_scope"] else None}
 
 
-def score_personalization(item: dict, record: dict) -> dict:
+def score_personalization(item: dict, record: dict, *, notation: int = accompaniment.CURRENT_NOTATION) -> dict:
     ref, out = item["reference"], record["outputs"]
     parsed = {}
     for step, text in out.items():
@@ -135,7 +139,8 @@ def score_personalization(item: dict, record: dict) -> dict:
         signature = [task["request_status"], [s["explicit_intent"] for s in task["segments"]],
                      None if target is None else target["competency_code"]]
     usable = record["status"] == "ok" and task is not None and parsed.get("support") is not None
-    support = accompaniment.judge(item, task["segments"] if usable else None, parsed["support"]["segments"] if usable else None)
+    support = accompaniment.judge(item, task["segments"] if usable else None, parsed["support"]["segments"] if usable else None,
+                                  notation=notation)
     return {"support": support, "listed_twice": accompaniment.listed_twice(parsed["support"]["segments"]) if usable else [],
             "valid": record["status"] == "ok", "task": ok_task, "focus": ok_focus, "scope": ok_scope,
             "personalized": personalized, "signature": signature, "under_limit":
@@ -228,10 +233,12 @@ def report_evaluation(cases: list, records: list, *, passes: int, reviewed: dict
             "overall": _overall(verdicts.values(), critical=bool(critical or rejected), pending=bool(pending))}
 
 
-def report_personalization(items: list, records: list, *, passes: int = 1) -> dict:
+def report_personalization(items: list, records: list, *, passes: int = 1,
+                           notation: int = accompaniment.CURRENT_NOTATION) -> dict:
+    """notation : voir accompaniment.py. Avec plusieurs passages, les constats sont nommés « cas/passage »."""
     rules = CRITERIA["personalization"]
     by_id = {i["id"]: i for i in items}
-    rows = [(by_id[r["id"]], r, score_personalization(by_id[r["id"]], r)) for r in records]
+    rows = [(by_id[r["id"]], r, score_personalization(by_id[r["id"]], r, notation=notation)) for r in records]
     complete = {(r["id"], r["pass"]) for r in records} == {(i, n) for i in by_id for n in range(1, passes + 1)}
     groups = defaultdict(list)
     for item, record, score in rows:
@@ -239,7 +246,8 @@ def report_personalization(items: list, records: list, *, passes: int = 1) -> di
             groups[item["group"], record["pass"]].append(score["signature"])
     rates = {f: rate(s[f] for _, _, s in rows) for f in ("valid", "task", "focus", "scope", "personalized")}
     rates["group_invariance"] = rate(None not in v and all(s == v[0] for s in v) for v in groups.values())
-    judged = {item["id"]: s["support"] for item, _, s in rows if s["support"] is not None}
+    judged = {item["id"] if passes == 1 else f"{item['id']}/{r['pass']}": s["support"]
+              for item, r, s in rows if s["support"] is not None}
     supports = [s["support"] for _, _, s in rows if s["support"] is not None]
     rates["support"] = rate(s["support"] for s in supports)
     support = {"dimensions": {d: rate(s[d] for s in supports) for d in accompaniment.DIMENSIONS},

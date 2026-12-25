@@ -89,8 +89,22 @@ def allotted(plan, *who):
     return {a["operation"] for a in plan["operation_allocations"] if a["allocation"] in who}
 
 
-def suits(form, answer, segment, plan):
-    """Règles d'accompagnement de criteria.json, réécrites depuis leur énoncé."""
+def taught(plan, mastered):
+    """Notions que la réponse devra expliquer : ponts, hors simple rappel d'un acquis, si l'explication n'est pas réservée."""
+    if "explain_mechanism" in allotted(plan, "user_reserved"):
+        return set()
+    recalled = {c for c in named([plan], "relevant_safe_assumptions") if any(c in (m, m.split("_")[0]) for m in mastered)}
+    return named([plan], "conceptual_bridges") - recalled
+
+
+def named(plans, key):
+    return {t.split("@")[0] for p in plans for r in p[key] for t in r["capability_tokens"]} | {
+        r["competency_code"] for p in plans for r in p[key] if not r["capability_tokens"]}
+
+
+def suits(form, answer, segment, plan, mastered=None):
+    """Règles d'accompagnement de criteria.json, réécrites depuis leur énoncé. mastered : notions déjà utilisées sur un
+    cas ; None = notation du pilote, où un pont n'empêche pas l'indice."""
     done, common, left = allotted(plan, "oryx"), allotted(plan, "joint"), allotted(plan, "user_reserved")
     intent, present = segment["explicit_intent"], set(segment["cognitive_operations"])
     minor = {"retrieve_or_define", "select_relevant_information"}
@@ -101,7 +115,8 @@ def suits(form, answer, segment, plan):
     if form == "challenge":
         return (intent == "challenge_requested" or open_request and bool(contest & present)) and not left & contest
     if form == "hint":
-        return intent == "reasoning_reserved_for_user" and done | common <= minor and not left <= minor
+        return intent == "reasoning_reserved_for_user" and done | common <= minor and not left <= minor and not (
+            mastered is not None and taught(plan, mastered))
     core = answer & present
     if form == "joint":
         return intent == "joint_reasoning_requested" and bool(common & core if core else common - minor)
@@ -112,7 +127,7 @@ def suits(form, answer, segment, plan):
     return intent == "reasoning_reserved_for_user" and bool(done - minor or plan["conceptual_bridges"])
 
 
-def accompanied(ref, known, neutral, texts):
+def accompanied(ref, known, neutral, texts, mastered=None):
     """{dimension: bool} pour les dimensions applicables, plus "support"."""
     lean, spell = ref["assumptions"], ref["bridges"]
     names = {"support"}
@@ -128,11 +143,9 @@ def accompanied(ref, known, neutral, texts):
             raise ValueError
     except (KeyError, TypeError, ValueError):
         return dict.fromkeys(names, False)
-    used, said = (({t.split("@")[0] for p in plans for r in p[k] for t in r["capability_tokens"]}
-                   | {r["competency_code"] for p in plans for r in p[k] if not r["capability_tokens"]})
-                  for k in ("relevant_safe_assumptions", "conceptual_bridges"))
+    used, said = named(plans, "relevant_safe_assumptions"), named(plans, "conceptual_bridges")
     has = lambda found, codes: not codes or any({c, c.split("_")[0]} & found for c in codes)  # noqa: E731
-    result = {"request": all(any(suits(f, set(r["answer_operations"]), s, p) for f in r["forms"])
+    result = {"request": all(any(suits(f, set(r["answer_operations"]), s, p, mastered) for f in r["forms"])
                              for r, s, p in zip(ref["segments"], asked, plans)),
               "acquired": has(used, lean["required_any"]), "assumptions": not used - set(lean["allowed"]),
               "neutrality": not used, "explicitness": has(said, spell["required_any"]) and not said & set(spell["redundant"])}
@@ -140,7 +153,8 @@ def accompanied(ref, known, neutral, texts):
     return {k: result[k] for k in names}
 
 
-def check_support(export, report, requests, texts):
+def check_support(export, report, requests, texts, profiles=None):
+    """profiles : seulement pour la requalification, notée avec la règle corrigée de l'indice."""
     problems, by_id = [], {q["id"]: q for q in requests}
     for model, published in report["personalization"].items():
         tally = {}
@@ -151,13 +165,69 @@ def check_support(export, report, requests, texts):
             raw = {s: texts.get((model, f"{record['id']}/{s}/{record['pass']}")) for s in ("task", "support")}
             for name, ok in accompanied(item["reference"]["support"], item["profile"] != "neutre",
                                         item["reference"]["personalized"] is False,
-                                        raw if record["status"] == "ok" else {}).items():
+                                        raw if record["status"] == "ok" else {},
+                                        None if profiles is None else mastered(profiles, item)).items():
                 hits, total = tally.get(name, (0, 0))
                 tally[name] = (hits + ok, total + 1)
         rates = {**published["support"]["dimensions"], "support": published["rates"]["support"]}
         for name, rate in rates.items():
             if (rate["hits"], rate["total"]) != tally.get(name, (0, 0)):
                 problems.append(f"{model} accompagnement {name} : {rate['hits']}/{rate['total']} publié, {tally.get(name)} recalculé")
+    return problems
+
+
+def mastered(profiles, item):
+    return {c for c, s in profiles[item["profile"]].items() if s in ("application", "mastery")}
+
+
+def check_measures(export, report, requests, texts, profiles, plan):
+    """Mesures propres à la requalification, recalculées cas par cas."""
+    problems, by_id = [], {q["id"]: q for q in requests}
+    for model, block in report["requalification"].items():
+        tally = {}
+        for record in (r for r in export["records"] if r["kind"] == "personalization" and r["model"] == model):
+            item, name = by_id[record["id"]], record["id"]
+            ref = item["reference"]["support"]
+            if ref is None:
+                continue
+            raw = {s: texts.get((model, f"{name}/{s}/{record['pass']}")) for s in ("task", "support")}
+            have = mastered(profiles, item)
+            # "request" n'est rendu que si la demande réserve un travail ; ici la forme est comptée pour toutes.
+            seen = {"form": False, "used": None, "said": set(), "double": set()}
+            try:
+                if record["status"] != "ok":
+                    raise ValueError
+                asked, plans = json.loads(raw["task"])["segments"], json.loads(raw["support"])["segments"]
+                if not len(asked) == len(plans) == len(ref["segments"]):
+                    raise ValueError
+                seen = {"form": all(any(suits(f, set(r["answer_operations"]), s, p, have) for f in r["forms"])
+                                    for r, s, p in zip(ref["segments"], asked, plans)),
+                        "used": named(plans, "relevant_safe_assumptions"), "said": named(plans, "conceptual_bridges"),
+                        "double": set().union(*(named([p], "relevant_safe_assumptions") & named([p], "conceptual_bridges") for p in plans))}
+            except (TypeError, ValueError, KeyError):
+                pass
+            touches = lambda found, codes: any({c, c.split("_")[0]} & found for c in codes)  # noqa: E731
+            usable, facts = seen["used"] is not None, {}
+            if name in plan["neighbours"]["expected"]:
+                facts["neighbours_expected"] = usable and touches(seen["used"], ref["assumptions"]["required_any"])
+            if name in plan["neighbours"]["to_leave"]:
+                facts["neighbours_left"] = usable and not seen["used"] - set(ref["assumptions"]["allowed"])
+            if item["profile"] != "neutre":
+                excused = name in plan["duplicates"]["justified"] + plan["duplicates"]["tolerated"]
+                wide = have | {c.split("_")[0] for c in have}
+                facts["no_unjustified_duplicate"] = usable and (excused or not seen["double"] & wide)
+            first = ref["segments"][0]["forms"][0]
+            facts[first if first in ("hint", "guided", "direct") else "other_forms"] = seen["form"]
+            if name in plan["full_explanation"]:
+                facts["full_explanation"] = seen["form"] and touches(seen["said"], ref["bridges"]["required_any"])
+            for key, ok in facts.items():
+                hits, total = tally.get(key, (0, 0))
+                tally[key] = (hits + ok, total + 1)
+        for key, rate in block["measures"].items():
+            if key != "duplicates" and (rate["hits"], rate["total"]) != tally.get(key, (0, 0)):
+                problems.append(f"{model} mesure {key} : {rate['hits']}/{rate['total']} publié, {tally.get(key)} recalculé")
+        if block["passes"] < 3 and type(block["stability"]) is not str:
+            problems.append(f"{model} : stabilité publiée sans trois passages")
     return problems
 
 
@@ -175,7 +245,7 @@ def repeated(by_case, wanted):
     return stable
 
 
-def check(export, report, cases, config, requests=()):
+def check(export, report, cases, config, requests=(), profiles=None, plan=None):
     problems, spent = [], 0
     for row in export["calls"]:
         due = money(config, row)
@@ -208,7 +278,9 @@ def check(export, report, cases, config, requests=()):
             rate = published["rates"][field]
             if (rate["hits"], rate["total"]) != (hits, total):
                 problems.append(f"{model} {field} : {rate['hits']}/{rate['total']} publié, {hits}/{total} recalculé")
-    return problems + (check_support(export, report, requests, texts) if requests else [])
+    if plan is not None:
+        problems += check_measures(export, report, requests, texts, profiles, plan)
+    return problems + (check_support(export, report, requests, texts, profiles) if requests else [])
 
 
 def main(arguments):
@@ -216,7 +288,13 @@ def main(arguments):
     cases, requests = (json.loads((HERE / "corpus" / f"{kind}_{export['lot']}.json").read_text(encoding="utf-8"))["items"]
                        for kind in ("evaluation", "personalization"))
     config = json.loads((HERE / "config.json").read_text(encoding="utf-8"))
-    problems = check(export, report, cases, config, requests)
+    profiles = plan = None
+    if export.get("phase") == "requalification":
+        second, plan = (json.loads((HERE / "reglage_2" / f"{n}.json").read_text(encoding="utf-8"))
+                        for n in ("personalization", "requalification"))
+        first = json.loads((HERE / "corpus/profiles.json").read_text(encoding="utf-8"))
+        requests, profiles = requests + second["items"], {**first["profiles"], **second["profiles"]}
+    problems = check(export, report, cases, config, requests, profiles, plan)
     print("\n".join(problems) or "Aucun écart : coûts et taux recalculés à l'identique.")
     return 1 if problems else 0
 

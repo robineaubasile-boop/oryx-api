@@ -21,12 +21,12 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "ci : contrôles habituels ; repetition : pilote J4-B2 simulé, sans clé ; pilote : appels PAYANTS"
+        description: "ci : contrôles habituels ; repetition : requalification J4-B2 simulée, sans clé ; requalification : appels PAYANTS"
         type: choice
-        options: [ci, repetition, pilote]
+        options: [ci, repetition, requalification]
         default: ci
       campagne:
-        description: "Identifiant exact de la campagne (repetition ou pilote seulement)"
+        description: "Identifiant exact de la campagne (repetition ou requalification seulement)"
         type: string
         default: ""
 
@@ -292,6 +292,7 @@ jobs:
       contents: write # pousser le marqueur de répétition, rien d'autre
     env:
       ORYX_QUALIF_LIVE: ${{ inputs.campagne }}
+      J4B_PHASE: requalification # l'autorisation doit nommer la même phase
       ORYX_QUALIF_API_KEY: repetition-sans-cle
     steps:
       - name: Checkout (sans identifiants persistés)
@@ -320,12 +321,13 @@ jobs:
           python -m tests.qualification_j4b repetition authorize
           python -m tests.qualification_j4b repetition preflight
 
-      - name: Refus attendus avant ouverture (branche, relance, déclencheur, mode réel)
+      - name: Refus attendus avant ouverture (branche, relance, déclencheur, phase, mode réel)
         run: |
           refused() { local code=0; env "$@" || code=$?; test "$code" = 3; }
           refused GITHUB_REF=refs/heads/main python -m tests.qualification_j4b repetition preflight
           refused GITHUB_RUN_ATTEMPT=2 python -m tests.qualification_j4b repetition preflight
           refused GITHUB_EVENT_NAME=push python -m tests.qualification_j4b repetition preflight
+          refused J4B_PHASE=pilot python -m tests.qualification_j4b repetition preflight
           refused ORYX_QUALIF_LIVE=autre python -m tests.qualification_j4b repetition preflight
           refused -u ORYX_QUALIF_AUTHORIZATION python -m tests.qualification_j4b preflight
 
@@ -348,15 +350,16 @@ jobs:
           git commit --quiet --message "J4-B2 : campagne ${ORYX_QUALIF_LIVE} engagée (${{ inputs.mode }})"
           git -c credential.helper='!gh auth git-credential' push origin "HEAD:${GITHUB_REF}"
 
-      - name: Pilote simulé
+      - name: Requalification simulée
         run: python -m tests.qualification_j4b repetition run "$RUNNER_TEMP/brut"
 
       - name: Résultats et registre relus sans aucun appel
         if: always() && steps.open.outcome == 'success'
         run: |
-          python -m tests.qualification_j4b recover "$J4B_LEDGER" "$RUNNER_TEMP/livraison"
-          mkdir "$RUNNER_TEMP/cle"
+          python -m tests.qualification_j4b recover "$J4B_LEDGER" "$RUNNER_TEMP/livraison" "$J4B_PHASE"
+          mkdir "$RUNNER_TEMP/cle" "$RUNNER_TEMP/lecture"
           mv "$RUNNER_TEMP/livraison/cle_generations.json" "$RUNNER_TEMP/cle/"
+          mv "$RUNNER_TEMP/livraison/lecture_aveugle.md" "$RUNNER_TEMP/livraison/reponses_lecture.json" "$RUNNER_TEMP/lecture/"
           python -I tests/qualification_j4b/verify.py "$RUNNER_TEMP/livraison/export.json" "$RUNNER_TEMP/livraison/rapport.json"
 
       - name: Aucune clé dans la livraison
@@ -364,8 +367,8 @@ jobs:
         if: always() && steps.open.outcome == 'success'
         run: |
           cd "$RUNNER_TEMP/livraison"
-          if grep -raqE 'sk-ant-' . ../cle; then echo "motif de clé trouvé : livraison retenue"; exit 1; fi
-          sha256sum -- * | tee SHA256SUMS
+          if grep -raqE 'sk-ant-' . ../cle ../lecture; then echo "motif de clé trouvé : livraison retenue"; exit 1; fi
+          sha256sum -- * ../lecture/* ../cle/* | tee SHA256SUMS
 
       - name: Livraison pour l'audit
         if: always() && steps.scan.outcome == 'success'
@@ -373,6 +376,15 @@ jobs:
         with:
           name: j4b2-repetition-resultats
           path: ${{ runner.temp }}/livraison/
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Lecture à l'aveugle (à ouvrir en premier)
+        if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: j4b2-repetition-lecture
+          path: ${{ runner.temp }}/lecture/
           retention-days: 90
           if-no-files-found: error
 
@@ -398,7 +410,7 @@ jobs:
   j4b2-verrou:
     name: j4b2-verrou
     if: >-
-      github.event_name == 'workflow_dispatch' && inputs.mode == 'pilote'
+      github.event_name == 'workflow_dispatch' && inputs.mode == 'requalification'
       && github.repository == 'robineaubasile-boop/oryx-api'
       && github.ref == 'refs/heads/claude/hopeful-brahmagupta-tswuhl' && github.run_attempt == 1
     runs-on: ubuntu-24.04
@@ -428,11 +440,11 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/environments/j4b2-pilot/deployment-branch-policies" > "$RUNNER_TEMP/branches.json"
           python -m tests.qualification_j4b environment "$RUNNER_TEMP/reglages.json" "$RUNNER_TEMP/branches.json" "$GITHUB_REF_NAME"
 
-  j4b2-pilote:
-    name: j4b2-pilote
+  j4b2-requalification:
+    name: j4b2-requalification
     needs: [j4b2-verrou]
     if: >-
-      github.event_name == 'workflow_dispatch' && inputs.mode == 'pilote'
+      github.event_name == 'workflow_dispatch' && inputs.mode == 'requalification'
       && github.repository == 'robineaubasile-boop/oryx-api'
       && github.ref == 'refs/heads/claude/hopeful-brahmagupta-tswuhl' && github.run_attempt == 1
     runs-on: ubuntu-24.04
@@ -447,6 +459,7 @@ jobs:
       contents: write # pousser le marqueur de campagne, rien d'autre
     env:
       ORYX_QUALIF_LIVE: ${{ inputs.campagne }}
+      J4B_PHASE: requalification # l'autorisation doit nommer la même phase
     steps:
       - name: Checkout (sans identifiants persistés)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -495,7 +508,7 @@ jobs:
           git commit --quiet --message "J4-B2 : campagne ${ORYX_QUALIF_LIVE} engagée (${{ inputs.mode }})"
           git -c credential.helper='!gh auth git-credential' push origin "HEAD:${GITHUB_REF}"
 
-      - name: Pilote (appels payants)
+      - name: Requalification (appels payants)
         timeout-minutes: 300
         env:
           ORYX_QUALIF_API_KEY: ${{ secrets.ORYX_QUALIF_API_KEY }}
@@ -504,9 +517,10 @@ jobs:
       - name: Résultats et registre relus sans aucun appel
         if: always() && steps.open.outcome == 'success'
         run: |
-          python -m tests.qualification_j4b recover "$J4B_LEDGER" "$RUNNER_TEMP/livraison"
-          mkdir "$RUNNER_TEMP/cle"
+          python -m tests.qualification_j4b recover "$J4B_LEDGER" "$RUNNER_TEMP/livraison" "$J4B_PHASE"
+          mkdir "$RUNNER_TEMP/cle" "$RUNNER_TEMP/lecture"
           mv "$RUNNER_TEMP/livraison/cle_generations.json" "$RUNNER_TEMP/cle/"
+          mv "$RUNNER_TEMP/livraison/lecture_aveugle.md" "$RUNNER_TEMP/livraison/reponses_lecture.json" "$RUNNER_TEMP/lecture/"
           python -I tests/qualification_j4b/verify.py "$RUNNER_TEMP/livraison/export.json" "$RUNNER_TEMP/livraison/rapport.json"
 
       - name: Aucune clé dans la livraison
@@ -514,15 +528,24 @@ jobs:
         if: always() && steps.open.outcome == 'success'
         run: |
           cd "$RUNNER_TEMP/livraison"
-          if grep -raqE 'sk-ant-' . ../cle; then echo "motif de clé trouvé : livraison retenue"; exit 1; fi
-          sha256sum -- * | tee SHA256SUMS
+          if grep -raqE 'sk-ant-' . ../cle ../lecture; then echo "motif de clé trouvé : livraison retenue"; exit 1; fi
+          sha256sum -- * ../lecture/* ../cle/* | tee SHA256SUMS
 
       - name: Livraison pour l'audit
         if: always() && steps.scan.outcome == 'success'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: j4b2-pilote-resultats
+          name: j4b2-requalification-resultats
           path: ${{ runner.temp }}/livraison/
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Lecture à l'aveugle (à ouvrir en premier)
+        if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: j4b2-requalification-lecture
+          path: ${{ runner.temp }}/lecture/
           retention-days: 90
           if-no-files-found: error
 
@@ -530,7 +553,7 @@ jobs:
         if: always() && steps.scan.outcome == 'success'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: j4b2-pilote-cle-lecture-aveugle
+          name: j4b2-requalification-cle-lecture-aveugle
           path: ${{ runner.temp }}/cle/
           retention-days: 90
           if-no-files-found: error
