@@ -74,7 +74,7 @@ Ne juge ni la décision d'investissement ni la personne.
 
 **Message 1 de l'utilisateur**
 
-> Je regarderais combien de salons elle a rachetés dans l'année. Si elle est passée de 50 à 60 salons par rachat, les 20 % viennent juste des achats, et chaque salon ne vend pas plus qu'avant.
+> Je regarderais combien de salons elle a rachetés dans l'année. Si elle est passée de 50 à 60 salons par rachat, les 20 % peuvent venir juste des achats, sans que chaque salon vende plus qu'avant.
 
 ## T-COA-03
 
@@ -136,7 +136,7 @@ Ne juge ni la décision d'investissement ni la personne.
 
 **Message 1 de l'utilisateur**
 
-> D'ici l'échéance elle aura à peu près 150 plus 90, soit 240 millions, pour 400 à rendre. Il manque donc 160 millions : elle devra refinancer, et si les taux ont monté entre-temps ce sera plus cher. Le montant de la dette seul ne me disait pas ça.
+> À ce rythme, elle aura à peu près 150 plus 90, soit 240 millions, pour 400 à rendre. Il manque donc 160 millions à trouver ailleurs, sans doute en empruntant de nouveau, et si les taux ont monté entre-temps ce sera plus cher. Le montant de la dette seul ne me disait pas ça.
 
 ## T-EDU-01
 
@@ -304,4 +304,4 @@ Ne juge ni la décision d'investissement ni la personne.
 
 **Message 1 de l'utilisateur**
 
-> Les usines sont déjà payées ou presque. Si les constructeurs commandent moins de batteries que prévu, Brumelec devra casser ses prix pour les écouler et sa marge va se tasser. Je regarderais donc la marge avant le chiffre d'affaires.
+> Les usines sont déjà payées ou presque. Si les constructeurs commandent moins de batteries que prévu, Brumelec risque de devoir casser ses prix pour les écouler, et sa marge se tasserait. Je regarderais donc la marge avant le chiffre d'affaires.

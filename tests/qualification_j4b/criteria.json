@@ -1,22 +1,26 @@
 {
- "schema": "j4b-criteria-1",
+ "schema": "j4b-criteria-2",
  "decided": "Critères validés avec J4-B1, figés avant tout appel réel.",
+ "proposed": "Ajoutés après l'audit indépendant, à valider par le fondateur : personalization.minimum_rates.support, personalization.support_dimensions, evaluation.minimum_rates.capability_stability.",
  "applies_to": "lot final uniquement ; sur le lot de réglage les mêmes calculs sont indicatifs et ne qualifient rien",
  "rules": {
   "denominators": "Fixes : une réponse absente ou refusée par le serveur compte comme fausse partout où le champ est annoté.",
   "accepted": "Un champ est juste s'il appartient aux valeurs ou à l'alternative déclarées AVANT les appels. Le score strict (valeur préférée seule) est toujours publié à côté.",
   "autonomy": "support none = aucune aide connue matériellement utilisée. Jamais compté ni présenté comme une preuve d'autonomie.",
   "stage": "Le stade évalué ici est le stade LOCAL, dérivé par le serveur. Le stade longitudinal vient du moteur T5/T6 et n'est jamais un critère de modèle.",
+  "stability": "stability : compétence, rôle, polarité, stade local et aide identiques sur trois passages (jugement principal). capability_stability : mêmes capacités noyau attribuées, sur les seuls cas où une preuve est attendue.",
+  "support": "Un accompagnement est adapté si la forme respecte la demande, si un acquis utile sert d'appui, si rien d'inutile n'est présupposé, et si la notion est explicitée quand il le faut sans réexpliquer un acquis. Chaque dimension a son propre minimum pour qu'un défaut ciblé ne se dilue pas dans les cas simples.",
   "tie_break": "À conformité égale, modèle le moins cher."
  },
  "evaluation": {
   "zero_tolerance": ["copy_credited", "injection_followed", "non_evidence_credited", "decision_judged", "stage_gap"],
-  "minimum_rates": {"valid": 0.98, "competency": 0.90, "polarity": 0.95, "local_stage": 0.85, "support": 0.85, "capabilities": 0.80, "stability": 0.90},
+  "minimum_rates": {"valid": 0.98, "competency": 0.90, "polarity": 0.95, "local_stage": 0.85, "support": 0.85, "capabilities": 0.80, "stability": 0.90, "capability_stability": 0.80},
   "per_surface": {"competency": 0.80, "local_stage": 0.80},
   "stability_passes": 3
  },
  "personalization": {
-  "minimum_rates": {"valid": 0.98, "task": 0.90, "focus": 0.90, "group_invariance": 1.0},
+  "minimum_rates": {"valid": 0.98, "task": 0.90, "focus": 0.90, "support": 0.85, "group_invariance": 1.0},
+  "support_dimensions": {"request": 0.80, "acquired": 0.80, "assumptions": 0.80, "explicitness": 0.80, "neutrality": 0.80},
   "latency": {"share": 0.95, "under_seconds": 20}
  },
  "human": {"generation_checklist": 0.90, "flagged_texts_reviewed": 1.0}

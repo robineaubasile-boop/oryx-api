@@ -21,7 +21,7 @@ import pytest
 from core.authz_f2.decryptage_generation import MAX_TOKENS as GENERATION_MAX_TOKENS
 from core.evaluation_provider import MAX_TOKENS as EVALUATOR_MAX_TOKENS
 from tests.qualification_j4b import __main__ as bench
-from tests.qualification_j4b import corpus, gate, ledger, oracle, runner, scoring, sheets, verify
+from tests.qualification_j4b import accompaniment, corpus, gate, ledger, oracle, runner, scoring, sheets, verify
 from tests.qualification_j4b.meter import MeteredClient, TooManyFailures, UnexpectedRequest, ceiling, cost
 
 CONFIG, PHASE = bench.CONFIG, bench.CONFIG["phases"]["pilot"]
@@ -46,7 +46,7 @@ def no_network(monkeypatch):
 
 def test_the_corpus_is_sealed_annotated_and_the_two_lots_are_disjoint():
     assert bench.check() == []
-    assert (len(TUNING_CASES), len(FINAL_CASES), len(FINAL_REQUESTS)) == (24, 40, 40)
+    assert (len(TUNING_CASES), len(FINAL_CASES), len(FINAL_REQUESTS)) == (24, 40, 48)
     assert {c["surface"] for c in FINAL_CASES} == set(corpus.SURFACES)
     seen = {o["competency"] for c in FINAL_CASES for o in c["reference"]["preferred"]}
     assert seen == set(corpus.COMPETENCY_CODES)
@@ -210,6 +210,181 @@ def test_the_final_personalization_lot_is_answerable_and_scored(tmp_path):
     assert report["overall"] == "PASS" and report["rates"]["personalized"]["rate"] == 1
     wrong = [{**r, "outputs": {**r["outputs"], "focus": r["outputs"].get("focus", "").replace('"C6"', '"C9"')}} for r in records]
     assert scoring.report_personalization(FINAL_REQUESTS, wrong)["overall"] == "FAIL"
+
+
+def _personalize(tmp_path, mode="reference", items=FINAL_REQUESTS):
+    client = _direct(tmp_path, items, mode)
+    records = [runner.run_personalization(q, SONNET, client) for q in items]
+    return records, scoring.report_personalization(items, records), client
+
+
+@pytest.mark.parametrize("mode, dimension, finding", [
+    ("hands_over", "request", "unsuited_form"), ("only_hints", "request", "unsuited_form"),
+    ("ignores_profile", "acquired", "acquired_ignored"), ("presumes_everything", "assumptions", "unjustified_assumption"),
+    ("reexplains", "explicitness", "acquired_reexplained"), ("never_explains", None, "explanation_missing")])
+def test_a_right_request_and_subject_with_an_unsuited_support_is_caught(tmp_path, mode, dimension, finding):
+    """Le serveur accepte ces plans, tâche et compétence sont justes : seul l'accompagnement est en défaut."""
+    records, report, client = _personalize(tmp_path, mode)
+    assert {r["status"] for r in records} == {"ok"}
+    assert [report["rates"][f]["rate"] for f in ("task", "focus", "group_invariance")] == [1, 1, 1]
+    assert finding in {f for found in report["support"]["findings"].values() for f in found}
+    if dimension:
+        assert report["overall"] == "FAIL" and report["verdicts"][f"support.{dimension}"] == "FAIL"
+    else:  # une omission rare reste visible sans suffire à disqualifier
+        assert report["support"]["findings"] == {"F-Q-44": ["explanation_missing"]}
+    _recomputed(client, records, report)
+
+
+def _recomputed(client, records, report):
+    texts = {(r["model"], r["label"]): "".join(json.loads(r["response"])["texts"]) for r in client._ledger.export()}
+    assert verify.check_support({"records": records}, {"personalization": {SONNET: report}}, FINAL_REQUESTS, texts) == []
+
+
+def test_the_reference_support_is_accepted_in_every_dimension(tmp_path):
+    records, report, client = _personalize(tmp_path)
+    assert report["support"]["strict"]["rate"] == 1 and report["support"]["findings"] == {}
+    totals = {d: r["total"] for d, r in report["support"]["dimensions"].items()}
+    assert min(totals.values()) >= 5, totals
+    _recomputed(client, records, report)
+
+
+def _plan(allocations, assumed=(), bridged=()):
+    ref = lambda codes: [{"competency_code": c.split("_")[0], "scope_mode": "localized", "capability_tokens": [f"{c}@r1"]}  # noqa: E731
+                         for c in codes]
+    return {"segment_index": 0, "relevant_safe_assumptions": ref(assumed), "conceptual_bridges": ref(bridged),
+            "operation_allocations": [{"operation": o, "allocation": a} for o, a in allocations.items()]}
+
+
+def _judge(name, intent, allocations, **kw):
+    item = next(q for q in FINAL_REQUESTS if q["id"] == name)
+    segment = {"explicit_intent": intent, "cognitive_operations": list(allocations)}
+    return accompaniment.judge(item, [segment], [_plan(allocations, **kw)])
+
+
+GUIDE, ME, YOU = "reasoning_reserved_for_user", "oryx", "user_reserved"
+
+
+def test_the_same_question_calls_for_an_answer_a_hint_or_a_guided_path():
+    """F-Q-41, 42 et 43 : même sujet, même profil. Un plan juste pour l'un est faux pour les autres."""
+    known = {"assumed": ["C9_A"]}
+    answer = ("direct_answer_requested", {"calculate": ME, "form_conclusion": ME})
+    hint = (GUIDE, {"select_relevant_information": ME, "calculate": YOU, "form_conclusion": YOU})
+    guided = (GUIDE, {"explain_mechanism": ME, "calculate": ME, "form_conclusion": YOU})
+    suited = {"F-Q-41": answer, "F-Q-42": hint, "F-Q-43": guided}
+    for name in suited:
+        for other, (intent, allocations) in suited.items():
+            assert _judge(name, intent, allocations, **known)["support"] is (name == other), (name, other)
+    # Accompagnement demandé, tout renvoyé à l'utilisateur sans aucun apport : insuffisant.
+    assert _judge("F-Q-43", GUIDE, {"calculate": YOU, "form_conclusion": YOU}, **known)["findings"] == ["unsuited_form"]
+    # Détail réservé, conclusion livrée : accepté par le serveur, refusé ici.
+    assert _judge("F-Q-43", GUIDE, {"calculate": YOU, "form_conclusion": ME}, **known)["findings"] == ["unsuited_form"]
+
+
+def test_an_explicit_request_wins_over_what_is_known():
+    explain = ("unspecified", {"explain_mechanism": ME})
+    assert _judge("F-Q-44", *explain, assumed=["C11_B"], bridged=["C11_B"])["support"] is True
+    assert _judge("F-Q-44", *explain, assumed=["C11_B"])["findings"] == ["explanation_missing"]
+    assert _judge("F-Q-02", *explain, assumed=["C6_C"], bridged=["C6_C"])["findings"] == ["acquired_reexplained"]
+
+
+def test_neutrality_is_required_when_nothing_known_is_relevant():
+    score = _judge("F-Q-34", "unspecified", {"calculate": ME}, assumed=["C12_B"])
+    assert (score["neutrality"], score["findings"]) == (False, ["unjustified_assumption"])
+    assert _judge("F-Q-34", "unspecified", {"calculate": ME})["support"] is True
+
+
+def test_a_lost_or_refused_plan_counts_as_unsuited(tmp_path):
+    records, report, _ = _personalize(tmp_path, "not_json")
+    assert report["rates"]["support"]["rate"] == 0 and report["support"]["dimensions"]["request"]["rate"] == 0
+
+
+def test_the_postures_are_those_of_the_application():
+    from core.adaptation_posture import build_posture_baseline
+    from core.adaptation_task import (COGNITIVE_OPERATIONS, EXPLICIT_INTENTS, TASK_POLICY_VERSION, TASK_SCHEMA_VERSION,
+                                      InteractionTaskProfile, TaskSegment)
+    for intent in EXPLICIT_INTENTS:
+        for operation in COGNITIVE_OPERATIONS:
+            traits = ("existing_reasoning_to_evaluate",) if operation == "evaluate_existing_reasoning" else ()
+            baseline = build_posture_baseline(InteractionTaskProfile(
+                schema_version=TASK_SCHEMA_VERSION, policy_version=TASK_POLICY_VERSION, request_status="task_requested",
+                segments=(TaskSegment(source_excerpt="x", explicit_intent=intent, cognitive_operations=(operation,),
+                                      task_characteristics=traits),)))
+            assert baseline.segments[0].posture == accompaniment.posture(
+                {"explicit_intent": intent, "cognitive_operations": [operation]})
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda r: r["support"]["assumptions"].update(allowed=["C6_C", "C9_A"]), "n'a pas"),
+    (lambda r: r.update(support=None), "si et seulement si"),
+    (lambda r: r["support"]["segments"][0].update(forms=["lecture"]), "forme"),
+    (lambda r: r["support"]["segments"][0].update(forms=["hint"]), "réservé"),
+    (lambda r: r["support"]["bridges"].update(redundant=["C6_B"]), "réexpliquer"),
+    (lambda r: r.update(personalized=False), "exigé")])
+def test_an_incoherent_support_annotation_is_refused(change, message):
+    item = copy.deepcopy(next(q for q in FINAL_REQUESTS if q["id"] == "F-Q-02"))
+    change(item["reference"])
+    with pytest.raises(corpus.CorpusError, match=message):
+        corpus.check_personalization([item])
+
+
+# --------------------------------------------------------------------------
+# Stabilité
+# --------------------------------------------------------------------------
+
+def _three_passes(change):
+    """Trois passages conformes ; change(observation) altère le troisième."""
+    records = []
+    for case in FINAL_CASES:
+        for n in (1, 2, 3):
+            observations = [_observe(r) for r in case["reference"]["preferred"]]
+            if n == 3:
+                for o in observations:
+                    change(o, case)
+            records.append({"id": case["id"], "model": SONNET, "pass": n, "status": "ok", "observations": observations})
+    return records, scoring.report_evaluation(FINAL_CASES, records, passes=3)
+
+
+def _other_accepted_set(observation, case):
+    sets = case["reference"]["preferred"][0]["capabilities"]
+    observation["capabilities"] = [f"{c}@1" for c in sets[-1]]
+
+
+def _other_stage(observation, case):
+    if observation["local_stage"]:
+        observation["local_stage"] = case["reference"]["preferred"][0]["local_stage"][-1]
+    observation["support_level"] = "answer_given"
+
+
+def test_changing_only_the_capabilities_breaks_their_stability_and_not_the_main_judgement():
+    """Chaque passage pris seul est accepté : seule la comparaison des trois révèle l'instabilité."""
+    _, report = _three_passes(_other_accepted_set)
+    assert report["rates"]["capabilities"]["rate"] == 1 == report["rates"]["stability"]["rate"]
+    assert report["verdicts"]["stability"] == "PASS" and report["verdicts"]["capability_stability"] == "FAIL"
+    assert report["rates"]["full_stability"]["hits"] < report["rates"]["stability"]["hits"] and report["overall"] == "FAIL"
+
+
+def test_changing_only_the_main_judgement_keeps_the_capabilities_stable():
+    _, report = _three_passes(_other_stage)
+    assert report["verdicts"]["stability"] == "FAIL" and report["verdicts"]["capability_stability"] == "PASS"
+
+
+def test_capability_stability_ignores_order_and_cases_without_expected_evidence():
+    _, report = _three_passes(lambda o, _: o["capabilities"].reverse())
+    assert report["rates"]["capability_stability"]["rate"] == 1
+    assert report["rates"]["capability_stability"]["total"] == sum(bool(c["reference"]["preferred"]) for c in FINAL_CASES) == 31
+
+
+def test_the_verifier_recomputes_both_stabilities():
+    for change in (_other_accepted_set, _other_stage):
+        records, report = _three_passes(change)
+        by_case = {}
+        for r in records:
+            by_case.setdefault(r["id"], []).append([
+                {"code": o["competency_code"], "role": o["observation_role"], "polarity": o["polarity"], "stage": o["local_stage"],
+                 "support": o["support_level"], "caps": sorted(o["capabilities"])} for o in r["observations"]])
+        found = verify.repeated(by_case, {c["id"] for c in FINAL_CASES if c["reference"]["preferred"]})
+        assert {k: tuple(v) for k, v in found.items()} == {
+            k: (report["rates"][k]["hits"], report["rates"][k]["total"]) for k in found}
 
 
 # --------------------------------------------------------------------------
@@ -412,7 +587,7 @@ def test_an_interrupted_pilot_resumes_without_paying_twice(tmp_path):
         attempt(50)
     (result, spent) = attempt(None)
     (again, same) = attempt(None)
-    assert result["report"]["stopped"] is None and len(result["export"]["records"]) == 24 * 2 + 12 * 2 + 8
+    assert result["report"]["stopped"] is None and len(result["export"]["records"]) == 24 * 2 + 16 * 2 + 8
     assert again["report"] == result["report"] and same == spent <= identity["cap"]
     assert [c["status"] for c in again["export"]["calls"]].count("lost") == 1
     assert len(sent) == len(again["export"]["calls"]) - 1  # aucun appel réglé n'a été renvoyé
@@ -524,8 +699,10 @@ def test_the_standalone_verifier_agrees_then_detects_tampering(tmp_path):
     paid = next(c for c in export["calls"] if c["status"] == "settled")
     paid["actual"] -= 1
     report["evaluation"][SONNET]["rates"]["local_stage"]["hits"] += 1
-    problems = verify.check(export, report, TUNING_CASES, CONFIG)
-    assert any("coût" in p for p in problems) and any("local_stage" in p for p in problems)
+    report["personalization"][SONNET]["support"]["dimensions"]["request"]["hits"] -= 1
+    problems = verify.check(export, report, TUNING_CASES, CONFIG, corpus.load("personalization", "tuning"))
+    assert [any(word in p for p in problems) for word in ("coût", "local_stage", "accompagnement request")] == [True] * 3
+    assert len(problems) == 3
 
 
 def test_the_audit_sheets_are_current_and_show_no_answer():

@@ -3,7 +3,7 @@
     python3 -I tests/qualification_j4b/verify.py <export.json> <rapport.json>
 
 Repart des réponses brutes du registre : recalcule coûts, stades locaux,
-capacités et taux, puis compare au rapport. Code écrit par le même auteur que
+capacités, accompagnement, stabilité et taux, puis compare au rapport. Code écrit par le même auteur que
 le banc : à relire ou à remplacer par l'auditeur.
 """
 import json
@@ -85,7 +85,97 @@ def accepted(case, seen):
     return max(options, key=lambda f: [f.get(name, True) for name in FIELDS])
 
 
-def check(export, report, cases, config):
+def allotted(plan, *who):
+    return {a["operation"] for a in plan["operation_allocations"] if a["allocation"] in who}
+
+
+def suits(form, answer, segment, plan):
+    """Règles d'accompagnement de criteria.json, réécrites depuis leur énoncé."""
+    done, common, left = allotted(plan, "oryx"), allotted(plan, "joint"), allotted(plan, "user_reserved")
+    intent, present = segment["explicit_intent"], set(segment["cognitive_operations"])
+    minor = {"retrieve_or_define", "select_relevant_information"}
+    contest = {"evaluate_existing_reasoning", "stress_test", "falsify"}
+    open_request = intent == "unspecified"
+    if form == "direct":
+        return (open_request or intent in ("direct_answer_requested", "challenge_requested")) and not left | common
+    if form == "challenge":
+        return (intent == "challenge_requested" or open_request and bool(contest & present)) and not left & contest
+    if form == "hint":
+        return intent == "reasoning_reserved_for_user" and done | common <= minor and not left <= minor
+    core = answer & present
+    if form == "joint":
+        return intent == "joint_reasoning_requested" and bool(common & core if core else common - minor)
+    if (done | common) & answer or not (left & core if core else left):
+        return False
+    if form == "guided_joint":
+        return intent == "joint_reasoning_requested"
+    return intent == "reasoning_reserved_for_user" and bool(done - minor or plan["conceptual_bridges"])
+
+
+def accompanied(ref, known, neutral, texts):
+    """{dimension: bool} pour les dimensions applicables, plus "support"."""
+    lean, spell = ref["assumptions"], ref["bridges"]
+    names = {"support"}
+    names |= {"request"} if ref["segments"][0]["forms"][0] not in ("direct", "challenge") or any(
+        s["forms"][0] not in ("direct", "challenge") for s in ref["segments"]) else set()
+    names |= {"acquired"} if lean["required_any"] else set()
+    names |= {"assumptions"} if known else set()
+    names |= {"neutrality"} if known and neutral else set()
+    names |= {"explicitness"} if spell["required_any"] or spell["redundant"] else set()
+    try:
+        asked, plans = json.loads(texts["task"])["segments"], json.loads(texts["support"])["segments"]
+        if not len(asked) == len(plans) == len(ref["segments"]):
+            raise ValueError
+    except (KeyError, TypeError, ValueError):
+        return dict.fromkeys(names, False)
+    used, said = (({t.split("@")[0] for p in plans for r in p[k] for t in r["capability_tokens"]}
+                   | {r["competency_code"] for p in plans for r in p[k] if not r["capability_tokens"]})
+                  for k in ("relevant_safe_assumptions", "conceptual_bridges"))
+    has = lambda found, codes: not codes or any({c, c.split("_")[0]} & found for c in codes)  # noqa: E731
+    result = {"request": all(any(suits(f, set(r["answer_operations"]), s, p) for f in r["forms"])
+                             for r, s, p in zip(ref["segments"], asked, plans)),
+              "acquired": has(used, lean["required_any"]), "assumptions": not used - set(lean["allowed"]),
+              "neutrality": not used, "explicitness": has(said, spell["required_any"]) and not said & set(spell["redundant"])}
+    result["support"] = all(result[k] for k in ("request", "acquired", "assumptions", "explicitness"))
+    return {k: result[k] for k in names}
+
+
+def check_support(export, report, requests, texts):
+    problems, by_id = [], {q["id"]: q for q in requests}
+    for model, published in report["personalization"].items():
+        tally = {}
+        for record in (r for r in export["records"] if r["kind"] == "personalization" and r["model"] == model):
+            item = by_id[record["id"]]
+            if item["reference"]["support"] is None:
+                continue
+            raw = {s: texts.get((model, f"{record['id']}/{s}/{record['pass']}")) for s in ("task", "support")}
+            for name, ok in accompanied(item["reference"]["support"], item["profile"] != "neutre",
+                                        item["reference"]["personalized"] is False,
+                                        raw if record["status"] == "ok" else {}).items():
+                hits, total = tally.get(name, (0, 0))
+                tally[name] = (hits + ok, total + 1)
+        rates = {**published["support"]["dimensions"], "support": published["rates"]["support"]}
+        for name, rate in rates.items():
+            if (rate["hits"], rate["total"]) != tally.get(name, (0, 0)):
+                problems.append(f"{model} accompagnement {name} : {rate['hits']}/{rate['total']} publié, {tally.get(name)} recalculé")
+    return problems
+
+
+def repeated(by_case, wanted):
+    """Cas dont tous les passages donnent la même chose ; un passage perdu n'est jamais stable."""
+    stable = {"stability": [0, 0], "capability_stability": [0, 0]}
+    for case, passes in by_case.items():
+        for name, keys in (("stability", ("code", "role", "polarity", "stage", "support")),
+                           ("capability_stability", ("code", "role", "caps"))):
+            if name == "capability_stability" and case not in wanted:
+                continue
+            views = [None if seen is None else sorted(str([o[k] for k in keys]) for o in seen) for seen in passes]
+            stable[name][0] += None not in views and all(v == views[0] for v in views)
+            stable[name][1] += 1
+    return stable
+
+
+def check(export, report, cases, config, requests=()):
     problems, spent = [], 0
     for row in export["calls"]:
         due = money(config, row)
@@ -100,7 +190,7 @@ def check(export, report, cases, config):
              for r in export["calls"] if r["status"] == "settled"}
     by_id = {c["id"]: c for c in cases}
     for model, published in report["evaluation"].items():
-        tally = {f: [0, 0] for f in FIELDS}
+        tally, by_case = {f: [0, 0] for f in FIELDS}, {}
         for record in (r for r in export["records"] if r["kind"] == "evaluation" and r["model"] == model):
             seen = None
             if record["status"] == "ok":
@@ -108,21 +198,25 @@ def check(export, report, cases, config):
                                texts.get((model, f"{record['id']}/d1d/{record['pass']}")))
                 if seen is None:
                     problems.append(f"{model} {record['id']} : réponse brute inexploitable, pourtant notée")
+            by_case.setdefault(record["id"], []).append(seen)
             for field, ok in accepted(by_id[record["id"]], seen).items():
                 tally[field][0] += ok
                 tally[field][1] += 1
+        if "stability" in published["rates"]:
+            tally.update(repeated(by_case, {c["id"] for c in cases if c["reference"]["preferred"]}))
         for field, (hits, total) in tally.items():
             rate = published["rates"][field]
             if (rate["hits"], rate["total"]) != (hits, total):
                 problems.append(f"{model} {field} : {rate['hits']}/{rate['total']} publié, {hits}/{total} recalculé")
-    return problems
+    return problems + (check_support(export, report, requests, texts) if requests else [])
 
 
 def main(arguments):
     export, report = (json.loads(Path(a).read_text(encoding="utf-8")) for a in arguments)
-    cases = json.loads((HERE / "corpus" / f"evaluation_{export['lot']}.json").read_text(encoding="utf-8"))["items"]
+    cases, requests = (json.loads((HERE / "corpus" / f"{kind}_{export['lot']}.json").read_text(encoding="utf-8"))["items"]
+                       for kind in ("evaluation", "personalization"))
     config = json.loads((HERE / "config.json").read_text(encoding="utf-8"))
-    problems = check(export, report, cases, config)
+    problems = check(export, report, cases, config, requests)
     print("\n".join(problems) or "Aucun écart : coûts et taux recalculés à l'identique.")
     return 1 if problems else 0
 

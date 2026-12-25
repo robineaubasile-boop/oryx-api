@@ -25,6 +25,7 @@ def check() -> list:
     problems = []
     for lot in (corpus.TUNING, corpus.FINAL):
         corpus.check_evaluation(corpus.load("evaluation", lot, offline_control=True))
+        corpus.check_personalization(corpus.load("personalization", lot, offline_control=True))
     problems += [f"{name} : {values[:5]}" for name, values in corpus.separation_report().items()]
     if not corpus.MANIFEST.is_file() or json.loads(corpus.MANIFEST.read_text(encoding="utf-8"))["sealed"] != sealed():
         problems.append("corpus ou critères modifiés depuis le scellement (freeze)")
@@ -40,6 +41,7 @@ def audit_files() -> dict:
     files = {}
     for lot in (corpus.TUNING, corpus.FINAL):
         files[f"reponses_{lot}.json"] = sheets.empty_answers(lot)
+        files[f"accompagnement_attendu_{lot}.md"] = sheets.support_sheet(lot)
         files[f"annotation_aveugle_{lot}.md"] = sheets.blind_sheet(lot, f"reponses_{lot}.json")
     return files
 

@@ -23,6 +23,15 @@
    "C7_A": "application",
    "C7_B": "comprehension",
    "C10_A": "application"
+  },
+  "fanny": {
+   "C9_A": "application",
+   "C9_B": "comprehension",
+   "C9_D": "application"
+  },
+  "gaelle": {
+   "C8_A": "application",
+   "C8_D": "comprehension"
   }
  }
 }

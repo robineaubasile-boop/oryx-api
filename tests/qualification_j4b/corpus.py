@@ -107,6 +107,37 @@ def check_evaluation(items: list) -> None:
             raise CorpusError(f"{where} : sans preuve, aucune observation acceptable")
 
 
+def check_personalization(items: list) -> None:
+    from core.adaptation_task import COGNITIVE_OPERATIONS
+    from tests.qualification_j4b.accompaniment import FORMS, RESERVING
+    profiles, capabilities = read("profiles.json")["profiles"], _capabilities()
+    for item in items:
+        ref = item["reference"]
+        support, known = ref["support"], profiles[item["profile"]]
+
+        def need(ok, message, where=item["id"]):
+            if not ok:
+                raise CorpusError(f"{where} : {message}")
+
+        need((support is None) == (ref["request_status"] == "no_task"), "accompagnement attendu si et seulement si tâche")
+        if support is None:
+            continue
+        need(support["rationale"].strip(), "accompagnement sans justification")
+        need(len(support["segments"]) == len(ref["segments"]), "un accompagnement par segment")
+        for segment in support["segments"]:
+            need(segment["forms"] and set(segment["forms"]) <= set(FORMS), "forme inconnue")
+            need(set(segment["answer_operations"]) <= set(COGNITIVE_OPERATIONS), "opération inconnue")
+            need(bool(segment["answer_operations"]) == bool(RESERVING & set(segment["forms"])), "travail réservé non précisé")
+        assumed, bridges = support["assumptions"], support["bridges"]
+        need(set(assumed["required_any"]) <= set(assumed["allowed"]) <= set(known), "appui sur un acquis que le profil n'a pas")
+        need(not assumed["required_any"] or ref["personalized"] is True, "appui exigé sans personnalisation attendue")
+        need(ref["personalized"] is not False or not assumed["allowed"], "neutralité attendue mais appui permis")
+        need(ref["personalized"] is not True or assumed["required_any"], "personnalisation attendue sans appui précisé")
+        need(set(bridges["required_any"] + bridges["preferred"] + bridges["redundant"]) <= set(capabilities), "capacité inconnue")
+        need(all(known.get(c) == "application" for c in bridges["redundant"]), "seul un acquis en application est à ne pas réexpliquer")
+        need(not set(bridges["redundant"]) & set(bridges["preferred"]), "explicitation à la fois voulue et superflue")
+
+
 # --------------------------------------------------------------------------
 # Séparation des lots
 # --------------------------------------------------------------------------

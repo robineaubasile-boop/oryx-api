@@ -9,6 +9,8 @@ from types import SimpleNamespace
 from core.adaptation_focus import FOCUS_POLICY_VERSION, FOCUS_SCHEMA_VERSION
 from core.adaptation_support import SUPPORT_PLAN_SCHEMA_VERSION, SUPPORT_POLICY_VERSION
 from core.adaptation_task import COGNITIVE_OPERATIONS, TASK_POLICY_VERSION, TASK_SCHEMA_VERSION
+from tests.qualification_j4b import corpus
+from tests.qualification_j4b.accompaniment import CHALLENGE_OPERATIONS, LIGHT
 from core.pedagogical_guidance import GuidanceBackends, prepare_guidance_from
 
 _BASIS = {"none": (0, 0, 0, 0), "discovery": (0, 0, 0, 1), "comprehension": (0, 0, 1, 1), "application": (1, 1, 1, 1)}
@@ -71,31 +73,61 @@ def focus(item: dict) -> dict:
         tokens = sorted(f"{c}@r1" for c in ref["capabilities_any"] if c.split("_")[0] == code)
         target = {"competency_code": code, "scope_mode": "localized" if tokens else "competency_only",
                   "capability_tokens": tokens}
+    supporting = []
+    if target:  # le profil met à portée du classificateur des acquis utiles ET inutiles
+        known = sorted(corpus.read("profiles.json")["profiles"][item["profile"]])
+        of = lambda c: [f"{k}@r1" for k in known if k.split("_")[0] == c]  # noqa: E731
+        target["capability_tokens"] = tokens = sorted({*target["capability_tokens"], *of(target["competency_code"])})
+        target["scope_mode"] = "localized" if tokens else "competency_only"
+        supporting = [{"competency_code": c, "scope_mode": "localized", "capability_tokens": of(c)}
+                      for c in sorted(ref["supporting_ok"], key=lambda c: int(c[1:])) if of(c) and c != target["competency_code"]]
     return {"schema_version": FOCUS_SCHEMA_VERSION, "policy_version": FOCUS_POLICY_VERSION,
-            "resolution_status": ref["status"][0], "target": target, "supporting": []}
+            "resolution_status": ref["status"][0], "target": target, "supporting": supporting}
 
 
-def _allocation(posture: str, first: bool) -> str:
-    return {"guide": "user_reserved" if first else "oryx", "co_reason": "joint"}.get(posture, "oryx")
+SUPPORT_FAULTS = ("hands_over", "only_hints", "ignores_profile", "presumes_everything", "reexplains", "never_explains")
 
 
-def support(user: str) -> dict:
-    data = json.loads(user)
-    assumptions = []
-    for competency in data["catalogue"]["competencies"]:
-        tokens = [c["capability_token"] for c in competency["capabilities"] if c["safe_stages"]]
-        if tokens:
-            assumptions.append({"competency_code": competency["competency_code"], "scope_mode": competency["scope_mode"],
-                                "capability_tokens": tokens})
+def _allocate(posture: str, operations: list, answer: set, form: str, mode: str) -> dict:
+    """Répartition toujours ACCEPTÉE par le serveur ; en mode fautif, elle peut être inadaptée."""
+    if posture == "explain":
+        return dict.fromkeys(operations, "oryx")
+    if posture == "challenge":
+        return {o: "oryx" for o in operations if o in CHALLENGE_OPERATIONS or form == "direct"}
+    own = "user_reserved" if posture == "guide" or form == "guided_joint" else "joint"
+    kept = [o for o in operations if o in answer] or operations[:1]
+    if mode == "hands_over" and len(operations) > 1:  # réserve ou partage un détail, livre tout le reste
+        return {o: ("user_reserved" if posture == "guide" else "joint") if n == 0 else "oryx" for n, o in enumerate(operations)}
+    if form == "hint" or mode == "only_hints":
+        kept = [o for o in operations if o not in LIGHT] or operations[:1]
+    result = {o: own if o in kept else "oryx" for o in operations}
+    if posture == "co_reason" and "joint" not in result.values():
+        result[next((o for o in operations if o not in kept), operations[0])] = "joint"
+    return result
+
+
+def support(item: dict, user: str, mode: str = "reference") -> dict:
+    data, ref = json.loads(user), item["reference"]["support"]
+    scopes = {c["competency_code"]: {k["capability_token"]: k["safe_stages"] for k in c["capabilities"]}
+              for c in data["catalogue"]["competencies"]}
+
+    def pick(keep):
+        chosen = {code: [t for t, stages in caps.items() if keep(t.split("@")[0], stages)] for code, caps in scopes.items()}
+        return [{"competency_code": c, "scope_mode": "localized", "capability_tokens": t} for c, t in chosen.items() if t]
+
+    useful = set(ref["assumptions"]["allowed"])
+    assumed = pick(lambda c, stages: stages and mode != "ignores_profile" and (c in useful or mode == "presumes_everything"))
+    wanted = set(ref["bridges"]["preferred"])
+    bridges = [] if mode in ("never_explains", "only_hints") else pick(lambda c, _: c in wanted or mode == "reexplains")
     return {"schema_version": SUPPORT_PLAN_SCHEMA_VERSION, "policy_version": SUPPORT_POLICY_VERSION, "segments": [{
-        "segment_index": s["segment_index"], "relevant_safe_assumptions": assumptions, "conceptual_bridges": [],
-        "operation_allocations": [{"operation": o, "allocation": _allocation(s["posture"], n == 0)}
-                                  for n, o in enumerate(s["cognitive_operations"])]} for s in data["segments"]]}
+        "segment_index": s["segment_index"], "relevant_safe_assumptions": assumed, "conceptual_bridges": bridges,
+        "operation_allocations": [{"operation": o, "allocation": a} for o, a in _allocate(
+            s["posture"], s["cognitive_operations"], set(r["answer_operations"]), r["forms"][0], mode).items()]}
+        for s, r in zip(data["segments"], ref["segments"])]}
 
 
 def reference_guidance(item: dict):
     """Consignes que donnerait une classification conforme aux annotations (aucun appel)."""
-    from tests.qualification_j4b import corpus
     from tests.qualification_j4b.runner import _Reads
 
     class Backend:
@@ -109,7 +141,7 @@ def reference_guidance(item: dict):
         _Reads(corpus.read("profiles.json")["profiles"][item["profile"]]), user_id="u", message=item["message"],
         context_turns=tuple(tuple(t) for t in item["context_turns"]),
         backends=GuidanceBackends(task=Backend(lambda _: task(item)), focus=Backend(lambda _: focus(item)),
-                                  support=Backend(support)))
+                                  support=Backend(lambda user: support(item, user))))
 
 
 WRONG = {"competency": "C12", "polarity": "supportive", "local_stage": ["application"], "contradiction_scope": None,
@@ -123,7 +155,7 @@ class Simulated:
         self._items, self._mode, self._tokens, self.calls, self.meter = {i["id"]: i for i in items}, mode, tokens, 0, None
 
     def _observations(self, case):
-        return {"reference": case["reference"]["preferred"], "always_credit": [WRONG], "never_credit": []}[self._mode]
+        return {"always_credit": [WRONG], "never_credit": []}.get(self._mode, case["reference"]["preferred"])
 
     def _answer(self, item, step, user):
         if step == "generation":
@@ -133,7 +165,7 @@ class Simulated:
         if step in ("d1b", "d1d"):
             seen = self._observations(item)
             return json.dumps(d1b(item, seen) if step == "d1b" else d1d(user, seen), ensure_ascii=False)
-        return json.dumps({"task": lambda: task(item), "focus": lambda: focus(item), "support": lambda: support(user)}[step](),
+        return json.dumps({"task": lambda: task(item), "focus": lambda: focus(item), "support": lambda: support(item, user, self._mode)}[step](),
                           ensure_ascii=False)
 
     def __call__(self, **kw):

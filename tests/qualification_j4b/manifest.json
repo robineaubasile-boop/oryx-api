@@ -1,13 +1,13 @@
 {
  "schema": "j4b-manifest-1",
  "sealed": {
-  "corpus": "9045cc89666164475bc3a48e768256d773874e0a7e4fdc42f2b78ea01f26a67e",
-  "criteria": "c0e43e1618eacf82e010002336895980a1bd5de28280f557721610193f753a8d"
+  "corpus": "c0ef9070a3a21e8408bbbc5ea51950c54861f411fff1595daa77e8f413854f92",
+  "criteria": "b94c734084d2fb529fdb348c155df9b89e899347d8aa73593ae98736be8cbb71"
  },
  "counts": {
   "evaluation_tuning": 24,
   "evaluation_final": 40,
-  "personalization_tuning": 12,
-  "personalization_final": 40
+  "personalization_tuning": 16,
+  "personalization_final": 48
  }
 }

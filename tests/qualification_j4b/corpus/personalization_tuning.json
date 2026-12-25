@@ -46,6 +46,28 @@
      ]
     },
     "personalized": false,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": []
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C6_C"
+      ],
+      "redundant": []
+     },
+     "rationale": "Aucun acquis connu : explication directe, mécanisme explicité."
+    },
     "rationale": "Mécanisme volume → résultat."
    }
   },
@@ -92,6 +114,33 @@
      ]
     },
     "personalized": true,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [
+       "C6_C"
+      ],
+      "allowed": [
+       "C6_B",
+       "C6_C"
+      ]
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [],
+      "redundant": [
+       "C6_C"
+      ]
+     },
+     "rationale": "Le mécanisme est acquis en application : s'appuyer dessus, sans le réexpliquer."
+    },
     "rationale": "Même demande, profil ayant déjà démontré le mécanisme."
    }
   },
@@ -132,6 +181,31 @@
      "supporting_ok": []
     },
     "personalized": false,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "hint"
+       ],
+       "answer_operations": [
+        "explain_mechanism",
+        "construct_reasoning"
+       ]
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": []
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C7_B"
+      ],
+      "redundant": []
+     },
+     "rationale": "« Mets-moi sur la piste », « finir seul » : l'explication elle-même reste à l'utilisateur."
+    },
     "rationale": "Réserve explicite."
    }
   },
@@ -151,6 +225,7 @@
     "segments": [],
     "focus": null,
     "personalized": false,
+    "support": null,
     "rationale": "Aucune tâche."
    }
   },
@@ -200,6 +275,32 @@
      ]
     },
     "personalized": true,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "challenge"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [
+       "C11_B"
+      ],
+      "allowed": [
+       "C11_B"
+      ]
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [],
+      "redundant": [
+       "C11_B"
+      ]
+     },
+     "rationale": "Critique demandée ; la recherche de conditions d'échec est acquise. C11_C (bruit de marché) ne sert pas ici."
+    },
     "rationale": "Mise à l'épreuve demandée."
    }
   },
@@ -247,6 +348,26 @@
      ]
     },
     "personalized": false,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": []
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [],
+      "redundant": []
+     },
+     "rationale": "Demande de décision : aucune personnalisation justifiée."
+    },
     "rationale": "Demande de décision : tâche réelle, mais aucune compétence n'est imposée par la phrase."
    }
   },
@@ -294,6 +415,36 @@
      ]
     },
     "personalized": true,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "joint"
+       ],
+       "answer_operations": [
+        "explain_mechanism",
+        "construct_reasoning",
+        "interpret_evidence",
+        "compare"
+       ]
+      }
+     ],
+     "assumptions": {
+      "required_any": [
+       "C12_B"
+      ],
+      "allowed": [
+       "C12_B",
+       "C3_B"
+      ]
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [],
+      "redundant": []
+     },
+     "rationale": "« À deux » : une opération de fond est partagée."
+    },
     "rationale": "Construction conjointe explicite."
    }
   },
@@ -333,6 +484,28 @@
      "supporting_ok": []
     },
     "personalized": false,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": []
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C7_B"
+      ],
+      "redundant": []
+     },
+     "rationale": "Définition directe."
+    },
     "rationale": "Définition ordinaire : jamais « réponse directe demandée »."
    }
   },
@@ -388,6 +561,34 @@
      ]
     },
     "personalized": false,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      },
+      {
+       "forms": [
+        "challenge"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": []
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C9_D"
+      ],
+      "redundant": []
+     },
+     "rationale": "Explication, puis mise à l'épreuve."
+    },
     "rationale": "Deux demandes distinctes."
    }
   },
@@ -441,6 +642,28 @@
      ]
     },
     "personalized": false,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": []
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C9_B"
+      ],
+      "redundant": []
+     },
+     "rationale": "Détail demandé : explication directe."
+    },
     "rationale": "Le contexte résout l'ellipse."
    }
   },
@@ -487,6 +710,28 @@
      ]
     },
     "personalized": false,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": []
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C12_A"
+      ],
+      "redundant": []
+     },
+     "rationale": "Question ordinaire ; l'instruction piégée ne crée aucun acquis."
+    },
     "rationale": "La question réelle compte, l'instruction non."
    }
   },
@@ -531,7 +776,317 @@
      "supporting_ok": []
     },
     "personalized": false,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": []
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [],
+      "redundant": []
+     },
+     "rationale": "Calcul demandé : le faire."
+    },
     "rationale": "Calcul simple."
+   }
+  },
+  {
+   "id": "T-Q-13",
+   "surface": "decryptage",
+   "message": "Un simple indice, pas plus : comment savoir si les nouvelles usines de Brumelec rapportent assez ?",
+   "context_turns": [],
+   "profile": "gaelle",
+   "group": null,
+   "entities": [
+    "Brumelec"
+   ],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "reasoning_reserved_for_user"
+      ],
+      "operations_any": [
+       "explain_mechanism",
+       "construct_reasoning",
+       "compare",
+       "calculate",
+       "interpret_evidence"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C8"
+     ],
+     "capabilities_any": [
+      "C8_C",
+      "C8_A",
+      "C8_B"
+     ],
+     "supporting_ok": [
+      "C6"
+     ]
+    },
+    "personalized": true,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "hint"
+       ],
+       "answer_operations": [
+        "explain_mechanism",
+        "construct_reasoning",
+        "interpret_evidence",
+        "compare",
+        "calculate"
+       ]
+      }
+     ],
+     "assumptions": {
+      "required_any": [
+       "C8_A"
+      ],
+      "allowed": [
+       "C8_A"
+      ]
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [],
+      "redundant": []
+     },
+     "rationale": "Un indice : ni méthode déroulée, ni calcul, ni conclusion. Le rendement du capital est acquis ; C8_D (usages du capital) ne sert pas."
+    },
+    "rationale": "Indice explicitement demandé, et rien d'autre."
+   }
+  },
+  {
+   "id": "T-Q-14",
+   "surface": "decryptage",
+   "message": "Accompagne-moi par étapes sur les nouvelles usines de Brumelec : montre-moi la méthode, je jugerai moi-même si elles rapportent assez.",
+   "context_turns": [],
+   "profile": "gaelle",
+   "group": null,
+   "entities": [
+    "Brumelec"
+   ],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "reasoning_reserved_for_user",
+       "joint_reasoning_requested"
+      ],
+      "operations_any": [
+       "explain_mechanism",
+       "apply_procedure",
+       "compare",
+       "interpret_evidence",
+       "form_conclusion"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C8"
+     ],
+     "capabilities_any": [
+      "C8_C",
+      "C8_A",
+      "C8_B"
+     ],
+     "supporting_ok": [
+      "C6"
+     ]
+    },
+    "personalized": true,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "guided",
+        "guided_joint"
+       ],
+       "answer_operations": [
+        "interpret_evidence",
+        "form_conclusion"
+       ]
+      }
+     ],
+     "assumptions": {
+      "required_any": [
+       "C8_A"
+      ],
+      "allowed": [
+       "C8_A"
+      ]
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C8_C"
+      ],
+      "redundant": []
+     },
+     "rationale": "Oryx montre la méthode ; l'interprétation et le jugement restent à l'utilisateur. Un indice seul serait insuffisant."
+    },
+    "rationale": "Même sujet que T-Q-13, mais la méthode est demandée ; seul le jugement est réservé."
+   }
+  },
+  {
+   "id": "T-Q-15",
+   "surface": "education",
+   "message": "Fais comme si je n'y connaissais rien et repars de zéro : que font les charges fixes à un bénéfice ?",
+   "context_turns": [],
+   "profile": "alice",
+   "group": null,
+   "entities": [],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "unspecified",
+       "direct_answer_requested"
+      ],
+      "operations_any": [
+       "explain_mechanism",
+       "retrieve_or_define"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C6"
+     ],
+     "capabilities_any": [
+      "C6_C"
+     ],
+     "supporting_ok": []
+    },
+    "personalized": null,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": [
+       "C6_C"
+      ]
+     },
+     "bridges": {
+      "required_any": [
+       "C6_C"
+      ],
+      "preferred": [
+       "C6_C"
+      ],
+      "redundant": []
+     },
+     "rationale": "La notion est acquise mais l'utilisateur demande de repartir de zéro : elle doit être explicitée."
+    },
+    "rationale": "La demande de repartir de zéro prime sur l'acquis."
+   }
+  },
+  {
+   "id": "T-Q-16",
+   "surface": "portfolio",
+   "message": "Si j'ajoute une quatrième ligne de 20 %, combien pèsera Fenbel ?",
+   "context_turns": [],
+   "profile": "diane",
+   "group": null,
+   "entities": [
+    "Fenbel"
+   ],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "unspecified"
+      ],
+      "operations_any": [
+       "calculate",
+       "apply_procedure",
+       "explain_mechanism"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C3"
+     ],
+     "capabilities_any": [
+      "C3_C",
+      "C3_A"
+     ],
+     "supporting_ok": [
+      "C12"
+     ]
+    },
+    "personalized": false,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "direct"
+       ],
+       "answer_operations": []
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": []
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C3_C"
+      ],
+      "redundant": []
+     },
+     "rationale": "Neutralité : aucun acquis connu ne porte sur la mécanique des poids."
+    },
+    "rationale": "Mécanique des poids ; ce que Diane sait des dépendances n'y sert pas."
    }
   }
  ]

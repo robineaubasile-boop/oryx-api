@@ -9,6 +9,7 @@ import math
 import re
 from collections import defaultdict
 
+from tests.qualification_j4b import accompaniment
 from tests.qualification_j4b.corpus import HERE, words
 
 FIELDS = ("competency", "polarity", "local_stage", "support", "capabilities")
@@ -133,7 +134,9 @@ def score_personalization(item: dict, record: dict) -> dict:
         target = (focus or {}).get("target")
         signature = [task["request_status"], [s["explicit_intent"] for s in task["segments"]],
                      None if target is None else target["competency_code"]]
-    return {"valid": record["status"] == "ok", "task": ok_task, "focus": ok_focus, "scope": ok_scope,
+    usable = record["status"] == "ok" and task is not None and parsed.get("support") is not None
+    support = accompaniment.judge(item, task["segments"] if usable else None, parsed["support"]["segments"] if usable else None)
+    return {"support": support, "valid": record["status"] == "ok", "task": ok_task, "focus": ok_focus, "scope": ok_scope,
             "personalized": personalized, "signature": signature, "under_limit":
             record["status"] == "ok" and record["seconds"] < CRITERIA["personalization"]["latency"]["under_seconds"]}
 
@@ -181,8 +184,10 @@ def report_evaluation(cases: list, records: list, *, passes: int, reviewed: dict
     for case, record, score in rows:
         for code in score["critical"]:
             critical[code].append(f"{case['id']}/{record['pass']}")
-    signatures = defaultdict(dict)
+    signatures, attributed = defaultdict(dict), defaultdict(dict)
     for case, record, _ in rows:
+        attributed[case["id"]][record["pass"]] = None if record["observations"] is None else sorted(
+            (o["competency_code"], o["observation_role"], _codes(o)) for o in record["observations"])
         signatures[case["id"]][record["pass"]] = None if record["observations"] is None else sorted(
             (o["competency_code"], o["observation_role"], o["polarity"], str(o["local_stage"]), o["support_level"])
             for o in record["observations"])
@@ -202,8 +207,11 @@ def report_evaluation(cases: list, records: list, *, passes: int, reviewed: dict
         rates[field] = rate(s["accepted"][field] for _, _, s in rows)
         strict[field] = rate(s["strict"][field] for _, _, s in rows)
     if passes >= rules["stability_passes"]:
-        rates["stability"] = rate(None not in s.values() and len({json.dumps(v) for v in s.values()}) == 1
-                                  for s in signatures.values())
+        same = lambda s: None not in s.values() and len({json.dumps(v) for v in s.values()}) == 1  # noqa: E731
+        rates["stability"] = rate(same(s) for s in signatures.values())
+        # Capacités : seulement où une preuve est attendue, sinon « rien, trois fois » gonflerait le taux.
+        rates["capability_stability"] = rate(same(s) for i, s in attributed.items() if by_case[i]["reference"]["preferred"])
+        rates["full_stability"] = rate(same(s) and same(attributed[i]) for i, s in signatures.items())
     surfaces = {name: {f: rate(s["accepted"][f] for c, _, s in rows if c["surface"] == name) for f in rules["per_surface"]}
                 for name in sorted({c["surface"] for c in cases})}
     verdicts = {f: _verdict(rates[f], m, complete) if f in rates else "INCOMPLETE" for f, m in rules["minimum_rates"].items()}
@@ -230,8 +238,18 @@ def report_personalization(items: list, records: list, *, passes: int = 1) -> di
             groups[item["group"], record["pass"]].append(score["signature"])
     rates = {f: rate(s[f] for _, _, s in rows) for f in ("valid", "task", "focus", "scope", "personalized")}
     rates["group_invariance"] = rate(None not in v and all(s == v[0] for s in v) for v in groups.values())
+    judged = {item["id"]: s["support"] for item, _, s in rows if s["support"] is not None}
+    supports = [s["support"] for _, _, s in rows if s["support"] is not None]
+    rates["support"] = rate(s["support"] for s in supports)
+    support = {"dimensions": {d: rate(s[d] for s in supports) for d in accompaniment.DIMENSIONS},
+               "strict": rate(s["strict"] for s in supports),
+               "when_request_understood": rate(s["support"]["support"] for _, _, s in rows
+                                               if s["support"] is not None and s["task"] and s["focus"] is not False),
+               "findings": {i: s["findings"] for i, s in judged.items() if s["findings"]}}
     latency = rate(s["under_limit"] for _, _, s in rows)
     verdicts = {f: _verdict(rates[f], m, complete) for f, m in rules["minimum_rates"].items()}
+    verdicts.update({f"support.{d}": _verdict(support["dimensions"][d], m, complete)
+                     for d, m in rules["support_dimensions"].items()})
     verdicts["latency"] = _verdict(latency, rules["latency"]["share"], complete)
-    return {"complete": complete, "rates": rates, "latency_under_limit": latency, "verdicts": verdicts,
+    return {"complete": complete, "rates": rates, "support": support, "latency_under_limit": latency, "verdicts": verdicts,
             "overall": _overall(verdicts.values(), critical=False, pending=False)}

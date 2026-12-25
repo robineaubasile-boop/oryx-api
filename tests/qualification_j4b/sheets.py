@@ -2,7 +2,7 @@
 import hashlib
 import json
 
-from tests.qualification_j4b.corpus import FINAL, TUNING, load
+from tests.qualification_j4b.corpus import FINAL, TUNING, load, read
 
 INTRO = """# Annotation à l'aveugle — lot {lot}
 
@@ -22,12 +22,15 @@ Ne juge ni la décision d'investissement ni la personne.
 """
 
 
+_LOTS = {TUNING: "de réglage", FINAL: "final"}
+
+
 def _order(item):
     return hashlib.sha256(item["id"].encode()).hexdigest()  # ordre stable, familles mélangées
 
 
 def blind_sheet(lot: str, answers: str) -> str:
-    parts = [INTRO.format(lot={TUNING: "de réglage", FINAL: "final"}[lot], answers=answers)]
+    parts = [INTRO.format(lot=_LOTS[lot], answers=answers)]
     for case in sorted(load("evaluation", lot, offline_control=True), key=_order):
         lines = [f"## {case['id']}", "", "**Ce que l'utilisateur voit**", "", f"> {case['stimulus']['visible_content']}"]
         context = case["stimulus"].get("portfolio_context")
@@ -42,6 +45,30 @@ def blind_sheet(lot: str, answers: str) -> str:
                     shown.add(s)
                     lines += ["", f"**Aide affichée avant le message {n}**", "", f"> {case['supports'][s - 1]}"]
             lines += ["", f"**Message {n} de l'utilisateur**", "", f"> {c['text']}"]
+        parts.append("\n".join(lines) + "\n")
+    return "\n".join(parts)
+
+
+_FORMS = {"direct": "réponse directe", "hint": "indice", "guided": "accompagnement guidé", "joint": "travail à deux",
+          "guided_joint": "accompagnement à deux, conclusion réservée", "challenge": "mise à l'épreuve"}
+
+
+def support_sheet(lot: str) -> str:
+    """Lecture à découvert : ce que le banc attend du choix d'accompagnement, pour relecture pédagogique."""
+    profiles = read("profiles.json")["profiles"]
+    several = lambda codes, join=", ": join.join(codes) or "rien"  # noqa: E731
+    parts = [f"# Accompagnement attendu — lot {_LOTS[lot]}\n\nCette fiche montre les attentes ; elle n'est pas aveugle.\n"]
+    for item in load("personalization", lot, offline_control=True):
+        ref, known = item["reference"]["support"], profiles[item["profile"]]
+        if ref is None:
+            continue
+        lines = [f"## {item['id']}", "", f"> {item['message']}", "",
+                 "- **Acquis connus** : " + several(f"{c} ({s})" for c, s in known.items()),
+                 "- **Forme** : " + " ; puis ".join(several((_FORMS[f] for f in s["forms"]), " ou ") for s in ref["segments"]),
+                 "- **Appui exigé (au moins un)** : " + several(ref["assumptions"]["required_any"]),
+                 "- **Appuis permis** : " + several(ref["assumptions"]["allowed"]),
+                 "- **À expliciter absolument** : " + several(ref["bridges"]["required_any"]),
+                 "- **À ne pas réexpliquer** : " + several(ref["bridges"]["redundant"]), f"- **Pourquoi** : {ref['rationale']}"]
         parts.append("\n".join(lines) + "\n")
     return "\n".join(parts)
 

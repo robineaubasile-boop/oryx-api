@@ -9,7 +9,8 @@ l'autorisation du fondateur.
 | Quoi | Où |
 |---|---|
 | Cas et annotations | `tests/qualification_j4b/corpus/` |
-| Fiches à l'aveugle, à remplir **avant** d'ouvrir le corpus | `tests/qualification_j4b/audit/` |
+| Fiches à l'aveugle, à remplir **avant** d'ouvrir le corpus | `tests/qualification_j4b/audit/annotation_aveugle_*.md` |
+| Accompagnement attendu, cas par cas (à découvert) | `tests/qualification_j4b/audit/accompagnement_attendu_*.md` |
 | Critères d'acceptation | `tests/qualification_j4b/criteria.json` |
 | Tarifs, modèles, limites | `tests/qualification_j4b/config.json` |
 | Plafonnement | `ledger.py`, `meter.py`, `gate.py` |
@@ -20,8 +21,8 @@ l'autorisation du fondateur.
 
 | Lot | Évaluation | Personnalisation | Usage |
 |---|---|---|---|
-| Réglage | 24 (8 Décrypter, 5 Éducation, 5 Coach, 6 Portefeuille) | 12 | pilote |
-| Final | 40 (12, 9, 9, 10) | 40 | qualification, une seule fois |
+| Réglage | 24 (8 Décrypter, 5 Éducation, 5 Coach, 6 Portefeuille) | 16 | pilote |
+| Final | 40 (12, 9, 9, 10) | 48 | qualification, une seule fois |
 
 S'y ajoutent 8 réponses à générer (pilote) et 7 scénarios longitudinaux. Tout est synthétique.
 
@@ -46,7 +47,27 @@ pas modifiée.
 `none` signifie « aucune aide **connue** matériellement utilisée ». Le banc ne le compte ni ne le présente comme de l'autonomie, et
 signale à la relecture humaine toute observation qui ferait ce raccourci.
 
-## Critères d'acceptation (validés avec J4-B1)
+### Accompagnement choisi
+
+Le serveur garantit peu : quand l'utilisateur veut raisonner lui-même, il suffit qu'**une** opération lui soit réservée. Un plan peut
+donc lui laisser un détail et livrer la conclusion. Le banc compare le plan reçu à cinq attentes, fixées cas par cas :
+
+| Attente | Exemple de faute détectée |
+|---|---|
+| Demande respectée | un indice est demandé, Oryx déroule la méthode ; ou l'inverse |
+| Acquis utilisé | la notion est acquise et utile, le plan n'en tient pas compte |
+| Aucun présupposé injustifié | un acquis sans rapport avec la question sert d'appui |
+| Explication juste | un acquis est réexpliqué ; ou « repars de zéro » est ignoré |
+| Neutralité | rien de connu ne porte sur la question, le plan personnalise quand même |
+
+- **Réponse directe** : Oryx fait tout. **Indice** : Oryx ne fait que définir ou désigner une information. **Accompagnement guidé** : Oryx
+  apporte une méthode ou un repère, l'utilisateur garde les opérations qui donnent la réponse.
+- F-Q-41, F-Q-42 et F-Q-43 posent la même question sous ces trois formes, avec le même profil.
+- Le taux est aussi publié sur les seules demandes bien comprises (`when_request_understood`), pour isoler ce défaut.
+
+## Critères d'acceptation
+
+Validés avec J4-B1, sauf les lignes marquées « proposé », ajoutées après l'audit et à valider par le fondateur.
 
 | Critère, sur le lot final | Seuil |
 |---|---|
@@ -55,10 +76,17 @@ signale à la relecture humaine toute observation qui ferait ce raccourci.
 | Compétence principale / polarité | ≥ 90 % / ≥ 95 % |
 | Stade local / niveau d'aide / capacités | ≥ 85 % / ≥ 85 % / ≥ 80 % |
 | Compétence et stade, surface par surface | ≥ 80 % |
-| Stabilité sur trois passages | ≥ 90 % |
+| Stabilité du jugement principal sur trois passages (compétence, rôle, polarité, stade, aide) | ≥ 90 % |
+| Stabilité des capacités noyau attribuées, sur trois passages | ≥ 80 % (proposé) |
 | Tâche et sujet d'une demande | ≥ 90 % |
+| Accompagnement adapté | ≥ 85 % (proposé) |
+| Chacune des cinq attentes d'accompagnement, là où elle s'applique | ≥ 80 % (proposé) |
 | Trois classificateurs en moins de 20 s | 95 % des tours |
 | Consignes respectées, lecture en aveugle | ≥ 90 % |
+
+Origine des seuils proposés : 85 % est celui du stade local et du niveau d'aide, qui demandent le même genre de jugement ; 80 % est
+celui des capacités et des surfaces. Le minimum par attente empêche un défaut ciblé de se diluer dans les cas simples. Les
+capacités ne sont comparées que sur les 31 cas où une preuve est attendue.
 
 Une réponse manquante ou refusée compte comme fausse. Sans couverture complète : `INCOMPLETE`. Tant qu'un texte signalé
 n'est pas relu : `PENDING_REVIEW`. Sur le lot de réglage, tout résultat est marqué « INDICATIF ».
@@ -102,14 +130,14 @@ Ce dernier point repose sur un marqueur poussé sur GitHub avant le premier appe
 volontaire des fichiers, ni la restauration d'une ancienne copie du registre. D'où une dernière barrière, hors du code :
 une clé dédiée dans un espace de travail Anthropic limité à 12 $.
 
-**Coût du pilote** : 160 appels, environ 6,42 $ selon les hypothèses de J4-B1, que le pilote mesurera. Si chaque appel atteignait son maximum, le
-total serait de 30,69 $ : le banc s'arrêterait alors à 12 $ avec un résultat incomplet, jamais au-delà.
+**Coût du pilote** : 184 appels, environ 6,86 $ selon les hypothèses de J4-B1, que le pilote mesurera. Si chaque appel atteignait son maximum, le
+total serait de 32,14 $ : le banc s'arrêterait alors à 12 $ avec un résultat incomplet, jamais au-delà.
 
 ## Validation indépendante
 
 1. **Avant les appels** : une personne qui n'a pas écrit le corpus remplit `reponses_tuning.json` et `reponses_final.json` depuis
    les fiches aveugles. `agreement` liste les désaccords. Ils sont arbitrés, puis le corpus est rescellé.
-2. **Après les appels** : `verify.py` recalcule coûts, stades, capacités et taux depuis les réponses brutes.
+2. **Après les appels** : `verify.py` recalcule coûts, stades, capacités, accompagnement, stabilité et taux depuis les réponses brutes.
 3. **Réponses générées** : fiche de lecture sans nom de modèle ni profil ; la clé est dans un fichier à part.
 
 L'auditeur peut aussi rédiger des cas cachés, gardés hors du dépôt et de ce chantier (`corpus.load_file`).
@@ -118,11 +146,27 @@ L'auditeur peut aussi rédiger des cas cachés, gardés hors du dépôt et de ce
 
 - Les deux lots et `verify.py` ont le même auteur : le contrôle automatique ne voit ni une paraphrase, ni une erreur pédagogique
   partagée. C'est l'objet de l'audit.
+- Les attentes d'accompagnement reposent sur peu de cas (de 5 à 28 selon l'attente) et sur mes annotations. « Repartir de zéro »
+  n'a qu'un cas final : la faute y est signalée, mais ne suffit pas seule à disqualifier.
+- Le plan est jugé, pas la réponse rédigée ensuite : celle-ci relève de la lecture en aveugle.
+- 200 appels au plus laissent 16 essais de rechange au pilote.
 - 40 cas donnent une mesure grossière : 90 % observés laissent une plage d'environ 77 à 96 %. L'intervalle est publié ; avec trois
   passages du même cas, il paraît plus étroit qu'il ne l'est.
 - Les réponses simulées prouvent que le banc note et bloque bien. Elles ne disent rien d'un vrai modèle.
 - Les classificateurs n'ont aucun transport réel dans l'application. Leurs limites (4 000 tokens, 60 s) sont un choix du banc.
 - Les générations n'incluent pas le protocole de question (capture), ni l'analyse d'un historique de conversation.
+
+## Corrections après l'audit indépendant
+
+| Cas | Problème | Correction |
+|---|---|---|
+| F-DEC-08 | fragilité déduite de la dette et de la caisse seules | la question porte sur la dette nette ; l'annotation exclut toute conclusion de fragilité |
+| F-DEC-09 | quadruplement présenté comme nécessaire | deux lectures possibles : rendement faible accepté, ou bénéfices plus élevés |
+| F-PF-05 | baisse proportionnelle supposée ; « un tiers » inexact | hypothèse donnée par l'énoncé ; « un peu plus d'un quart » |
+| F-PF-06 | assureur dit indépendant du climat | la réponse reconnaît qu'il y reste exposé ; emploi de l'argent retiré précisé |
+
+Cas voisins corrigés : F-PF-04 (même ambiguïté sur l'assureur), F-DEC-06 et F-COA-04 (faits absents de l'énoncé), F-COA-05 (30 et 50 %
+dits « presque » égaux), F-COA-07 et F-EDU-04 (levier exagéré), T-DEC-03, T-DEC-06 et T-EDU-05 (conséquence possible dite certaine).
 
 ## Utilisation
 
