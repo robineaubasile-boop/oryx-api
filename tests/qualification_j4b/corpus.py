@@ -204,7 +204,8 @@ def _digest(paths) -> str:
 
 def fingerprints() -> dict:
     """corpus : cas et annotations ; criteria ; bench : code et configuration du
-    banc ; pipeline : tout core/ (prompts canoniques et validateurs compris)."""
+    banc, workflow qui l'exécute et dépendances ; pipeline : tout core/ (prompts canoniques et validateurs compris)."""
     return {"corpus": _digest(CORPUS.glob("*.json")), "criteria": _digest([HERE / "criteria.json"]),
-            "bench": _digest([*HERE.glob("*.py"), HERE / "config.json"]),
+            "bench": _digest([*HERE.glob("*.py"), HERE / "config.json", REPO / ".github/workflows/ci.yml",
+                              REPO / "ci/requirements-ci.txt"]),
             "pipeline": _digest((REPO / "core").rglob("*.py"))}

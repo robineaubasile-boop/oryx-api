@@ -381,8 +381,14 @@ def test_schema_difference_reports_missing_and_extra_catalog_rows():
 # 5. Workflow
 # --------------------------------------------------------------------------
 
+PILOT = "j4b2-"  # jobs de qualification propres à cette branche : règles dans tests/test_j4b_actions.py
+
+
 def _workflow():
-    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    """Contrôles ordinaires ; leurs règles restent celles de main."""
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    workflow["jobs"] = {name: job for name, job in workflow["jobs"].items() if not name.startswith(PILOT)}
+    return workflow
 
 
 def test_workflow_triggers_without_path_filters_or_pull_request_target():
@@ -409,13 +415,16 @@ def test_workflow_has_the_six_stable_checks_and_a_strict_aggregator():
     assert sorted(names) == sorted(["postgres-16", "postgres-18", "migrations-16", "migrations-18", "web",
                                     "required"])
     required = jobs["required"]
-    assert required["if"] == "always()"
+    ordinary = "github.event_name != 'workflow_dispatch' || inputs.mode == 'ci'"
+    assert required["if"] == f"always() && ({ordinary})"
+    assert {job["if"] for name, job in jobs.items() if name != "required"} == {ordinary}
     assert required["needs"] == list(verify_required.EXPECTED_JOBS)
     assert sorted(verify_required.EXPECTED_LEGS) == sorted(n for n in names if n != "required")
 
 
 def test_workflow_is_read_only_pinned_and_never_bypasses_failures():
-    text = WORKFLOW.read_text(encoding="utf-8")
+    text = WORKFLOW.read_text(encoding="utf-8").split(f"\n  {PILOT}")[0]
+    assert list(_workflow()["jobs"])[-1] == "required" and "  required:\n" in text  # tout l'ordinaire est avant la coupe
     assert _workflow()["permissions"] == {"contents": "read"}
     for job in _workflow()["jobs"].values():
         assert "permissions" not in job

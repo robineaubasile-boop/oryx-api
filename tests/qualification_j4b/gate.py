@@ -20,6 +20,8 @@ from pathlib import Path
 from tests.qualification_j4b import corpus, ledger
 
 CAMPAIGNS = corpus.HERE / "campaigns"
+REHEARSALS = CAMPAIGNS / "repetition"  # marqueurs des répétitions sans clé : jamais lus par le mode réel
+REPOSITORY, ENVIRONMENT = "robineaubasile-boop/oryx-api", "j4b2-pilot"
 LIVE, AUTHORIZATION, KEY = "ORYX_QUALIF_LIVE", "ORYX_QUALIF_AUTHORIZATION", "ORYX_QUALIF_API_KEY"
 FORBIDDEN_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "DATABASE_URL")
 AUTHORIZATION_KEYS = {"schema", "campaign_id", "phase", "cap_usd", "authorized_by", "authorized_on", "expires_on",
@@ -63,6 +65,42 @@ def _positive(value) -> bool:
     return type(value) in (int, float) and 0 < value < 10**6
 
 
+def runner_reasons(env: dict, auth: dict) -> list:
+    """Sur GitHub Actions : déclenchement manuel, bonne branche, première tentative. Vide ailleurs."""
+    if env.get("GITHUB_ACTIONS") != "true":
+        return []
+    temporary = env.get("RUNNER_TEMP")
+    checks = {
+        "déclenchement non manuel": env.get("GITHUB_EVENT_NAME") == "workflow_dispatch",
+        "dépôt inattendu": env.get("GITHUB_REPOSITORY") == REPOSITORY,
+        "branche différente de l'autorisation": env.get("GITHUB_REF") == f"refs/heads/{auth['branch']}",
+        "relance d'une exécution : interdite": env.get("GITHUB_RUN_ATTEMPT") == "1",
+        "registre hors du dossier temporaire du runner": bool(temporary)
+        and Path(auth["ledger_path"]).is_relative_to(temporary)}
+    return [message for message, ok in checks.items() if not ok]
+
+
+def environment_reasons(settings: dict, policies: dict, branch: str) -> list:
+    """Réglages lus dans l'API GitHub AVANT tout job qui demande l'environnement du pilote."""
+    kinds = {r.get("type") for r in settings.get("protection_rules", ())}
+    names = [(p.get("name"), p.get("type", "branch")) for p in policies.get("branch_policies", ())]
+    checks = {
+        "environnement inattendu": settings.get("name") == ENVIRONMENT,
+        "approbation manuelle absente": "required_reviewers" in kinds,
+        "restriction de branche absente": (settings.get("deployment_branch_policy") or {}).get("custom_branch_policies") is True,
+        f"seule la branche {branch} doit être permise": names == [(branch, "branch")]}
+    return [message for message, ok in checks.items() if not ok]
+
+
+def template(branch: str, *, campaign: str, ledger_path: str) -> dict:
+    """Autorisation à compléter par le fondateur : les champs vides la rendent invalide."""
+    current = corpus.fingerprints()
+    return {"schema": "j4b-authorization-1", "campaign_id": campaign, "phase": "pilot", "cap_usd": 12, "authorized_by": "",
+            "authorized_on": "", "expires_on": "", "console_limit_usd": 12, "ledger_path": ledger_path, "branch": branch,
+            "fingerprints": current,
+            "audit": {"reviewer": "", "date": "", "verdict": "", "corpus": current["corpus"]}}
+
+
 def authorize(env: dict, config: dict, *, today: date) -> dict:
     """Autorisation vérifiée, ou Blocked avec tous les motifs."""
     reasons = [f"variable interdite {n}" for n in sorted(env) if n in FORBIDDEN_ENV or n.startswith("RAILWAY_")]
@@ -99,6 +137,8 @@ def authorize(env: dict, config: dict, *, today: date) -> dict:
         and not ledger_path.resolve().is_relative_to(corpus.REPO),
     }
     reasons += [message for message, ok in checks.items() if not ok]
+    if not reasons:
+        reasons = runner_reasons(env, auth)
     if reasons:
         raise Blocked(reasons)
     return auth
@@ -138,7 +178,27 @@ def resume(auth: dict, remote) -> ledger.Ledger:
         raise Blocked([str(exc)]) from exc
 
 
-def real_sender(env: dict):
+def _real_client(env: dict):
     """SEUL endroit du banc où un client réel est construit."""
     import anthropic
-    return anthropic.Anthropic(api_key=env[KEY], max_retries=0).messages.create
+    return anthropic.Anthropic(api_key=env[KEY], max_retries=0)
+
+
+def real_sender(env: dict):
+    return _real_client(env).messages.create
+
+
+def preflight(env: dict, config: dict, *, client=None) -> list:
+    """Clé et accès aux modèles, par des lectures sans génération ni tokens, AVANT d'engager la campagne :
+    une clé mal copiée ne doit pas consommer l'unique budget."""
+    client = client or _real_client(env)
+    phase = config["phases"]["pilot"]
+    models = sorted({*phase["evaluators"], *phase["classifiers"], *phase["generators"]})
+    for model in models:
+        try:
+            found = client.models.retrieve(model, timeout=30).id
+        except Exception as exc:  # jamais son texte : il pourrait citer la requête
+            raise Blocked([f"clé ou modèle {model} refusé par le fournisseur ({type(exc).__name__})"]) from None
+        if found != model:
+            raise Blocked([f"modèle {model} résolu autrement par le fournisseur"])
+    return models

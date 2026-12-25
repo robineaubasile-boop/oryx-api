@@ -85,6 +85,27 @@ def create(path, *, campaign: str, nonce: str, cap: int, max_calls: int, max_att
         os.close(folder)
 
 
+def identity(path) -> dict:
+    """Identité inscrite dans un registre, pour le relire (jamais pour rouvrir une campagne)."""
+    db = _connect(path)
+    try:
+        campaign, nonce, cap, prints = db.execute("SELECT campaign, nonce, cap, fingerprints FROM meta").fetchone()
+        return {"campaign": campaign, "nonce": nonce, "cap": cap, "fingerprints": json.loads(prints)}
+    finally:
+        db.close()
+
+
+def copy(source, target) -> None:
+    """Copie cohérente, même après un arrêt brutal ; refuse d'écraser."""
+    os.close(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    left, right = _connect(source), _connect(target)
+    try:
+        left.backup(right)
+    finally:
+        left.close()
+        right.close()
+
+
 class Ledger:
     def __init__(self, path, *, campaign: str, nonce: str, cap: int, fingerprints: dict):
         path = Path(path)
@@ -127,6 +148,10 @@ class Ledger:
     def settled_response(self, key: str) -> dict | None:
         row = self._db.execute("SELECT response, seconds FROM calls WHERE key=? AND status='settled'", (key,)).fetchone()
         return None if row is None else {**json.loads(row[0]), "seconds": row[1]}
+
+    def lost(self, key: str) -> list:
+        """Motifs des essais perdus de cet appel, dans l'ordre."""
+        return [d for d, in self._db.execute("SELECT detail FROM calls WHERE key=? AND status='lost' ORDER BY id", (key,))]
 
     def reserve(self, *, key: str, label: str, model: str, amount: int) -> int:
         if type(amount) is not int or amount <= 0:

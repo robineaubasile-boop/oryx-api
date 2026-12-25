@@ -193,3 +193,5 @@ python -m tests.qualification_j4b agreement reponses_final.json
 3. Autorisation distincte du fondateur, dans un fichier hors du dépôt : campagne, plafond, dates, empreintes auditées, limite
    Console. `gate.py` refuse tout écart et donne les motifs.
 4. `open`, puis commit et push du marqueur, puis `run`.
+
+Exécution du pilote sur GitHub Actions : `j4_b2_github_actions_pilot.md`.

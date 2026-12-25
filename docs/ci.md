@@ -12,6 +12,8 @@ et `tests/test_ci_check_migrations_pg.py`).
 
 Déclencheurs : `pull_request` vers `main`, `push` sur `main`,
 `workflow_dispatch`. Aucun filtre de chemins, aucun `pull_request_target`.
+Lancé à la main, `mode` vaut `ci` par défaut ; les autres modes sont ceux du
+pilote J4-B2 (`j4_b2_github_actions_pilot.md`), absents de `main`.
 
 Sur `pull_request`, GitHub teste le commit de fusion de la PR dans `main`
 (`refs/pull/<n>/merge`) : `GITHUB_SHA` est ce commit de fusion, dont les deux

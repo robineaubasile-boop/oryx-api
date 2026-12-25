@@ -42,6 +42,10 @@ def ceiling(pricing: dict, model: str, system: str, user: str, max_tokens: int) 
     return cost(pricing, model, len(system.encode()) + len(user.encode()) + FRAMING_TOKENS, max_tokens, regional=True)
 
 
+class ReplayEnded(LedgerError):
+    """Relecture hors ligne : cet appel n'a jamais abouti."""
+
+
 class MeteredClient:
     def __init__(self, ledger: Ledger, *, pricing: dict, limits: dict, max_failures: int, send, clock=time.monotonic):
         self._ledger, self._pricing, self._limits = ledger, pricing, limits
@@ -89,6 +93,11 @@ class MeteredClient:
                                content=[SimpleNamespace(type="text", text=t) for t in stored["texts"]])
 
     def _pay(self, key: str, kw: dict, user: str) -> dict:
+        if self._send is None:  # relecture : ni envoi, ni réservation
+            details = self._ledger.lost(key)
+            if not details or details[-1] == "interrompu":
+                raise ReplayEnded("fin des appels enregistrés")
+            raise ConnectionError(details[-1])
         if self._failures >= self._max_failures:
             raise TooManyFailures(f"{self._failures} échecs consécutifs")
         model = kw["model"]

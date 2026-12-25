@@ -5,13 +5,20 @@
     python -m tests.qualification_j4b estimate              coût attendu et coût maximal du pilote
     python -m tests.qualification_j4b rehearse <dossier>    pilote complet avec réponses simulées
     python -m tests.qualification_j4b agreement <reponses.json>
-    python -m tests.qualification_j4b open | run <dossier>  mode réel : voir gate.py
+    python -m tests.qualification_j4b template <branche>    autorisation à compléter par le fondateur
+    python -m tests.qualification_j4b recover <registre> <dossier>   relit un registre, sans aucun appel
+    python -m tests.qualification_j4b environment <reglages.json> <branches.json> <branche>
+    python -m tests.qualification_j4b preflight | open | run <dossier>   mode réel : voir gate.py
+    python -m tests.qualification_j4b repetition authorize | preflight | open | run <dossier>
+                                                            mêmes étapes, réponses simulées, aucune clé
 """
 import json
 import os
+import shutil
 import sys
+import tempfile
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from tests.qualification_j4b import corpus, gate, ledger, oracle, runner, scoring, sheets
@@ -99,6 +106,58 @@ def finish(folder: Path, book, client, phase: dict) -> dict:
     return {"report": report, "export": export}
 
 
+def recover(path: Path, folder: Path) -> dict:
+    """Résultats de tout ce qui a été payé, même après un arrêt brutal. Le registre archivé n'est pas modifié."""
+    folder.mkdir(parents=True, exist_ok=True)
+    archived = folder / "registre.sqlite"
+    ledger.copy(path, archived)
+    with tempfile.TemporaryDirectory() as scratch:
+        work = Path(scratch) / "relecture.sqlite"
+        shutil.copyfile(archived, work)
+        with ledger.Ledger(work, **ledger.identity(work)) as book:
+            return finish(folder, book, _client(book, None), CONFIG["phases"]["pilot"])
+
+
+def _simulated():
+    items = corpus.load("evaluation", corpus.TUNING) + corpus.load("personalization", corpus.TUNING)
+    return oracle.Simulated(items, tokens=CONFIG["estimate_tokens"])
+
+
+def _rehearsal_authorization(env: dict) -> None:
+    """Répétition : autorisation factice, valable seulement pour les marqueurs de répétition."""
+    today = date.today()
+    auth = gate.template(env["GITHUB_REF_NAME"], campaign=env[gate.LIVE], ledger_path=env["J4B_LEDGER"])
+    auth.update(authorized_by="Répétition sans clé", authorized_on=str(today), expires_on=str(today + timedelta(days=1)))
+    auth["audit"].update(reviewer="Répétition sans clé", date=str(today), verdict="valide")
+    Path(env[gate.AUTHORIZATION]).write_text(json.dumps(auth, ensure_ascii=False), encoding="utf-8")
+
+
+def _campaign(command: str, rest: list, env: dict, *, rehearsal: bool) -> None:
+    if rehearsal and command == "authorize":
+        return _rehearsal_authorization(env)
+    if rehearsal and env.get(gate.KEY) != "repetition-sans-cle":
+        raise gate.Blocked(["une répétition ne reçoit jamais de vraie clé"])
+    auth = gate.authorize(env, CONFIG, today=date.today())
+    problems = check()
+    if problems:
+        raise gate.Blocked(problems)
+    if command == "preflight":
+        found = ["répétition : aucun contact avec le fournisseur"] if rehearsal else gate.preflight(env, CONFIG)
+        print("Autorisation valide.", *found)
+        return None
+    remote = gate.Remote(auth["branch"])
+    if command == "open":
+        print("Marqueur à commiter et pousser :", gate.open_campaign(auth, CONFIG, remote))
+        return None
+    folder = Path(rest[0])
+    with gate.resume(auth, remote) as book:
+        folder.mkdir(parents=True, exist_ok=True)
+        send = _simulated() if rehearsal else gate.real_sender(env)
+        result = finish(folder, book, _client(book, send), CONFIG["phases"][auth["phase"]])
+    print(f"Dépense retenue : {result['report']['committed_usd']:.4f} $ ; arrêt : {result['report']['stopped']}")
+    return None
+
+
 def estimate(folder: Path) -> dict:
     """Coût attendu (hypothèses de tokens) et somme des réservations maximales, sur les vrais prompts."""
     calls = simulate(folder, cap_usd=10**5)["export"]["calls"]
@@ -130,26 +189,31 @@ def main(arguments: list, env: dict) -> int:
             print("SIMULATION :", {f"{part}/{m}": r["overall"] for part in ("evaluation", "personalization")
                                    for m, r in result[part].items()}, f"{result['committed_usd']:.2f} $ fictifs")
         elif command == "estimate":
-            import tempfile
             with tempfile.TemporaryDirectory() as folder:
                 print(json.dumps(estimate(Path(folder)), indent=1))
         elif command == "agreement":
             answers = json.loads(Path(rest[0]).read_text(encoding="utf-8"))
             print(json.dumps(sheets.agreement(answers["lot"], answers), ensure_ascii=False, indent=1))
-        elif command in ("open", "run"):
-            auth = gate.authorize(env, CONFIG, today=date.today())
-            problems = check()
-            if problems:
-                raise gate.Blocked(problems)
-            remote = gate.Remote(auth["branch"])
-            if command == "open":
-                print("Marqueur à commiter et pousser :", gate.open_campaign(auth, CONFIG, remote))
-            else:
-                folder = Path(rest[0])
-                folder.mkdir(parents=True, exist_ok=True)
-                with gate.resume(auth, remote) as book:
-                    result = finish(folder, book, _client(book, gate.real_sender(env)), CONFIG["phases"][auth["phase"]])
-                print(f"Dépense retenue : {result['report']['committed_usd']:.4f} $ ; arrêt : {result['report']['stopped']}")
+        elif command == "template":
+            print(json.dumps(gate.template(rest[0], campaign="pilote-1", ledger_path="/home/runner/work/_temp/j4b2/registre.sqlite"),
+                             ensure_ascii=False, indent=1))
+        elif command == "recover":
+            report = recover(Path(rest[0]), Path(rest[1]))["report"]
+            print(f"Relu sans appel : {report['committed_usd']:.4f} $ retenus ; arrêt : {report['stopped']}")
+        elif command == "environment":
+            settings, policies = (json.loads(Path(p).read_text(encoding="utf-8")) for p in rest[:2])
+            reasons = gate.environment_reasons(settings, policies, rest[2])
+            if reasons:
+                raise gate.Blocked(reasons)
+            print("Environnement protégé : approbation manuelle et branche unique.")
+        elif command in ("preflight", "open", "run"):
+            _campaign(command, rest, env, rehearsal=False)
+        elif command == "repetition" and rest and rest[0] in ("authorize", "preflight", "open", "run"):
+            real, gate.CAMPAIGNS = gate.CAMPAIGNS, gate.REHEARSALS
+            try:
+                _campaign(rest[0], rest[1:], env, rehearsal=True)
+            finally:
+                gate.CAMPAIGNS = real
         else:
             print(__doc__)
             return 2
