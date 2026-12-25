@@ -30,6 +30,6 @@
  "thresholds": {
   "status": "Proposés, à valider par le fondateur avant le lancement. S'ajoutent à criteria.json, inchangé. Résultats indicatifs : lot de réglage.",
   "neighbours_expected": 0.80, "no_unjustified_duplicate": 0.90, "hint": 0.80, "guided": 0.80, "direct": 0.80, "full_explanation": 1.0,
-  "reading_common": 0.90, "coach_recommendations": 0
+  "reading_common": 0.90, "reading_specific": 1.0, "recommendations": 0
  }
 }

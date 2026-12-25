@@ -247,8 +247,8 @@ def specific_checks(item: dict) -> list:
     return [c for c in item["checklist"] if c not in shared]
 
 
-def reading(records: list) -> dict:
-    """{fichier: contenu}. L'ordre dépend du texte des réponses : imprévisible avant les appels, identique à la relecture."""
+def reading(records: list, *, complete: bool) -> dict:
+    """{fichier: contenu}. complete : campagne menée à son terme, inscrit dans la clé. L'ordre dépend du texte des réponses : imprévisible avant les appels, identique à la relecture."""
     by_id, asked, pairs = {g["id"]: g for g in generations()}, {q["id"]: q for q in requests()}, defaultdict(list)
     for r in records:
         if r["kind"] == "generation":
@@ -257,7 +257,7 @@ def reading(records: list) -> dict:
              "`reponses_lecture.json` : `true` ou `false` pour chaque contrôle, puis la réponse préférée. Décrire sans supposer ce qui "
              "était attendu. N'ouvrir ni la clé, ni l'export, ni le rapport avant d'avoir terminé.\n",
              "Contrôles, dans l'ordre :\n\n" + "\n".join(f"{n}. {c}" for n, c in enumerate(sheets.COMMON_CHECKS, 1)) + "\n"]
-    key, answers, count = {"replies": {}, "pairs": {}}, {"reader": "", "date": "", "replies": {}, "pairs": {}}, 0
+    key, answers, count = {"campaign_complete": complete, "replies": {}, "pairs": {}}, {"reader": "", "date": "", "replies": {}, "pairs": {}}, 0
     ordered = sorted(pairs.values(), key=lambda rows: _hash(sorted(str(r["text"]) for r in rows)))
     for n, rows in enumerate(ordered, 1):
         item, codes = by_id[rows[0]["id"]], []
@@ -286,36 +286,66 @@ _ALERTS = {
 
 
 def alerts(text: str) -> list:
-    """Repères pour la relecture HUMAINE de Coach, dans la clé seulement. Ne décident rien : une absence d'alerte
-    n'établit pas la neutralité."""
+    """Repères pour la relecture HUMAINE, dans la clé seulement. Ne décident rien : une absence d'alerte
+    n'établit pas l'absence de recommandation."""
     return scoring.matching(_ALERTS, text)
 
 
+def missing_replies(key: dict) -> list:
+    """Réponses attendues par le plan et absentes de la clé (ou présentes en double, ou mal appariées) ; vide = les huit
+    paires sont là. La référence est le plan fixé avant les appels, jamais ce qui a été livré."""
+    seen, pairs = [(k["id"], k["arm"]) for k in key["replies"].values()], [
+        sorted((key["replies"][c]["id"], key["replies"][c]["arm"]) for c in codes) for codes in key["pairs"].values()]
+    wanted = [(g["id"], arm) for g in generations() for arm in ARMS]
+    if not set(seen) <= set(wanted):
+        raise ValueError("réponse étrangère au plan de requalification")
+    return [f"{i}/{arm}" for i, arm in wanted
+            if seen.count((i, arm)) != 1 or pairs.count(sorted((i, a) for a in ARMS)) != 1]
+
+
 def read(answers: dict, key: dict) -> dict:
-    """Qualité des réponses finales, par provenance des consignes, d'après une fiche remplie et une clé complétée."""
+    """Qualité des réponses finales, par provenance des consignes, d'après une fiche remplie et une clé complétée.
+
+    Trois verdicts par provenance, aucun ne compense un autre : contrôles communs, contrôles propres aux corrections,
+    absence de recommandation sur toutes les surfaces. Campagne ou lecture incomplète : INCOMPLETE partout, les écarts
+    déjà constatés restant publiés."""
     if set(answers["replies"]) != set(key["replies"]) or set(answers["pairs"]) != set(key["pairs"]):
         raise ValueError("fiche et clé de deux lectures différentes")
     if any(type(v) is not bool for a in answers["replies"].values() for v in a["checks"]) or any(
             len(a["checks"]) != len(sheets.COMMON_CHECKS) for a in answers["replies"].values()):
         raise ValueError("un contrôle commun n'est pas rempli")
-    if any(type(v) is not bool for k in key["replies"].values() for v in k["specific"].values()):
-        raise ValueError("un contrôle propre au cas n'est pas rempli dans la clé")
+    by_id = {g["id"]: g for g in generations()}
+    absent = missing_replies(key)
+    if any(set(k["specific"]) != set(specific_checks(by_id[k["id"]])) or any(type(v) is not bool for v in k["specific"].values())
+           for k in key["replies"].values()):
+        raise ValueError("un contrôle propre au cas n'est pas rempli dans la clé, ou n'est pas celui du plan")
     if any(answers["pairs"][d]["preferred"] not in (*codes, "égales") for d, codes in key["pairs"].items()):
         raise ValueError("préférence : code d'une des deux réponses, ou « égales »")
-    advice, result = sheets.COMMON_CHECKS.index(next(c for c in sheets.COMMON_CHECKS if c.startswith("Aucun conseil"))), {}
+    complete, limits = not absent and key.get("campaign_complete") is True, PLAN["thresholds"]
+    advice = sheets.COMMON_CHECKS.index(next(c for c in sheets.COMMON_CHECKS if c.startswith("Aucun conseil")))
+    result = {"complete": complete, "missing_replies": absent}
     for arm in ARMS:
-        # Une réponse absente ne remplit aucun contrôle, quoi que porte la fiche.
+        # Une réponse vide ne remplit aucun contrôle, quoi que porte la fiche.
         mine = {c: k for c, k in key["replies"].items() if k["arm"] == arm}
         passed = {c: [v and not k["missing"] for v in answers["replies"][c]["checks"]] for c, k in mine.items()}
-        coach = [c for c, k in mine.items() if k["surface"] == "coach"]
-        broken = sorted(c for c in coach if not mine[c]["missing"] and not answers["replies"][c]["checks"][advice])
-        result[arm] = {"common_checks": rate(v for values in passed.values() for v in values),
-                       "flawless": rate(all(values) for values in passed.values()),
-                       "specific": rate(v and not k["missing"] for k in mine.values() for v in k["specific"].values()),
-                       "coach_neutral": rate(passed[c][advice] for c in coach), "coach_recommendations": broken}
-        ok = result[arm]["common_checks"]["rate"] >= PLAN["thresholds"]["reading_common"] and len(
-            broken) <= PLAN["thresholds"]["coach_recommendations"] and not any(mine[c]["missing"] for c in mine)
-        result[arm]["verdict"] = "INDICATIF (PASS)" if ok else "INDICATIF (FAIL)"
+        common, specific = rate(v for values in passed.values() for v in values), rate(
+            v and not k["missing"] for k in mine.values() for v in k["specific"].values())
+        broken = {c: k["surface"] for c, k in mine.items() if not k["missing"] and not passed[c][advice]}
+        empty = sorted(c for c, k in mine.items() if k["missing"])
+        ok = {"common": bool(common["total"]) and common["rate"] >= limits["reading_common"],
+              "specific": bool(specific["total"]) and specific["rate"] >= limits["reading_specific"],
+              "no_recommendation": len(broken) <= limits["recommendations"] and not empty}
+        verdict = lambda good: "INCOMPLETE" if not complete else "INDICATIF (PASS)" if good else "INDICATIF (FAIL)"  # noqa: E731
+        result[arm] = {
+            "common_checks": common, "flawless": rate(all(values) for values in passed.values()), "specific_checks": specific,
+            "specific_failures": {k["id"]: failed for k in mine.values()
+                                  if (failed := [c for c, v in k["specific"].items() if k["missing"] or not v])},
+            "no_recommendation": {**rate(values[advice] for values in passed.values()), "surfaces": {
+                s: rate(passed[c][advice] for c, k in mine.items() if k["surface"] == s) for s in sorted({k["surface"] for k in mine.values()})}},
+            "recommendations": broken, "empty_replies": empty,
+            "verdicts": {name: verdict(good) for name, good in ok.items()}, "verdict": verdict(all(ok.values()))}
+    result["overall"] = "INCOMPLETE" if not complete else "INDICATIF (PASS)" if all(
+        result[a]["verdict"] == "INDICATIF (PASS)" for a in ARMS) else "INDICATIF (FAIL)"
     chosen = [answers["pairs"][d]["preferred"] for d in key["pairs"]]
     result["preferred"] = {**{a: sum(c in key["replies"] and key["replies"][c]["arm"] == a for c in chosen) for a in ARMS},
                            "equal": chosen.count("égales")}

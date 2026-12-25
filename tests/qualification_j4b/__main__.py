@@ -125,11 +125,12 @@ def _finish_requalification(folder: Path, book, client, phase: dict) -> dict:
     report = {"notice": "Lots de réglage : résultats indicatifs, aucun modèle n'est qualifié.", "stopped": stopped,
               "committed_usd": book.committed() / ledger.NANO, "cap_usd": book.cap / ledger.NANO,
               "evaluation": {}, **requalification.report(records, book.export(), phase)}
+    report["complete"] = stopped is None and all(m["complete"] for m in report["personalization"].values())
     export = {"lot": phase["lot"], "phase": REQUALIFICATION, "cap": book.cap, "committed": book.committed(),
               "calls": book.export(), "records": records}
     for name, data in (("rapport.json", report), ("export.json", export)):
         (folder / name).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    for name, text in requalification.reading(records).items():
+    for name, text in requalification.reading(records, complete=report["complete"]).items():
         (folder / name).write_text(text, encoding="utf-8")
     return {"report": report, "export": export}
 

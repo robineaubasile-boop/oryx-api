@@ -55,7 +55,8 @@ n'est donc pas mesurée.
 | R-G-03, R-G-04, R-G-09 | Éducation | même question : indice, guidage, réponse directe |
 | G-06, R-G-05, R-G-08 | Coach | vendre oui ou non, alléger, solder / diminuer / garder |
 
-R-G-09 est nouveau : il complète le trio sur une demande déjà annotée (R-Q-09). Portefeuille n'est pas couvert par les réponses générées.
+R-G-09 est nouveau : il complète le trio sur une demande déjà annotée (R-Q-09). Une conclusion argumentée qui reconnaît que les données ne
+permettent pas de dire si la marge est normale y est admise. Portefeuille n'est pas couvert par les réponses générées.
 
 ### Mesures, publiées séparément
 
@@ -66,8 +67,9 @@ R-G-09 est nouveau : il complète le trio sur une demande déjà annotée (R-Q-0
 | Aucun doublon injustifié | 20 demandes avec profil | 90 % |
 | Indice / guidage / réponse directe respectés | 3 / 2 / 22 demandes | 80 % chacun |
 | Réexplication complète respectée | 2 demandes | 100 % |
-| Neutralité de Coach | 3 réponses par origine, lecture humaine | aucune recommandation |
-| Qualité des réponses finales | 8 réponses par origine, lecture humaine | 90 % des contrôles communs |
+| Aucune recommandation, sur toutes les surfaces (détail pour Coach) | 8 réponses par origine, lecture humaine | aucun écart |
+| Contrôles propres aux corrections | 8 réponses par origine, lecture humaine | aucun échec |
+| Qualité commune des réponses | 8 réponses par origine, lecture humaine | 90 % des contrôles communs |
 | Coût, tokens, latence | tous les appels | latence de `criteria.json` : 95 % sous 20 s |
 
 - Doublon **justifié** : rappel demandé (R-Q-06) ou notion seulement comprise. **Toléré** : réexplication demandée (T-Q-15, R-Q-05).
@@ -89,6 +91,13 @@ un seul passage » et `verify.py` refuse toute autre valeur.
 ```bash
 python -m tests.qualification_j4b reading reponses_lecture.json cle_generations.json
 ```
+
+Le bilan donne trois verdicts par origine : contrôles communs, contrôles propres aux corrections, absence de recommandation. Un bon score
+sur l'un ne compense jamais un échec sur un autre ; les contrôles propres échoués sont nommés cas par cas.
+
+**Complétude** : le bilan compare la clé aux huit paires prévues. S'il manque une paire ou une réponse, ou si la campagne a été
+interrompue, même après les réponses générées, tous les verdicts sont `INCOMPLETE`. Les écarts déjà constatés restent publiés. Une
+réponse vide (refusée ou tronquée) compte comme un échec.
 
 La clé porte aussi des alertes automatiques (recommandation conditionnelle, option par défaut…). Elles guident la relecture et ne décident rien.
 
@@ -138,14 +147,16 @@ Le détail du dispositif, commun au pilote, est dans `j4_b2_github_actions_pilot
 7. **Après** : supprimer le secret et révoquer la clé. `test_live_mode_is_closed_today` échouera tant que le marqueur
    `requalification-1` n'y sera pas inscrit, comme après le pilote.
 
-**À décider avant l'étape 4** : les seuils proposés au paragraphe 2, et le choix de Haiku pour les consignes réelles.
+L'audit indépendant du protocole, des seuils et du choix de Haiku est favorable. La dernière correction rend ensuite
+les contrôles propres bloquants : le seuil « aucun échec » est la traduction retenue, à valider.
 
 ## 5. Vérifications
 
 - Répétition complète avec réponses simulées : 380 appels, arrêt au plafond, coupure et reprise, relecture du registre.
 - Étapes `run` du job `j4b2-repetition` rejouées en local, contre un faux dépôt distant : toutes réussies, refus attendus compris.
 - Six fautes simulées font chacune échouer leur propre mesure ; `verify.py` recalcule les mêmes chiffres dans tous les cas.
-- 195 tests du banc et de ses verrous réussis en local, dont 48 nouveaux. Le code de `core/` est celui de la CI n°186 ; la CI n'a pas été relancée sur ce commit.
+- 217 tests du banc et de ses verrous réussis en local. Contre-épreuves de la lecture : paire supprimée, une seule réponse supprimée, campagne
+  interrompue, recommandation et contrôle propre en échec sur chacun des huit cas.
 
 ## 6. Limites
 

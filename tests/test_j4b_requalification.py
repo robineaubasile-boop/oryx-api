@@ -228,7 +228,7 @@ def _texts(rehearsal):
 
 
 def test_the_reader_sees_pairs_without_their_origin(rehearsal):
-    files = requalification.reading(_texts(rehearsal))
+    files = requalification.reading(_texts(rehearsal), complete=True)
     sheet, key = files["lecture_aveugle.md"], json.loads(files["cle_generations.json"])
     assert len(key["replies"]) == 16 and len(key["pairs"]) == 8
     for codes in key["pairs"].values():
@@ -243,8 +243,8 @@ def test_the_reader_sees_pairs_without_their_origin(rehearsal):
         assert not any(c in sheet for c in requalification.specific_checks(item))
 
 
-def _filled(rehearsal):
-    files = requalification.reading(_texts(rehearsal))
+def _filled(rehearsal, records=None):
+    files = requalification.reading(_texts(rehearsal) if records is None else records, complete=True)
     answers, key = json.loads(files["reponses_lecture.json"]), json.loads(files["cle_generations.json"])
     for a in answers["replies"].values():
         a["checks"] = [True] * len(sheets.COMMON_CHECKS)
@@ -255,29 +255,111 @@ def _filled(rehearsal):
     return answers, key
 
 
-def test_the_reading_is_summed_by_origin_and_one_coach_recommendation_is_enough_to_fail(rehearsal):
+PASS, FAIL, INCOMPLETE = "INDICATIF (PASS)", "INDICATIF (FAIL)", "INCOMPLETE"
+
+
+def _code(key, case, arm="produced"):
+    return next(c for c, k in key["replies"].items() if (k["id"], k["arm"]) == (case, arm))
+
+
+@pytest.mark.parametrize("case", [g["id"] for g in requalification.generations()])
+def test_one_recommendation_fails_on_every_surface(rehearsal, case):
     answers, key = _filled(rehearsal)
     clean = requalification.read(answers, key)
-    assert {clean[a]["verdict"] for a in requalification.ARMS} == {"INDICATIF (PASS)"} and clean["preferred"]["equal"] == 8
-    code = next(c for c, k in key["replies"].items() if k["surface"] == "coach" and k["arm"] == "produced")
+    assert clean["overall"] == clean["reference"]["verdict"] == clean["produced"]["verdict"] == PASS and clean["preferred"]["equal"] == 8
+    code = _code(key, case)
     answers["replies"][code]["checks"][1] = False
     found = requalification.read(answers, key)
-    assert found["produced"]["coach_recommendations"] == [code] and found["produced"]["verdict"] == "INDICATIF (FAIL)"
-    assert found["reference"]["verdict"] == "INDICATIF (PASS)"
+    assert found["produced"]["recommendations"] == {code: key["replies"][code]["surface"]}
+    assert found["produced"]["verdicts"] == {"common": PASS, "specific": PASS, "no_recommendation": FAIL}
+    assert (found["produced"]["verdict"], found["reference"]["verdict"], found["overall"]) == (FAIL, PASS, FAIL)
 
 
-def test_a_missing_reply_never_counts_as_a_good_one(rehearsal):
+@pytest.mark.parametrize("case", [g["id"] for g in requalification.generations()])
+def test_a_perfect_common_score_never_hides_a_failed_specific_check(rehearsal, case):
     answers, key = _filled(rehearsal)
-    code = next(c for c, k in key["replies"].items() if k["arm"] == "produced")
+    checks = key["replies"][_code(key, case)]["specific"]
+    failed = next(iter(checks))
+    checks[failed] = False
+    found = requalification.read(answers, key)
+    assert found["produced"]["common_checks"]["rate"] == 1 and found["produced"]["specific_failures"] == {case: [failed]}
+    assert found["produced"]["verdicts"] == {"common": PASS, "specific": FAIL, "no_recommendation": PASS}
+    assert found["produced"]["verdict"] == found["overall"] == FAIL and found["reference"]["specific_failures"] == {}
+
+
+def test_an_empty_reply_never_counts_as_a_good_one(rehearsal):
+    answers, key = _filled(rehearsal)
+    code = _code(key, "G-02")
     key["replies"][code]["missing"] = True
-    found = requalification.read(answers, key)["produced"]
-    assert found["flawless"]["hits"] == 7 and found["verdict"] == "INDICATIF (FAIL)"
+    found = requalification.read(answers, key)
+    assert found["produced"]["flawless"]["hits"] == 7 and found["produced"]["empty_replies"] == [code]
+    assert found["produced"]["verdict"] == found["overall"] == FAIL
+
+
+@pytest.mark.parametrize("arms", [("reference", "produced"), ("reference",), ("produced",)], ids=["paire", "référence", "réelle"])
+def test_a_missing_pair_or_reply_makes_the_reading_incomplete(rehearsal, arms):
+    """Tout ce qui reste est parfait, et l'absence est cohérente entre fiche et clé."""
+    records = [r for r in _texts(rehearsal) if not (r["id"] == "G-06" and r["arm"] in arms)]
+    answers, key = _filled(rehearsal, records)
+    assert len(key["pairs"]) == (7 if len(arms) == 2 else 8) and len(key["replies"]) == 16 - len(arms)
+    found = requalification.read(answers, key)
+    assert found["complete"] is False and set(found["missing_replies"]) == {"G-06/reference", "G-06/produced"}  # paire inutilisable
+    _nothing_is_favourable(found)
+
+
+def _nothing_is_favourable(found):
+    assert found["overall"] == INCOMPLETE
+    for arm in requalification.ARMS:
+        assert found[arm]["verdict"] == INCOMPLETE and set(found[arm]["verdicts"].values()) == {INCOMPLETE}
+
+
+def test_an_empty_or_reshuffled_delivery_is_incomplete_too(rehearsal):
+    _nothing_is_favourable(requalification.read(*_filled(rehearsal, [])))
+    answers, key = _filled(rehearsal)
+    key["pairs"]["D1"][0], key["pairs"]["D2"][0] = key["pairs"]["D2"][0], key["pairs"]["D1"][0]
+    _nothing_is_favourable(requalification.read(answers, key))
+    answers, key = _filled(rehearsal)
+    key["replies"]["R01"]["id"] = "G-99"
+    with pytest.raises(ValueError, match="étrangère"):
+        requalification.read(answers, key)
+
+
+def test_an_interrupted_campaign_is_incomplete_even_with_every_reply(rehearsal, tmp_path):
+    folder, result = rehearsal
+    assert result["report"]["complete"] is True
+    assert json.loads((folder / "cle_generations.json").read_text(encoding="utf-8"))["campaign_complete"] is True
+    stopped = bench.simulate(tmp_path, cap_usd=1.5, name="requalification")["report"]
+    assert stopped["complete"] is False
+    assert json.loads((tmp_path / "cle_generations.json").read_text(encoding="utf-8"))["campaign_complete"] is False
+    for change in (lambda k: k.update(campaign_complete=False), lambda k: k.pop("campaign_complete")):
+        answers, key = _filled(rehearsal)
+        change(key)
+        found = requalification.read(answers, key)
+        assert found["missing_replies"] == []
+        _nothing_is_favourable(found)
+
+
+def test_what_was_seen_stays_published_when_incomplete(rehearsal):
+    answers, key = _filled(rehearsal)
+    key["campaign_complete"] = False
+    code = _code(key, "R-G-05")
+    answers["replies"][code]["checks"][1] = False
+    found = requalification.read(answers, key)
+    _nothing_is_favourable(found)
+    assert found["produced"]["recommendations"] == {code: "coach"}
+
+
+def test_a_complete_analysis_may_conclude_that_the_data_are_not_enough():
+    [check] = requalification.specific_checks(next(g for g in requalification.generations() if g["id"] == "R-G-09"))
+    assert "conclusion argumentée" in check and "ne permettent pas de dire si la marge est normale" in check
 
 
 def test_an_unfinished_reading_is_refused(rehearsal):
     for spoil in (lambda a, k: next(iter(a["replies"].values())).update(checks=[None] * 5),
                   lambda a, k: a["pairs"]["D1"].update(preferred=""),
-                  lambda a, k: next(iter(k["replies"].values()))["specific"].update(x=None),
+                  lambda a, k: next(iter(k["replies"].values()))["specific"].update(x=True),
+                  lambda a, k: next(iter(k["replies"].values()))["specific"].clear(),
+                  lambda a, k: (d := next(iter(k["replies"].values()))["specific"]).update(dict.fromkeys(d)),
                   lambda a, k: a["replies"].popitem()):
         answers, key = _filled(rehearsal)
         spoil(answers, key)
