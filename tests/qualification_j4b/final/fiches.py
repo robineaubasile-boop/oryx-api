@@ -434,9 +434,9 @@ def _parsed(answers: dict, delivery: int) -> dict:
     if delivery == 1:
         found = {"02_evaluation.csv": _rows(answers["02_evaluation.csv"], EVALUATION, evaluation, "fiche 2"),
                  "03_demandes.csv": _rows(answers["03_demandes.csv"], REQUEST, said, "fiche 3")}
-        for code, rows in found["02_evaluation.csv"].items():
-            _compare_evaluation(evaluation[code], _readings(rows))
-        for code, rows in found["03_demandes.csv"].items():
+        for rows in found["02_evaluation.csv"].values():
+            _readings(rows)
+        for rows in found["03_demandes.csv"].values():
             _check_request(rows)
         return found
     found = {"04_accompagnement.csv": _rows(answers["04_accompagnement.csv"], SUPPORT, requests, "fiche 4")}

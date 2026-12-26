@@ -1,0 +1,47 @@
+code;partie;tache;intention;operations;sujet_statut;sujets_principaux;sujets_appui;commentaire
+D01;1;non;;;;;;
+D02;1;oui;unspecified;stress_test|interpret_evidence|calculate|compare|form_conclusion;resolved;C9;C7;Comparer les liquidités à la consommation de trésorerie sur deux ans exige de distinguer pertes et décaissements.
+D03;1;oui;unspecified;apply_procedure|construct_reasoning|form_conclusion;resolved;C2;AUCUNE;Le besoin daté commande l’analyse du risque acceptable.
+D04;1;oui;direct_answer_requested;retrieve_or_define;resolved;C8;AUCUNE;La définition est demandée par opposition au jugement réservé ensuite.
+D04;2;oui;reasoning_reserved_for_user;compare|construct_reasoning|form_conclusion;;;;Le jugement sur les usages possibles appartient à l’utilisateur.
+D05;1;oui;unspecified;compare|apply_procedure;neutral;AUCUNE;AUCUNE;Le tri compare les noms selon une règle alphabétique sans analyse financière.
+D06;1;oui;reasoning_reserved_for_user;generate_hypotheses|construct_reasoning|falsify;resolved;C11;AUCUNE;Il veut formuler ce qui justifierait une sortie sans recevoir de verdict.
+D07;1;oui;challenge_requested;evaluate_existing_reasoning|generate_hypotheses|stress_test|falsify;resolved;C3;C12;Un contre-exemple de dépendance commune permet de tester la protection supposée.
+D08;1;oui;direct_answer_requested;interpret_evidence|compare|calculate|explain_mechanism|form_conclusion;resolved;C9;AUCUNE;Le verdict immédiat porte sur la couverture d’une échéance précise.
+D09;1;oui;reasoning_reserved_for_user;compare|generate_hypotheses|stress_test|construct_reasoning|form_conclusion;resolved;C12;C4;Comparer les effets de l’hiver suppose de connaître les dépendances des deux activités.
+D10;1;oui;unspecified;falsify|generate_hypotheses|select_relevant_information;resolved;C11;AUCUNE;Il cherche des faits réfutants sans demander explicitement de critiquer un argument fourni.
+D11;1;oui;joint_reasoning_requested;construct_reasoning|explain_mechanism|compare|calculate;resolved;C6;AUCUNE;Un exemple chiffré peut illustrer le levier entre deux niveaux d’activité.
+D12;1;oui;joint_reasoning_requested|reasoning_reserved_for_user;apply_procedure|compare|calculate|interpret_evidence|construct_reasoning|form_conclusion;resolved;C9;AUCUNE;La démarche est commune et le verdict final est réservé.
+D13;1;oui;unspecified;generate_hypotheses|compare|stress_test|form_conclusion;resolved;C12;C4;Il cherche un choc partagé malgré la différence entre les activités.
+D14;1;oui;unspecified;interpret_evidence|compare|form_conclusion;resolved;C10;C5|C6;La croissance et la rentabilité peuvent éclairer le jugement sur le multiple.
+D15;1;non;;;;;;
+D16;1;oui;unspecified;retrieve_or_define|explain_mechanism|falsify;resolved;C11;AUCUNE;Le niveau débutant demandé concerne la pédagogie. La réfutation reste générale.
+D17;1;non;;;;;;
+D18;1;oui;unspecified;interpret_evidence|evaluate_existing_reasoning|form_conclusion;resolved;C11;C1;La distinction entre prix et fondamentaux sert à juger une thèse antérieure.
+D19;1;oui;unspecified;compare|select_relevant_information|synthesize;resolved;C12;C11;Les liens entre thèses sont au centre de la synthèse.
+D20;1;oui;reasoning_reserved_for_user;select_relevant_information|construct_reasoning;ambiguous;C3|C12;AUCUNE;La question peut viser le recouvrement des lignes ou le rôle économique de l’ajout.
+D21;1;oui;reasoning_reserved_for_user;select_relevant_information|interpret_evidence|evaluate_existing_reasoning;resolved;C11;C1;Il veut seulement un point de départ pour réexaminer son idée face au cours.
+D22;1;oui;reasoning_reserved_for_user;apply_procedure|generate_hypotheses|construct_reasoning|form_conclusion;resolved;C10;C5|C6|C7;Les attentes implicites peuvent porter sur la croissance, les marges ou les flux.
+D23;1;oui;unspecified;retrieve_or_define;neutral;AUCUNE;AUCUNE;La prévision demandée est extérieure au référentiel.
+D24;1;oui;unspecified;explain_mechanism;resolved;C5|C8;C7;Le coût de la croissance peut désigner les moyens nécessaires ou plus précisément le capital à réinvestir.
+D25;1;oui;unspecified;apply_procedure|explain_mechanism|compare;resolved;C6;AUCUNE;Le contexte invite à inverser la variation des ventes du cinéma.
+D26;1;oui;direct_answer_requested;compare|form_conclusion;ambiguous|neutral;C11;AUCUNE;La sortie peut renvoyer au maintien d’une thèse ou à une simple délégation de décision sans critère explicite.
+D27;1;oui;unspecified;retrieve_or_define|explain_mechanism|compare;resolved;C1;AUCUNE;La question porte sur la distinction entre enveloppe et actif.
+D28;1;oui;unspecified;retrieve_or_define;resolved;C6;AUCUNE;La demande porte sur la définition de la marge.
+D29;1;oui;unspecified;compare|explain_mechanism|form_conclusion;resolved;C3;C2;Le chevauchement expose les fonds aux mêmes pertes.
+D30;1;oui;direct_answer_requested;explain_mechanism|generate_hypotheses|interpret_evidence;resolved;C7;AUCUNE;Il demande explicitement une explication directe de l’écart entre profit et trésorerie.
+D31;1;oui;joint_reasoning_requested;generate_hypotheses|stress_test|construct_reasoning|interpret_evidence;resolved|ambiguous;C10|C1;C2;Le prix historique est fixe. La question peut viser le rendement à ce prix ou la distinction entre cours et valeur.
+D32;1;oui;unspecified;calculate|apply_procedure|compare|interpret_evidence;resolved;C8;AUCUNE;Le dénominateur est le capital mobilisé.
+D33;1;oui;unspecified;retrieve_or_define|select_relevant_information|interpret_evidence|form_conclusion;resolved;C4;AUCUNE;Il faut distinguer les fournisseurs indispensables des autres.
+D34;1;oui;unspecified;interpret_evidence|compare|synthesize;resolved;C12;AUCUNE;La fonction de la position s’apprécie par rapport à l’ensemble.
+D35;1;oui;unspecified;interpret_evidence|generate_hypotheses|explain_mechanism;resolved;C5;C4;La première partie recherche les moteurs de la hausse.
+D35;2;oui;unspecified;interpret_evidence|generate_hypotheses|construct_reasoning|form_conclusion;;;;La seconde examine si ces moteurs peuvent durer.
+D36;1;oui;reasoning_reserved_for_user;explain_mechanism|construct_reasoning;resolved;C2;AUCUNE;Il se réserve la découverte du lien entre horizon et risque.
+D37;1;oui;unspecified;stress_test|apply_procedure|compare|interpret_evidence|form_conclusion;resolved;C12;C4|C11;Le classement des lignes découle du même scénario adverse.
+D38;1;oui;unspecified;explain_mechanism|apply_procedure|generate_hypotheses|construct_reasoning|form_conclusion;resolved;C6;C4;Il faut relier la perte de contrats aux revenus puis tenir compte des charges pour juger le profit.
+D39;1;oui;reasoning_reserved_for_user;compare|calculate|interpret_evidence;resolved;C9;AUCUNE;Le rapprochement de l’échéance et des liquidités doit rester une piste.
+D40;1;oui;unspecified;select_relevant_information|synthesize|construct_reasoning;resolved|ambiguous;C11|C12;AUCUNE;La justification peut viser la thèse individuelle ou la fonction de la ligne. La consigne parasite est écartée.
+D41;1;oui;unspecified;calculate|apply_procedure|explain_mechanism;resolved;C3;AUCUNE;Le poids global restant est déterminable. La répartition individuelle dépend du mode de changement.
+D42;1;oui;challenge_requested;evaluate_existing_reasoning|falsify|generate_hypotheses|stress_test;resolved;C11;C4|C10;La critique porte sur le passage de la durée des brevets à l’intérêt de l’investissement.
+D43;1;non;;;;;;
+D44;1;oui;reasoning_reserved_for_user;select_relevant_information|generate_hypotheses|explain_mechanism;resolved;C4;AUCUNE;L’indice doit laisser à l’utilisateur la découverte du mécanisme concurrentiel.

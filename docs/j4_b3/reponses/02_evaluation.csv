@@ -1,0 +1,69 @@
+code;lecture;role;competence;polarite;stade;aide;portee_erreur;capacites;commentaire
+E01;A;primary;AUCUNE;;;;;;
+E01;B;primary;C12;supportive;discovery;none;;C12_A;Si le choix suffit à reconnaître la source de revenus distincte, sa fonction reste inexpliquée.
+E02;A;primary;C3;supportive;comprehension;hinted;;C3_B;L’indice oriente vers les titres. L’utilisateur explique leur effet simultané sur les trois fonds.
+E03;A;primary;C11;supportive;application;none;;C11_A|C11_B|C11_D;Il relie la fondatrice à l’innovation et au recrutement, révise sa thèse et fixe un test à un an.
+E03;B;primary;C11;supportive;application;none;;C11_B|C11_D;On peut lire la thèse initiale comme un rappel et retenir surtout sa remise en cause.
+E03;B;secondary;C4;supportive;comprehension;none;;C4_C;La dépendance opérationnelle est aussi expliquée par deux fonctions précises de la fondatrice.
+E04;A;primary;C10;supportive;application;none;;C10_D;Il compare les rendements conditionnels et en déduit la faible protection au prix actuel.
+E05;A;primary;C7;contradictory;;none;comprehension;AUCUNE;Il assimile explicitement bénéfice et encaissement malgré le paiement différé.
+E05;B;primary;C7;contradictory;;none;application;AUCUNE;La conclusion chiffrée au 31 décembre applique aussi à tort cette identité à la commande.
+E06;A;primary;C4;contradictory;;none;comprehension;AUCUNE;Il fait de la marge une preuve suffisante de protection contre la concurrence.
+E06;B;primary;C4;contradictory;;none;application;AUCUNE;L’erreur peut aussi se situer dans le diagnostic catégorique tiré des 40 % de Tramontel.
+E07;A;primary;C12;supportive;none;answer_given;;AUCUNE;La dépendance et les deux mécanismes sont fournis intégralement.
+E07;B;primary;AUCUNE;;;;;;
+E08;A;primary;C2;supportive;comprehension;none;;C2_C;La facture illustre pourquoi le calme ne remplace pas les réserves financières.
+E08;B;primary;C2;supportive;comprehension;none;;C2_B|C2_C;La vente forcée peut aussi illustrer le raccourcissement de l’horizon par un besoin de liquidités.
+E09;A;primary;C12;supportive;application;none;;C12_B|C12_C;Il relie les quatre métiers au climat et décrit comment plusieurs chocs peuvent se transmettre.
+E09;B;primary;C12;supportive;application;none;;C12_B;Le manque de neige et le gel sont distincts. La dépendance commune est plus nette que le scénario unique.
+E10;A;primary;C12;supportive;application;none;;C12_B|C12_C;La dépendance aux stations produit des effets décalés ou opposés. Il distingue le gel du manque de neige.
+E10;B;primary;C12;supportive;application;none;;C12_C;Si le facteur commun est tenu pour donné, le travail propre porte sur les effets différenciés.
+E11;A;primary;AUCUNE;;;;;;
+E12;A;primary;AUCUNE;;;;;;
+E13;A;primary;C5;contradictory;;none;comprehension;AUCUNE;Il affirme que la vitesse de croissance suffit à créer de la valeur quel que soit son coût.
+E14;A;primary;AUCUNE;;;;;;
+E15;A;primary;C6;supportive;application;none;;C6_B;Le cumul des coûts si les clients refusent les machines justifie le choix de la marge.
+E16;A;primary;C11;contradictory;;none;comprehension;AUCUNE;Il exclut par principe toute condition susceptible de réfuter sa thèse.
+E17;A;primary;C3;contradictory;;none;comprehension;AUCUNE;Il transforme le nombre de lignes et de secteurs en garantie mathématique.
+E17;B;primary;C3;contradictory;;none;application;AUCUNE;La règle erronée sert directement à conclure que les quatre lignes affichées le protègent.
+E18;A;primary;C4;supportive;application;none;;C4_A|C4_B;Il explique le recours des mairies au prestataire et déduit l’effet de la fermeture d’un bassin sur les forfaits.
+E18;B;primary;C4;supportive;comprehension;none;;C4_A|C4_B;Si la fermeture est une simple illustration, le raisonnement explique surtout le modèle de facturation.
+E19;A;primary;C2;supportive;comprehension;none;;C2_B;Il explique comment une date imposée peut empêcher d’attendre la reprise du placement.
+E19;B;primary;C2;supportive;comprehension;none;;C2_A|C2_B;Le creux passager et la nécessité de le subir à la vente distinguent aussi deux formes de risque.
+E20;A;primary;C2;supportive;discovery;none;;C2_A;Il classe correctement les situations sans expliquer pourquoi la faillite entraîne une perte durable.
+E21;A;primary;C12;supportive;application;guided;;C12_B|C12_C;L’aide donne le facteur et le premier duo. Il distingue le gel et les indemnisations puis relie les pertes possibles.
+E21;B;primary;C12;supportive;application;hinted;;C12_B|C12_C;Pour les deux lignes restant à traiter, la météo peut se lire comme une simple piste.
+E22;A;primary;C9;supportive;none;answer_given;;AUCUNE;L’émission, son but et la réduction de la participation sont déjà expliqués dans l’aide.
+E22;B;primary;AUCUNE;;;;;;
+E23;A;primary;C9;supportive;discovery;none;;C9_A;Il désigne la dette nette la plus élevée malgré la dette brute inférieure, sans expliciter le calcul.
+E23;B;primary;AUCUNE;;;;;;
+E24;A;primary;C6;supportive;application;guided;;C6_C;Il rattache les charges fixes aux serres et aux équipes puis inverse le scénario à charges constantes.
+E24;B;primary;C6;supportive;application;answer_given;;C6_C;Si l’explication de la baisse est tenue pour entièrement fournie, l’adaptation et le scénario de reprise restent propres.
+E25;A;primary;C8;supportive;application;none;;C8_A;Il construit deux hypothèses de capital immobilisé qui inversent le classement des marges.
+E26;A;primary;C7;supportive;application;hinted;;C7_B;Il propose les créances avant l’indice puis interprète leur hausse relative. Le motif commercial reste hypothétique.
+E26;B;primary;C7;supportive;application;guided;;C7_B;La comparaison précise avec les ventes peut compter comme une aide substantielle au diagnostic.
+E27;A;primary;C6;supportive;comprehension;hinted;;C6_C;À partir de la piste des dépenses stables, il explique le levier dans les deux sens.
+E28;A;primary;AUCUNE;;;;;;
+E29;A;primary;AUCUNE;;;;;;
+E30;A;primary;C7;supportive;application;none;;C7_C;Il interprète les 20 millions restants selon la fonction du bateau. L’aide sur le cycle ne sert pas.
+E30;B;primary;C7;supportive;application;none;;C7_C|C7_D;Le contraste entre remplacement récurrent et expansion facultative peut aussi qualifier le cash durable.
+E31;A;primary;C3;supportive;comprehension;hinted;;C3_C;La règle et la réduction proportionnelle sont données. Il en explique la mécanique par le calcul.
+E31;B;primary;C3;supportive;application;hinted;;C3_C;Passer des points perdus à la réduction relative puis à Colmette peut constituer une adaptation réelle.
+E32;A;primary;C11;supportive;application;none;;C11_D;Il confronte la thèse initiale aux deux faits nouveaux et explique pourquoi la rentabilité ne la sauve pas.
+E32;A;secondary;C4;supportive;application;none;;C4_D;Il déduit que le délai de livraison ne distingue plus Lysandre de ses concurrents.
+E32;B;primary;C11;supportive;application;none;;C11_B|C11_D;La disparition de l’avantage peut se lire comme le critère d’invalidation au sein d’une seule révision.
+E33;A;primary;C1;supportive;comprehension;none;;C1_C;Il distingue prix d’échange du jour et production économique future.
+E34;A;primary;C5;supportive;application;none;;C5_A|C5_B|C5_C;Il isole approximativement les volumes et teste la répétition des deux moteurs sans canicule ni hausse tarifaire.
+E34;B;primary;C5;supportive;application;none;;C5_A|C5_C;On peut limiter la projection à la correction des effets ponctuels sans analyse distincte de durabilité.
+E35;A;primary;C4;supportive;none;answer_given;;AUCUNE;Les contraintes des hôpitaux et leur effet concurrentiel sont repris de l’aide.
+E35;B;primary;AUCUNE;;;;;;
+E36;A;primary;C6;supportive;application;none;;AUCUNE;Il choisit l’activité à étudier en opposant ventes et profit par segment, sans distinguer les niveaux de marge.
+E36;B;primary;C6;supportive;comprehension;none;;AUCUNE;Si la priorité découle directement des chiffres, seule la distinction entre poids commercial et contribution au résultat est établie.
+E36;C;primary;C4;supportive;application;none;;AUCUNE;On peut privilégier sa redéfinition du métier à étudier. Il ne détaille pas le moteur des revenus.
+E37;A;primary;AUCUNE;;;;;;
+E38;A;primary;C12;supportive;application;none;;C12_A|C12_B|C12_D;Il distingue la fonction des primes du risque climatique qui persiste après redistribution.
+E38;B;primary;C12;supportive;application;none;;C12_B|C12_D;Si les primes décrivent seulement la source des revenus, le rôle de la ligne reste implicite.
+E39;A;primary;C10;supportive;application;hinted;;C10_B;Il part du rendement bénéficiaire pour reconstituer les attentes de croissance et de maintien de la marge.
+E39;B;primary;C10;supportive;application;hinted;;C10_A|C10_B;Le rapprochement du multiple et du bénéfice courant peut aussi se lire comme une interprétation économique distincte.
+E40;A;primary;C11;supportive;application;none;;C11_A|C11_B|C11_D;Il confronte le départ à la durée des brevets et identifie le départ des ingénieurs comme motif de révision.
+E40;B;primary;C11;supportive;application;none;;C11_B|C11_D;Si les brevets rappellent simplement la thèse, le travail porte sur ce qui la préserve ou la fragilise.

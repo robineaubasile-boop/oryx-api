@@ -164,6 +164,14 @@ def test_incomplete_answers_are_never_sealed(known, tmp_path):
     assert not list(tmp_path.glob("scelle_*"))
 
 
+def test_sealing_never_looks_at_the_expected_annotations(known, tmp_path, monkeypatch):
+    _write(tmp_path, _answers(_faithful(known)))
+    for name in ("score_evaluation", "_compare_evaluation", "_compare_request", "_compare_support"):
+        monkeypatch.setattr(fiches, name, lambda *a: pytest.fail("comparaison pendant le scellement"))
+    fiches.seal(tmp_path, 1)
+    fiches.seal(tmp_path, 2)
+
+
 def test_answers_are_sealed_in_order_before_any_comparison(known, tmp_path, capsys):
     folder = str(tmp_path)
     _write(tmp_path, _answers(_faithful(known)), "cp1252")  # enregistré par un tableur
