@@ -1,6 +1,6 @@
 # Référentiel pédagogique
 
-Extrait du référentiel canonique d'Oryx, sans modification.
+Douze compétences, leurs capacités et leurs règles.
 
 ## Règles
 

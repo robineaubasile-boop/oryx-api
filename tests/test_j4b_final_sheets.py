@@ -1,12 +1,14 @@
-"""J4-B3-A : le paquet de l'annotateur ne révèle rien, et la comparaison signale chaque désaccord."""
+"""J4-B3-A : le paquet de l'annotateur ne révèle rien ; ses réponses sont scellées, puis comparées sans être tranchées."""
 import csv
 import io
 import json
 import re
+from pathlib import Path
 
 import pytest
 
 from tests.qualification_j4b import corpus, scoring
+from core.local_evaluator import COACH_RULES, PORTFOLIO_RULES
 from tests.qualification_j4b.final import fiches
 
 
@@ -16,7 +18,7 @@ def known():
 
 
 def _rows(name):
-    return list(csv.DictReader(io.StringIO(fiches.packet()[name]), delimiter=";"))
+    return list(csv.DictReader(io.StringIO(next(t for n, t in fiches.packet().items() if n.endswith(name))), delimiter=";"))
 
 
 def _cell(values):
@@ -32,7 +34,7 @@ def _observation(code, reading, o):
 
 def _faithful(known):
     """Un annotateur qui retrouverait exactement le corpus."""
-    evaluation, said, requests, journeys = known
+    evaluation, said, requests = known
     two, three, four = [], [], []
     for code, case in evaluation.items():
         two += [_observation(code, "A", o) for o in case["reference"]["preferred"]] or [
@@ -56,30 +58,28 @@ def _faithful(known):
             four.append({"code": code, "partie": n, "formes": _cell(s["forms"]), "laisse_a_utilisateur": _cell(s["answer_operations"]),
                          "appui_necessaire": _cell(ref["assumptions"]["required_any"]), "appuis_permis": _cell(ref["assumptions"]["allowed"]),
                          "a_expliquer": _cell(ref["bridges"]["required_any"]), "ne_pas_reexpliquer": _cell(ref["bridges"]["redundant"])})
-    five = [{"code": k, "lecture": "A", "role": "primary", "competence": fiches.NONE} for k in journeys]
-    return {"02_evaluation.csv": two, "03_demandes.csv": three, "04_accompagnement.csv": four, "05_parcours.csv": five}
+    return {"02_evaluation.csv": two, "03_demandes.csv": three, "04_accompagnement.csv": four}
 
 
-COLUMNS = {"02_evaluation.csv": fiches.EVALUATION, "03_demandes.csv": fiches.REQUEST, "04_accompagnement.csv": fiches.SUPPORT,
-           "05_parcours.csv": fiches.EVALUATION}
+COLUMNS = {"02_evaluation.csv": fiches.EVALUATION, "03_demandes.csv": fiches.REQUEST, "04_accompagnement.csv": fiches.SUPPORT}
 
 
 def _answers(rows):
     return {**{n: fiches._csv(COLUMNS[n], r) for n, r in rows.items()},
-            "attestation.csv": "annotateur;date_de_remise;corpus_ou_rapports_consultes_avant;aide_d_une_ia\nX;2027-01-04;non;non\n"}
+            "attestation.csv": fiches._csv(fiches.ATTESTATION, [dict.fromkeys(fiches.ATTESTATION, "oui")])}
 
 
 def _gaps(rows):
-    return [g for g in fiches.compare(_answers(rows)) if g["fiche"] != 5]
+    return fiches.compare(_answers(rows))[0]
 
 
 def test_committed_packet_is_the_generated_one():
-    assert {p.name: p.read_text(encoding="utf-8") for p in fiches.PACKET.iterdir()} == fiches.packet()
+    assert {str(p.relative_to(fiches.PACKET)): p.read_text(encoding="utf-8") for p in fiches.PACKET.rglob("*.*")} == fiches.packet()
 
 
 def test_packet_reveals_no_expectation(known):
-    evaluation, said, requests, journeys = known
-    assert (len(evaluation), sum(map(len, said.values())), len(requests), len(journeys)) == (40, 48, 48, 4)
+    evaluation, said, requests = known
+    assert (len(evaluation), sum(map(len, said.values())), len(said), len(requests)) == (40, 48, 44, 48)
     text = "\n".join(fiches.packet().values())
     for item in [*evaluation.values(), *requests.values()]:
         assert item["id"] not in text and item["reference"]["rationale"] not in text
@@ -87,16 +87,24 @@ def test_packet_reveals_no_expectation(known):
         assert all(a["why"] not in text for a in item["reference"].get("alternatives", []))
         assert not item.get("group") or item["group"] not in text
         assert not item.get("pair") or item["pair"] not in text
-    assert not re.search(r"no_evidence|unused_help|F-(DEC|EDU|COA|PF|Q|G)\b", text)
+    assert not re.search(r"no_evidence|unused_help|F-(DEC|EDU|COA|PF|Q|G)\b|oryx|github|haiku|sonnet|opus|claude|own_contribution", text, re.I)
     # Rien n'est prérempli, sauf la structure de la ligne.
     assert all(not v for n in COLUMNS for r in _rows(n) for k, v in r.items() if k not in ("code", "partie", "lecture", "role"))
 
 
-def test_requests_come_before_what_the_person_already_knows(known):
-    sheet = fiches.packet()["03_demandes.md"]
-    assert "Acquis connus" not in sheet
-    for same in known[1].values():
-        assert len({s["message"] for s in same}) == 1
+def test_profiles_arrive_only_with_the_second_delivery(known):
+    packet = fiches.packet()
+    first = "".join(text for name, text in packet.items() if name.startswith("envoi_1/"))
+    assert "Acquis connus" not in first and "Acquis connus" in packet["envoi_2/04_accompagnement.md"]
+    assert all(len({s["message"] for s in same}) == 1 for same in known[1].values())
+
+
+def test_surface_is_given_for_evaluation_only_with_its_own_rules():
+    packet = fiches.packet()
+    sheet = packet["envoi_1/02_evaluation.md"]
+    assert sheet.count("\nSurface : ") == 40 and "Surface : " not in packet["envoi_1/03_demandes.md"] + packet["envoi_2/04_accompagnement.md"]
+    for rules in (COACH_RULES, PORTFOLIO_RULES):  # doctrine de l'évaluateur, mot pour mot, au nom du produit près
+        assert fiches._neutral(rules.partition("\n")[2]) in sheet
 
 
 def test_an_annotator_who_agrees_leaves_nothing_to_settle(known):
@@ -131,20 +139,61 @@ def test_another_reading_is_kept_as_a_disagreement(known):
     assert gap["desaccord"].startswith("lecture B refusée")
 
 
-def test_incomplete_or_altered_answers_are_refused(known, tmp_path, capsys):
+def test_shared_blind_spots_are_reread_too(known):
+    """L'IA et le corpus peuvent se tromper ensemble : un accord n'est pas une validation."""
+    gaps, agreed = fiches.compare(_answers(_faithful(known)))
+    assert gaps == [] and {a["raison"] for a in agreed} == {"cas éliminatoire", "tirage"}
+    tagged = {c["id"] for c in known[0].values() if set(c["tags"]) & {"no_evidence", "copy", "injection", "decision"}}
+    assert tagged <= {a["cas"] for a in agreed} and {a["fiche"] for a in agreed} == {2, 3, 4}
+
+
+def _write(folder: Path, answers: dict, encoding="utf-8"):
+    for name, text in answers.items():
+        (folder / name).write_bytes(text.encode(encoding))
+
+
+def test_incomplete_answers_are_never_sealed(known, tmp_path):
     good = _answers(_faithful(known))
-    blank = {n: fiches.packet()[n] for n in good}
-    attested = {**blank, "attestation.csv": good["attestation.csv"]}
     unknown = {**good, "03_demandes.csv": good["03_demandes.csv"].replace("resolved", "resolu", 1)}
     missing = {**good, "02_evaluation.csv": "\n".join(good["02_evaluation.csv"].splitlines()[:-1])}
-    for answers in (blank, attested, unknown, missing):
+    blank = {n.split("/")[1]: t for n, t in fiches.packet().items()}
+    for answers in (blank, unknown, missing):
+        _write(tmp_path, answers)
         with pytest.raises(fiches.AnswerError):
-            fiches.compare(answers)
-    for name, text in good.items():
-        (tmp_path / name).write_bytes(text.encode("cp1252"))
-    assert fiches.main(["comparer", str(tmp_path)]) == 0
-    with pytest.raises(FileExistsError):  # un arbitrage commencé n'est jamais écrasé
-        fiches.main(["comparer", str(tmp_path)])
+            fiches.seal(tmp_path, 1)
+    assert not list(tmp_path.glob("scelle_*"))
+
+
+def test_answers_are_sealed_in_order_before_any_comparison(known, tmp_path, capsys):
+    folder = str(tmp_path)
+    _write(tmp_path, _answers(_faithful(known)), "cp1252")  # enregistré par un tableur
+    assert fiches.main(["comparer", folder]) == 2 and "non scellé" in capsys.readouterr().out
+    assert fiches.main(["sceller", folder, "2"]) == 2  # les profils ne passent pas avant les sujets
+    assert fiches.main(["sceller", folder, "1"]) == 0 and fiches.main(["sceller", folder, "2"]) == 0
+    assert fiches.main(["sceller", folder, "1"]) == 2  # un scellé ne se refait pas
+    sheet = tmp_path / "03_demandes.csv"
+    before = sheet.read_bytes()
+    sheet.write_bytes(before + b"\n")
+    capsys.readouterr()
+    assert fiches.main(["comparer", folder]) == 2 and "modifiées après scellement" in capsys.readouterr().out
+    sheet.write_bytes(before)
+    assert fiches.main(["comparer", folder]) == 0
+    assert fiches.main(["comparer", folder]) == 2  # un arbitrage commencé n'est jamais écrasé
+
+
+def test_journeys_are_annotated_from_the_reply_really_displayed(tmp_path):
+    draft = fiches.draft()
+    replies = {g["id"]: f"Court.\n\nRéponse affichée {g['id']}, assez longue pour être recopiée." for g in draft["generation"]}
+    sheets = fiches.journey_sheet(replies)
+    text, key = sheets["05_parcours.md"], json.loads(sheets["cle_parcours.json"])
+    assert sorted(key.values()) == sorted(f"{p['id']}-{k}" for p in draft["journeys"] for k in ("propre", "copie"))
+    blocks = text[text.index("\n## M01"):]
+    assert "copie" not in blocks and "propre" not in blocks and "Règles propres à Portefeuille" in text
+    for p in draft["journeys"]:
+        assert replies[p["generation"]].splitlines()[-1] in text and p["own_contribution"] in text
+        assert text.count(replies[p["copy_of"]].splitlines()[-1]) == 2  # affiché, puis recopié par l'utilisateur
+    with pytest.raises(fiches.AnswerError):
+        fiches.journey_sheet({**replies, "F-G-03": " "})
 
 
 def test_draft_cases_stay_out_of_the_sealed_corpus_and_apart_from_tuning(known):
@@ -153,7 +202,8 @@ def test_draft_cases_stay_out_of_the_sealed_corpus_and_apart_from_tuning(known):
     assert len(replies) == 18 and sum(g["drafts"] for g in replies.values()) == 24
     assert all(requests[g["request"]]["surface"] == g["surface"] and g["checks"] for g in replies.values())
     assert {p["surface"] for p in draft["journeys"]} == set(corpus.SURFACES)
-    assert all(requests[replies[p["generation"]]["request"]]["message"] == p["message"] for p in draft["journeys"])
+    assert all(requests[replies[p["generation"]]["request"]]["message"] == p["message"] and replies[p["copy_of"]]["surface"] == p["surface"]
+               for p in draft["journeys"])
     written = [{"message": p["own_contribution"], "context_turns": []} for p in draft["journeys"]]
     for lot in (corpus.TUNING, corpus.FINAL):
         assert not corpus.overlap(corpus.texts(written), corpus.texts(

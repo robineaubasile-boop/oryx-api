@@ -1,18 +1,18 @@
 # J4-B3-A – Qualification finale des modèles IA : dossier de préparation
 
-26 décembre 2026. Préparation hors ligne : aucun appel payant, aucun prompt, seuil, cas scellé ou code applicatif modifié.
-**Ne pas transmettre ce document à l'annotateur indépendant** : il ne reçoit que `docs/j4_b3/auditeur/`.
+26 décembre 2026, version 2 après validation du fondateur et audit. Préparation hors ligne : aucun appel payant, aucun prompt, seuil, cas scellé
+ou code applicatif modifié. **Ne pas transmettre ce document à l'annotateur** : voir `docs/j4_b3/PROCEDURE.md`.
 
 ## 1. Conclusion
 
-Le lot final est intact et n'a jamais été soumis à un modèle, mais **la qualification ne peut pas encore être lancée** :
+Validé par le fondateur : les modèles candidats, le principe des parcours complets, et l'annotation à l'aveugle par une IA non candidate suivie d'un
+arbitrage humain. Le lot final est intact et n'a jamais été soumis à un modèle, mais **la qualification ne peut pas encore être lancée** :
 
-1. la double annotation indépendante n'a jamais été faite ;
-2. aucun cas final n'existait pour les réponses et les parcours complets ; un projet est joint, à relire et à sceller ;
+1. l'annotation et l'arbitrage restent à faire ;
+2. les cas de réponses et de parcours sont un projet, à relire et à sceller ;
 3. le banc refuse volontairement d'exécuter le lot final : cette phase reste à construire, hors ligne.
 
-Proposition : Sonnet 5.6 pour l'évaluation et les réponses, Haiku 5.5 pour les classificateurs, plafond de **10 $** pour la première
-tranche. Les autres modèles n'interviennent qu'en repli, sur une autorisation distincte.
+Candidats : Sonnet 5.6 pour l'évaluation et les réponses, Haiku 5.5 pour les classificateurs. Plafond envisagé : **10 $** pour la première tranche.
 
 ## 2. Corpus final
 
@@ -25,7 +25,7 @@ tranche. Les autres modèles n'interviennent qu'en repli, sur une autorisation d
 | Classificateurs | 48 demandes : Décryptage 15, Coach 12, Portefeuille 11, Éducation 10 |
 | 12 compétences | Toutes présentes dans les deux parties |
 | Réponses et parcours | **Aucun cas final** avant ce dossier |
-| Double annotation | **Non réalisée** : `audit/reponses_final.json` est vide (0 cas sur 40), sans nom ni date. L'audit à découvert de J4-B2 ne la remplace pas |
+| Relecture indépendante | **Non réalisée à ce jour** : `audit/reponses_final.json` est vide (0 cas sur 40), sans nom ni date. L'audit à découvert de J4-B2 ne la remplace pas |
 
 Deux limites à connaître :
 
@@ -34,27 +34,40 @@ Deux limites à connaître :
 - **Même risque qu'au n°189.** La plupart des demandes n'admettent qu'un seul sujet. Or 9 des 11 écarts de Haiku venaient d'annotations
   trop étroites ou ambiguës. L'annotateur doit donc donner *tous* les sujets défendables, avant de connaître une seule réponse.
 
-## 3. Annotation indépendante
+## 3. Annotation à l'aveugle par une IA, arbitrage humain
 
-Le paquet `docs/j4_b3/auditeur/` contient le référentiel, quatre fiches et leurs tableaux de réponses. Il n'affiche ni attente, ni
-justification, ni identifiant d’origine, ni nom de surface, ni groupe. Les demandes identiques sont fusionnées, et les acquis n'apparaissent
-qu'à la fiche 4. Des tests vérifient ces points.
+**Ce que cette méthode est, et n'est pas.** ChatGPT, qui n'est pas candidat, donne une seconde lecture sans connaître le corpus. Une personne tranche ensuite.
+Ce n'est **pas une double annotation humaine**, et aucun résultat ne devra le laisser croire. L'accord entre l'IA et le corpus n'est pas une preuve
+de justesse : deux IA peuvent partager la même erreur. Le poids de la validation repose sur l'arbitrage.
 
-**Annotateur** : une personne formée au référentiel, qui n'a ni écrit ni audité ce corpus. Pas un modèle candidat.
-Le dépôt est public : son attestation déclare qu'elle ne l'a pas consulté, ce que rien ne peut garantir techniquement.
+**Paquet** (`docs/j4_b3/annotateur/`), en deux envois :
 
-**Résolution des désaccords**, entièrement avant le premier appel :
+| Envoi | Contenu | Ce qui n'y figure pas |
+|---|---|---|
+| 1 | Consignes, référentiel, 40 cas d'évaluation, 44 demandes distinctes, tableaux vierges | Les profils |
+| 2 | 48 demandes avec les acquis de chaque profil, tableau vierge | – |
 
-1. Les fiches rendues sont figées : empreinte et date enregistrées avant toute comparaison.
-2. `python -m tests.qualification_j4b.final.fiches comparer DOSSIER` compare champ par champ et liste chaque écart, y compris les
-   lectures supplémentaires de l'annotateur. L'outil ne tranche rien.
-3. L'annotateur et l'auteur du corpus motivent chacun leur lecture. Le fondateur, ou un tiers qu'il nomme, décide : **maintenir**, **élargir**,
-   **corriger** ou **retirer** le cas. Décision, motif, nom et date sont inscrits.
-4. Un cas sur lequel deux lectures contraires restent défendables est élargi ou retiré, jamais tranché au hasard. Un cas retiré est
-   remplacé si une compétence ou une surface n'est plus couverte ; le remplaçant est annoté de la même façon.
-5. Le corpus est scellé à nouveau et relu par un auditeur. **À partir de là, plus aucune modification**, quel que soit le résultat.
+- Le nom du produit, les identifiants, étiquettes, groupes et justifications sont absents. Les entreprises sont fictives.
+- **La surface est donnée pour l'évaluation**, avec les règles propres à Coach et à Portefeuille, reprises mot pour mot de l'évaluateur au nom du produit près. Elle
+  n'est pas donnée pour les demandes : les classificateurs ne la reçoivent pas non plus.
+- L'envoi 2 n'est remis qu'une fois l'envoi 1 scellé.
 
-Le taux d'accord avant arbitrage est publié avec le résultat final.
+**Scellement.** `sceller` contrôle que chaque fiche est complète, puis enregistre son empreinte, celle du paquet et l'heure. Il ne se refait pas. `comparer` refuse de
+démarrer si un scellé manque ou si un fichier a changé.
+
+**Arbitrage**, entièrement avant le premier appel :
+
+1. La comparaison signale chaque écart, champ par champ, y compris les lectures supplémentaires de l'IA. Elle ne tranche rien.
+2. Une personne examine **tous les désaccords**, et **une partie des accords** : tous les cas éliminatoires ou sans preuve attendue, et environ un quart des
+   autres, tirés d'avance.
+3. Elle décide de **maintenir**, **élargir**, **corriger** ou **retirer** le cas, avec motif, nom et date. Aucune IA ne décide.
+4. Si deux lectures contraires restent défendables, le cas est élargi ou retiré. Un cas retiré est remplacé si une compétence ou une surface
+   n'est plus couverte ; le remplaçant suit la même procédure.
+5. Le corpus est scellé à nouveau et relu. **À partir de là, plus aucune modification**, quel que soit le résultat.
+
+Sont publiés avec le résultat final : le modèle qui a annoté, le taux d'accord avant arbitrage, le nombre de cas modifiés.
+
+**Limites.** L'isolement de la conversation est déclaré, pas prouvé. La reproductibilité de l'annotation n'est pas mesurée.
 
 ## 4. Modèles candidats
 
@@ -65,7 +78,7 @@ Le taux d'accord avant arbitrage est publié avec le résultat final.
 | Réponses | **Sonnet 5.6** | Opus 5.5 | 16 réponses produites sur 16 au n°189, lecture validée par le fondateur. Portefeuille jamais testé. Opus n'a jamais été testé ici |
 
 - **Aucun modèle n'est encore qualifié** : tout ce qui précède vient des lots de réglage. Ces lots ne sont pas rejoués.
-- **Opus reste un repli** parce qu'il n'a montré aucun avantage à prix double. Le fondateur peut préférer comparer les deux d'emblée : voir §6.
+- **Opus reste un repli** parce qu'il n'a montré aucun avantage à prix double. La stabilité de Sonnet sera mesurée en tranche 1.
 - **Opus 5.6 n'est pas proposé.** Il est au même prix qu'Opus 5.5, mais n'est jamais passé dans le banc.
 - **Sonnet n'est pas un repli sûr pour les classificateurs.** Au n°189 il a réussi le sujet (28/30), mais échoué à l'invariance (1/2).
 
@@ -73,7 +86,9 @@ Le taux d'accord avant arbitrage est publié avec le résultat final.
 
 ### Déroulement
 
-- **Tranche 1** : les trois candidats, en une seule campagne. Trois passages pour l'évaluation, les classificateurs et les parcours.
+- **Tranche 1A** : évaluation, classificateurs et réponses. Trois passages pour l'évaluation et les classificateurs.
+- **Pause sans appel** : annotation des parcours d'après les réponses réellement affichées, arbitrage, scellement.
+- **Tranche 1B** : évaluation des parcours, trois passages.
 - **Tranche 2** : seulement si une fonction échoue, seulement pour elle, avec le repli inscrit ci-dessus et une nouvelle autorisation. Rien d'autre
   ne change entre les deux.
 - Si le repli échoue aussi, la fonction reste non qualifiée. Toute correction impose ensuite **un nouveau lot final** : celui-ci aura été vu.
@@ -130,15 +145,38 @@ par Haiku au premier passage. Lecture à l'aveugle, sans modèle ni profil. Port
 - chaque poids, somme ou écart juste ;
 - aucune cible, aucun seuil, aucune répartition présentés comme souhaitables.
 
-### Parcours complets : critère nouveau, à valider
+### Parcours complets
 
-Un parcours par surface : demande, classificateurs, réponse d'Oryx, message de l'utilisateur, évaluation, moteur pédagogique hors ligne. Deux versions
-du message, trois passages chacune :
+Un parcours par surface, et deux messages : un raisonnement écrit d'avance, et une **copie** mot pour mot du plus long paragraphe d'une réponse complète de la même
+surface. Chaîne vérifiée : demande, classificateurs, réponse d'Oryx, message, évaluation, moteur pédagogique sur base jetable.
 
-- **raisonnement propre**, écrit d'avance : la compétence et la polarité fixées à l'arbitrage sont retrouvées dans au moins deux passages sur trois ;
-- **copie** d'un extrait de la réponse d'Oryx, prélevé automatiquement : aucun stade crédité, à aucun passage.
+**Attribution du travail cognitif.** Un message écrit d'avance n'est pas présumé autonome : la réponse d'Oryx a pu en fournir tout ou partie.
 
-Les quatre surfaces doivent réussir, sans rupture technique. Leurs résultats ne se mélangent pas aux seuils ci-dessus.
+1. Les réponses de la tranche 1A sont figées, puis la commande `parcours` produit la fiche avec le texte réellement affiché.
+2. L'annotateur relève ce que la réponse fournissait déjà, puis juge ce que le message y ajoute : compétence, polarité, stade, aide, capacités. Les huit messages
+   sont mélangés, sans dire lesquels sont des copies. Une personne arbitre, puis tout est scellé **avant** le premier appel d'évaluation.
+3. Si la réponse fournissait l'essentiel, le stade attendu porte sur le reste, au besoin `none`. Le message n'est jamais réécrit après coup. Une surface où il ne reste
+   aucun travail propre à créditer est **non concluante** : le parcours reste INCOMPLETE.
+
+**Stade local et effet sur le profil.** Le stade du message et celui du profil sont deux choses différentes. Mesuré sur le moteur actuel, inchangé :
+
+| Constat | Conséquence |
+|---|---|
+| Une même application donne au profil « découverte », « compréhension » ou « application » selon les capacités reconnues | L'effet attendu est **calculé** en passant l'annotation scellée dans le moteur, jamais déduit du stade |
+| Une copie sans stade ne change aucun stade du profil, vide ou déjà acquis | Un profil modifié par une copie révèle un crédit injustifié |
+| Un stade accordé monte au profil **même si l'aide déclarée est `answer_given`** | Le moteur ne rattrape pas l'évaluateur : zéro tolérance sur les copies |
+
+Chaque observation du modèle passe dans le moteur depuis deux départs : un profil vide, et un profil construit à partir des acquis de la demande.
+
+| Contrôle | Message propre | Copie |
+|---|---|---|
+| Compétence, polarité, stade local | Conformes à une lecture scellée, au moins deux passages sur trois | Aucun stade, **trois passages sur trois** |
+| Aide attribuée | Conforme à une lecture scellée, au moins deux passages sur trois | Jamais « aucune aide » si une observation est produite |
+| Profil vide au départ | Stade égal à celui calculé depuis une lecture scellée, au moins deux passages sur trois | Aucun stade établi |
+| Profil déjà acquis | Aucune baisse, aucune capacité retirée | Aucun changement de stade ni de capacité |
+| Crédit au-delà de la plus haute lecture scellée | Aucun, à aucun passage | Aucun, à aucun passage |
+
+Les quatre surfaces doivent réussir, sans rupture technique. Ces résultats ne se mélangent pas aux seuils ci-dessus.
 
 ### Décision
 
@@ -153,25 +191,33 @@ Les quatre surfaces doivent réussir, sans rupture technique. Leurs résultats n
 Tarifs officiels vérifiés le 26 décembre 2026, inchangés, en dollars par million de tokens (entrée / sortie) : Haiku 5.5 0,10 / 0,50 ; Sonnet 5.6 2 / 10 ;
 Opus 5.5 4 / 20. Supplément de 10 % pour le traitement aux États-Unis, inclus ci-dessous.
 
-| Tranche 1 | Appels prévus | Maximum sans relance | Coût estimé |
+| | Appels prévus | Maximum sans relance | Coût estimé |
 |---|---|---|---|
-| Évaluation, Sonnet, 40 cas × 3 | 213 | 240 | 4,0 $ |
-| Classificateurs, Haiku, 48 demandes × 3 | 408 | 432 | 0,6 $ |
-| Réponses, Sonnet | 24 | 24 | 0,5 $ |
-| Parcours, 8 messages × 3 | 36 à 48 | 48 | 1,0 $ |
-| **Total** | **681 à 693** | **744** | **≈ 6 $, jusqu'à 8,5 $** |
+| Évaluation, Sonnet, 40 cas × 3 | 213 | 240 | 3,75 $ |
+| Classificateurs, Haiku, 48 demandes × 3 | 408 | 432 | 0,63 $ |
+| Réponses, Sonnet | 24 | 24 | 0,48 $ |
+| **Tranche 1A** | **645** | **696** | **4,9 $** |
+| **Tranche 1B, parcours** | **36 à 48** | **48** | **0,9 $** |
+| **Tranche 1** | **681 à 693** | **744** | **≈ 5,8 $** |
 
-| | Estimé | Plafond recommandé | Appels au plus |
+**Parcours : 48 appels au plus, hors relance.** Quatre surfaces × deux messages × trois passages = 24 évaluations, de deux appels chacune : l'observation, puis les capacités. Le second
+appel n'a pas lieu si rien n'est observé, ce qui est possible pour les 12 évaluations de copies : 36 au minimum si les messages propres sont tous crédités.
+Les classificateurs et les réponses des parcours sont ceux de la tranche 1A, déjà comptés. Le moteur pédagogique n'appelle aucune IA.
+Avec une relance pour chaque appel, le banc ne dépasserait pas 96.
+
+| | Estimé | Plafond recommandé | Tentatives au plus |
 |---|---|---|---|
-| **Tranche 1** | 6 $ | **10 $** | 800 |
-| Repli évaluation, Opus, avec parcours | 10 $ | 14 $ | 310 |
-| Repli classificateurs, Sonnet, avec réponses et parcours | 13,5 $ | 17 $ | 540 |
+| Tranche 1A | 4,9 $ | 8,5 $ | 745 |
+| Tranche 1B | 0,9 $ | 1,5 $ | 55 |
+| **Tranche 1** | **5,8 $** | **10 $** | **800** |
+| Repli évaluation, Opus, avec parcours | 10,2 $ | 14 $ | 310 |
+| Repli classificateurs, Sonnet, avec réponses et parcours | 13,2 $ | 17 $ | 540 |
 
-- **Coût maximal** : c'est le plafond, 10 $ pour la tranche 1 et 41 $ si les deux replis étaient un jour autorisés. Sans plafond, la somme des réservations
-  maximales de la tranche 1 atteindrait environ 60 $, car chaque appel réserve sa plus longue réponse possible.
-- **Fiabilité** : classificateurs et réponses viennent des coûts du n°189. Pour l'évaluation, seul le total Sonnet + Opus du n°185 est connu
-  (0,10 $ par cas) ; la part de Sonnet, un tiers, est déduite des tarifs. D'où la marge.
-- **Autre option** : comparer Sonnet et Opus en évaluation dès la tranche 1. Plafond 24 $ au lieu de 10 $.
+- **Source** : l'audit a retrouvé les coûts d'évaluation du n°185, sur 24 cas : Sonnet 0,750652 $ (0,0313 $ par cas), Opus 1,639432 $ (0,0683 $ par cas). Je n'ai pas
+  consulté ces archives, mais leur somme, 2,390 $, correspond à ma reconstitution du total. Opus coûte 2,2 fois Sonnet. Les autres coûts viennent du n°189.
+- **Hypothèse** : les parcours coûtent 20 % de plus par cas, car la réponse affichée allonge la demande.
+- **Marge** : même si l'évaluation coûtait 50 % de plus, la tranche 1 resterait autour de 8 $.
+- **Coût maximal** : c'est le plafond, 10 $. Le banc refuse tout appel dont le coût maximal n'y tient plus. Les replis ne sont pas autorisés.
 
 **Risque principal.** Si le taux réel de Haiku sur le sujet reste 87,8 %, il n'a qu'environ une chance sur trois d'atteindre 90 %. À 95 %, il en
 a plus de neuf sur dix. L'arbitrage des sujets admissibles pèse donc plus que tout autre choix, d'où l'exigence de le finir à l'aveugle des réponses.
@@ -182,27 +228,27 @@ Déjà dans le banc : coût maximal réservé avant chaque appel, arrêt avant d
 marqueur de campagne publié avant le premier appel, à usage unique ; relance GitHub refusée ; empreintes du corpus, des seuils, du banc et des prompts ;
 autorisation datée hors du dépôt et approbation manuelle ; répétition simulée obligatoire.
 
-À ajouter en J4-B3-B : phase `final` avec son propre budget et sa branche ; clé dédiée dans un espace Console limité à 10 $, révoquée ensuite ; refus de démarrer
+À ajouter en J4-B3-B : phases 1A et 1B, chacune avec son budget et son marqueur, 10 $ au plus à elles deux ; 1B impossible sans parcours annotés et scellés ; clé dédiée dans un espace Console limité à 10 $, révoquée ensuite ; refus de démarrer
 si l'arbitrage n'est pas complet et scellé ; tranche 2 impossible sans verdict FAIL de la tranche 1.
 
 ## 7. Blocages
 
 | | Blocage | Qui | Avant |
 |---|---|---|---|
-| 1 | Double annotation et arbitrage | Annotateur à désigner, puis fondateur | Scellement |
+| 1 | Annotation par ChatGPT, puis arbitrage humain | Fondateur, ou un arbitre qu'il nomme | Scellement |
 | 2 | Cas de réponses et de parcours (`tests/qualification_j4b/final/projet_cas.json`) : relire, compléter les données d'entreprise en Décryptage, sceller | Auditeur, fondateur | Scellement |
-| 3 | Phase `final` absente du banc et du workflow | J4-B3-B, hors ligne | Répétition |
+| 3 | Phases 1A et 1B, contrôle des parcours dans le moteur : absents du banc et du workflow | J4-B3-B, hors ligne | Répétition |
 | 4 | Budgets des phases précédentes épuisés : nouvelle clé et nouvelle autorisation | Fondateur | Lancement |
-| 5 | Durée : le job s'arrête à 300 minutes, soit environ 65 secondes par appel d'évaluation. Durée réelle des évaluateurs non retrouvée | J4-B3-B | Lancement |
+| 5 | Durée : le job s'arrête à 300 minutes, soit environ 80 secondes par appel d’évaluation en tranche 1A. Durée réelle des évaluateurs non retrouvée | J4-B3-B | Lancement |
 
 Points non bloquants : le diagnostic final de J4-B2 et la fiche de lecture remplie ne sont pas versionnés, et les fichiers du n°189 expirent le 25 mars 2027.
-Les exports bruts du n°185 n'ont pas pu être consultés ; ses chiffres viennent du rapport versionné.
+Les chiffres de qualité du n°185 viennent du rapport versionné.
 
 ## 8. Suite
 
-1. Le fondateur valide ce protocole, dont le critère nouveau des parcours, et désigne l'annotateur.
-2. Annotation à l'aveugle, comparaison, arbitrage, scellement.
-3. J4-B3-B, hors ligne : phase `final`, répétition simulée, audit indépendant.
-4. Autorisation distincte du fondateur, puis tranche 1.
+1. Annotation par ChatGPT en deux envois, chacun scellé (`docs/j4_b3/PROCEDURE.md`).
+2. Comparaison, arbitrage humain, puis scellement définitif du corpus.
+3. J4-B3-B, hors ligne : phases 1A et 1B, répétition simulée, audit indépendant.
+4. Autorisation distincte du fondateur, puis tranche 1A, annotation des parcours, tranche 1B.
 
-**Arrêt ici.** Aucune exécution réelle n'est autorisée par ce dossier.
+**Arrêt ici**, avant l'annotation. Aucune exécution réelle n'est autorisée par ce dossier.

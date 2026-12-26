@@ -41,3 +41,44 @@ def test_pg_the_engine_gives_the_announced_longitudinal_stage(Sessions, taxonomy
         _refresh(Sessions)
         seen.append(_stages(Sessions)[o["competency"]])
     assert seen == [step["expected_longitudinal_stage"] for step in scenario["steps"]]
+
+
+# --------------------------------------------------------------------------
+# Parcours complets (J4-B3) : ce qu'un crédit accordé, ou refusé, change au profil
+# --------------------------------------------------------------------------
+
+_LEFT = {"operations_left_to_user": ["Relier au cas."], "materially_used_support_refs": [], "summary": "Travail propre."}
+
+
+@pytest.mark.parametrize("support", ["none", "guided", "answer_given"])
+def test_pg_a_granted_stage_reaches_the_profile_whatever_the_declared_help(Sessions, taxonomy, support):  # noqa: F811
+    """Le moteur ne rattrape pas un crédit injustifié : d'où zéro crédit toléré sur les copies, dès l'évaluation."""
+    release_id, m = taxonomy
+    extra = {} if support == "none" else {"support_level": support, "residual_cognitive_work": _LEFT}
+    _t3(Sessions, release_id, app(m["C9_B"], m["C9_C"], competency_code="C9", evidence_strength="strong", **extra))
+    _refresh(Sessions)
+    assert _stages(Sessions)["C9"] == "application"
+
+
+def test_pg_a_copy_without_stage_changes_no_stage(Sessions, taxonomy):  # noqa: F811
+    release_id, m = taxonomy
+    copy = lambda: sup(m["C9_B"], m["C9_C"], stage="none", competency_code="C9", evidence_strength="weak",  # noqa: E731
+                       support_level="answer_given", residual_cognitive_work=_LEFT)
+    _t3(Sessions, release_id, copy())
+    _refresh(Sessions)
+    assert _stages(Sessions)["C9"] == "non_etabli"
+    _t3(Sessions, release_id, app(m["C9_B"], m["C9_C"], competency_code="C9", evidence_strength="strong"))
+    _t3(Sessions, release_id, copy())
+    _refresh(Sessions)
+    assert _stages(Sessions)["C9"] == "application"
+
+
+@pytest.mark.parametrize("capabilities, stage", [(("C9_B", "C9_C"), "application"), (("C9_A", "C9_B"), "comprehension"),
+                                                 (("C9_B",), "discovery")])
+def test_pg_the_same_local_stage_gives_a_profile_that_depends_on_the_capabilities(
+        Sessions, taxonomy, capabilities, stage):  # noqa: F811
+    """L'effet attendu d'un parcours se calcule avec le moteur, il ne se déduit pas du seul stade local."""
+    release_id, m = taxonomy
+    _t3(Sessions, release_id, app(*(m[c] for c in capabilities), competency_code="C9", evidence_strength="strong"))
+    _refresh(Sessions)
+    assert _stages(Sessions)["C9"] == stage

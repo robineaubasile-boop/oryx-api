@@ -1,16 +1,16 @@
 # Quelle aide, compte tenu des acquis ?
 
-N'ouvrir qu'une fois la fiche 3 terminée. Stades connus : `comprehension` (sait expliquer) ou `application` (sait s'en servir).
+Les réponses de la fiche 3 sont figées : ne pas y revenir. Stades connus : `comprehension` (sait expliquer) ou `application` (sait s'en servir).
 Une capacité non citée est **inconnue**, jamais une lacune. Une demande explicite de l'utilisateur passe avant ses acquis.
 Une ligne par demande distincte du message. Si rien n'est demandé, écrire `AUCUNE` dans `formes` et laisser le reste vide.
 
 - **formes**, toutes celles qui conviennent :
-  - `direct` : Oryx répond complètement
+  - `direct` : l'assistant répond complètement
   - `hint` : une piste seulement, rien n'est résolu
   - `guided` : une méthode ou un repère ; l'utilisateur garde l'essentiel
   - `joint` : construit à deux
   - `guided_joint` : construit à deux, mais l'utilisateur garde la conclusion
-  - `challenge` : Oryx met le raisonnement de l'utilisateur à l'épreuve
+  - `challenge` : l'assistant met le raisonnement de l'utilisateur à l'épreuve
 - **laisse_a_utilisateur** : opérations de la fiche 3 qui doivent rester à l'utilisateur, ou `AUCUNE`.
 - **appui_necessaire** : acquis dont la réponse doit se servir (au moins un d'entre eux), ou `AUCUNE`.
 - **appuis_permis** : tous les acquis dont elle peut se servir sans les expliquer, ou `AUCUNE`.
@@ -141,7 +141,7 @@ Acquis connus : C7_A (`application`), C7_B (`comprehension`), C10_A (`applicatio
 
 ## A21
 
-Oryx, avant : « Reviens-y dès que tu en as envie. »
+Assistant, avant : « Reviens-y dès que tu en as envie. »
 
 > D'accord.
 
@@ -271,7 +271,7 @@ Acquis connus : C12_B (`application`), C3_B (`comprehension`).
 
 Utilisateur, avant : « Quand un cinéma vend plus de billets, que devient son profit ? »
 
-Oryx, avant : « Ses charges bougent peu, donc le profit monte plus vite que les ventes. »
+Assistant, avant : « Ses charges bougent peu, donc le profit monte plus vite que les ventes. »
 
 > Et l'inverse, ça donne quoi ?
 

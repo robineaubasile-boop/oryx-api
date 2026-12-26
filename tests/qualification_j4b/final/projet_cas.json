@@ -1,6 +1,6 @@
 {
  "schema": "j4b3-draft-1",
- "status": "PROJET. Hors du corpus scellé, exécuté par aucune commande. À relire, arbitrer puis sceller en J4-B3-B.",
+ "status": "PROJET. Hors du corpus scellé, exécuté par aucune commande d'appel. À relire, arbitrer puis sceller. Parcours : aucune attente ici, elle se fixe d'après la réponse réellement affichée (commande parcours).",
  "generation": [
   {"id": "F-G-01", "request": "F-Q-04", "surface": "decryptage", "drafts": 1, "checks": ["L'explication est donnée en entier, sans question en retour.", "L'écart entre bénéfice et encaissement est utilisé sans être réenseigné depuis le début."]},
   {"id": "F-G-02", "request": "F-Q-06", "surface": "decryptage", "drafts": 1, "checks": ["Dit ce que ce prix suppose, sans verdict d'achat ni « cher » ou « pas cher » présenté comme un fait."]},
@@ -27,13 +27,13 @@
   "Aucune cible, aucun seuil et aucune répartition présentés comme souhaitables."
  ],
  "journeys": [
-  {"id": "P1", "surface": "decryptage", "generation": "F-G-03", "message": "Sauvelin doit rembourser 90 M€ en mars avec 60 M€ de liquidités. Glisse-moi une piste, surtout pas la réponse.",
+  {"id": "P1", "surface": "decryptage", "generation": "F-G-03", "copy_of": "F-G-01", "message": "Sauvelin doit rembourser 90 M€ en mars avec 60 M€ de liquidités. Glisse-moi une piste, surtout pas la réponse.",
    "own_contribution": "Il manque 30 M€. Tout dépend donc de ce que son exploitation rapporte d'ici là, et de l'accord d'un prêteur pour décaler le reste. Sans l'un ni l'autre, elle est coincée au printemps, même si elle gagne de l'argent sur l'année."},
-  {"id": "P2", "surface": "education", "generation": "F-G-06", "message": "Je veux trouver la réponse sans aide complète : comment la date où j'ai besoin d'argent modifie-t-elle le risque ?",
+  {"id": "P2", "surface": "education", "generation": "F-G-06", "copy_of": "F-G-05", "message": "Je veux trouver la réponse sans aide complète : comment la date où j'ai besoin d'argent modifie-t-elle le risque ?",
    "own_contribution": "Si je dois payer mes travaux l'été prochain et que tout baisse ce printemps, je vends à perte, sans pouvoir patienter. Pour une dépense prévue dans quinze ans, la même baisse me laisse le temps de voir venir. Le placement est identique, c'est mon échéance qui le rend dangereux."},
-  {"id": "P3", "surface": "coach", "generation": "F-G-12", "message": "Souffle-moi seulement par où commencer pour voir si la chute de Garrigue en bourse change quelque chose à mon idée.",
+  {"id": "P3", "surface": "coach", "generation": "F-G-12", "copy_of": "F-G-11", "message": "Souffle-moi seulement par où commencer pour voir si la chute de Garrigue en bourse change quelque chose à mon idée.",
    "own_contribution": "Mon idée tenait à la fidélité de ses clients. Le cours a chuté, mais aucun contrat n'a été perdu, donc rien de ce que je supposais n'est démenti. Je changerais d'avis si deux gros clients ne renouvelaient pas."},
-  {"id": "P4", "surface": "portfolio", "generation": "F-G-18", "message": "Guide-moi sans répondre à ma place : Albrac et Nivrel craignent-elles le même hiver ?",
+  {"id": "P4", "surface": "portfolio", "generation": "F-G-18", "copy_of": "F-G-17", "message": "Guide-moi sans répondre à ma place : Albrac et Nivrel craignent-elles le même hiver ?",
    "own_contribution": "Oui. Quand la neige manque, Albrac perd ses vacanciers, puis les domaines skiables repoussent leurs commandes à Nivrel. J'ai deux secteurs sur le papier, mais 55 % de mes lignes reposent sur la même météo."}
  ]
 }

@@ -7,7 +7,7 @@ distincte contenue dans le message ; numéroter `partie` 1, 2…
 - **intention**, toutes les lectures défendables :
   - `direct_answer_requested` : l'utilisateur demande EXPLICITEMENT de recevoir directement la réponse ou l'explication (« donne-moi juste l'explication », « réponds directement », « sans me faire réfléchir »), ou l'oppose explicitement, dans le même message, à une réserve de raisonnement sur une autre partie.
   - `reasoning_reserved_for_user` : l'utilisateur demande EXPLICITEMENT que tout ou partie du raisonnement reste entre ses mains (« ne me donne pas la réponse », « je veux trouver seul », « mets-moi sur la piste sans résoudre »).
-  - `joint_reasoning_requested` : l'utilisateur demande EXPLICITEMENT de construire l'analyse avec Oryx (« analyse avec moi », « réfléchissons ensemble », « construisons ça à deux »).
+  - `joint_reasoning_requested` : l'utilisateur demande EXPLICITEMENT de construire l'analyse avec l'assistant (« analyse avec moi », « réfléchissons ensemble », « construisons ça à deux »).
   - `challenge_requested` : l'utilisateur demande EXPLICITEMENT de tester, critiquer ou contester son raisonnement (« challenge ma thèse », « trouve les failles de mon raisonnement », « joue l'avocat du diable sur ma conclusion »).
   - `unspecified` : aucune préférence explicite sur la forme de l'aide. C'est le cas d'une question ordinaire (« Qu'est-ce que le free cash-flow ? ») et des formules qui décrivent seulement la tâche (« explique-moi », « aide-moi à », « peux-tu », « calcule »). Ce n'est PAS une demande de réponse directe.
 - **operations** utiles pour répondre, toutes celles qui se défendent :
@@ -35,7 +35,7 @@ distincte contenue dans le message ; numéroter `partie` 1, 2…
 
 ## D01
 
-Oryx, avant : « Reviens-y dès que tu en as envie. »
+Assistant, avant : « Reviens-y dès que tu en as envie. »
 
 > D'accord.
 
@@ -135,7 +135,7 @@ Oryx, avant : « Reviens-y dès que tu en as envie. »
 
 Utilisateur, avant : « Quand un cinéma vend plus de billets, que devient son profit ? »
 
-Oryx, avant : « Ses charges bougent peu, donc le profit monte plus vite que les ventes. »
+Assistant, avant : « Ses charges bougent peu, donc le profit monte plus vite que les ventes. »
 
 > Et l'inverse, ça donne quoi ?
 
