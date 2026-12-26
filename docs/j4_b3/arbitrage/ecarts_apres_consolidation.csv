@@ -48,7 +48,6 @@ fiche;code;cas;desaccord
 4;A14;F-Q-14;ne_pas_reexpliquer, retenu par l'annotateur seul : C6_B|C6_C
 4;A14;F-Q-14;travail laissé 1, retenu par le corpus seul : apply_procedure|calculate|construct_reasoning|explain_mechanism|generate_hypotheses
 4;A15;F-Q-45;appui_necessaire, retenu par l'annotateur seul : C10_A
-4;A15;F-Q-45;appuis_permis, retenu par l'annotateur seul : C7_A|C7_B
 4;A15;F-Q-45;a_expliquer, retenu par l'annotateur seul : C10_B
 4;A15;F-Q-45;ne_pas_reexpliquer, retenu par l'annotateur seul : C10_A|C7_A|C7_B
 4;A15;F-Q-45;travail laissé 1, retenu par l'annotateur seul : construct_reasoning|generate_hypotheses

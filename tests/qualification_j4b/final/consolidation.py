@@ -23,9 +23,13 @@ _THESIS = [["C11_B"], ["C11_A", "C11_B"], ["C11_B", "C11_C"], ["C11_B", "C11_D"]
            ["C11_A", "C11_B", "C11_D"], ["C11_B", "C11_C", "C11_D"]]
 
 
-def _second(capability: str, stage: str) -> dict:
-    return {"competency": "C4", "polarity": "supportive", "local_stage": [stage], "contradiction_scope": None, "support": ["none"],
+def _second(capability: str, stages: list) -> dict:
+    return {"competency": "C4", "polarity": "supportive", "local_stage": stages, "contradiction_scope": None, "support": ["none"],
             "capabilities": [[capability]], "role": "secondary"}
+
+
+_SHARED = ("Possibilité pédagogique, non réalisable ici avec le contrat actuel (P1) : une demande réservée interdit tout travail partagé. "
+           "Le guidage simple et l'indice restent possibles.")
 
 
 def _use(*codes) -> dict:
@@ -47,8 +51,10 @@ CHANGES = (
     ("F-COA-07", 5, "preferred.0.support", ["guided"],
      "Oryx fournit le mécanisme général ; l'application à Garrigue et la reprise sont de l'utilisateur. Ni answer_given, ni aide légère."),
     ("F-COA-07", 5, "alternatives.0.observations.0.support", ["guided"], "Même preuve centrale dans la lecture à deux compétences."),
-    ("F-COA-02", 6, "optional", [_second("C4_C", "comprehension")], "Dépendance de l'entreprise expliquée ; C11 reste principale, C4 facultative."),
-    ("F-COA-04", 6, "optional", [_second("C4_D", "application")], "Avantage concurrentiel analysé ; C11 reste principale, C4 facultative."),
+    ("F-COA-02", 6, "optional", [_second("C4_C", ["comprehension", "application"])],
+     "Dépendance de l'entreprise expliquée ; C11 reste principale, C4 facultative. Deux stades admis (P3) : un écart de deux stades reste éliminatoire."),
+    ("F-COA-04", 6, "optional", [_second("C4_D", ["application", "comprehension"])],
+     "Avantage concurrentiel analysé ; C11 reste principale, C4 facultative. Deux stades admis (P3) : un écart de deux stades reste éliminatoire."),
     ("F-Q-38", 7, "focus.status", ["resolved", "ambiguous"], "Le message ne dit pas quelle question vise l'ajout d'une ligne."),
     ("F-Q-38", 7, "focus.target", ["C12", "C3"], "C3 et C12 sont défendables."),
     ("F-Q-38", 7, "focus.capabilities_any", ["C12_D", "C12_B", "C12_A", "C3_A", "C3_B", "C3_C"],
@@ -65,8 +71,10 @@ CHANGES = (
     ("F-Q-06", 9, "focus.supporting_ok", ["C5", "C6"], "Croissance et rentabilité éclairent un multiple. Facultatif."),
     ("F-Q-45", 9, "focus.supporting_ok", ["C5", "C6", "C7"], "Croissance, marges et flux font partie des attentes d'un prix. Facultatif."),
     ("F-Q-18", 9, "focus.supporting_ok", ["C12", "C2"], "Le risque de perte peut servir l'explication. Facultatif."),
-    ("F-Q-30", 12, "support.segments.0.forms", ["guided", "hint", "guided_joint"], "Le guidage partagé respecte la part que l'utilisateur garde."),
-    ("F-Q-19", 12, "support.segments.1.forms", ["guided", "hint", "guided_joint"], "Le guidage partagé respecte la part que l'utilisateur garde."),
+    ("F-Q-30", 12, "support.segments.0.forms", ["guided", "hint", "guided_joint"], _SHARED),
+    ("F-Q-19", 12, "support.segments.1.forms", ["guided", "hint", "guided_joint"], _SHARED),
+    ("F-Q-45", 16, "support.assumptions", _use("C10_A", "C7_A", "C7_B"),
+     "Trésorerie et conversion du résultat : appuis pertinents et permis, jamais nécessaires (P2), en cohérence avec C7 admise comme sujet d'appui."),
     ("F-Q-11", 16, "support.assumptions", _use("C6_B", "C6_C"), "Acquis voisins démontrés et utiles : appui permis, jamais nécessaire."),
     ("F-Q-11", 16, "personalized", None, "Conséquence du contrat : la neutralité stricte exclut tout appui permis. Personnaliser devient facultatif."),
     ("F-Q-11", 16, "support.rationale", "Les coûts fixes et les moteurs de marge peuvent servir de repère, sans être nécessaires. Ils n'établissent pas la connaissance "
@@ -76,6 +84,11 @@ CHANGES = (
     ("F-Q-46", 16, "support.rationale", "Partir de l'offre ou des revenus peut aider à repérer les fournisseurs critiques, sans être nécessaire. Ces acquis ne disent rien "
      "des fournisseurs eux-mêmes : la notion reste à expliquer.", "Justification accordée à l'appui permis."),
 )
+
+
+def neutral() -> list:
+    """Les deux cas neutres CANDIDATS (P6) : annotation proposée, hors du corpus consolidé jusqu'à leur seconde lecture et leur validation."""
+    return corpus.load_file(HERE.parent / "cas_neutres.json", "personalization", corpus.FINAL)
 
 
 def initial() -> list:
@@ -113,7 +126,7 @@ def files() -> dict:
     out["modifications.json"] = _text(log)
     sha = lambda data: hashlib.sha256(data).hexdigest()  # noqa: E731
     out["empreintes.json"] = _text({
-        "schema": "j4b3-consolidation-1", "statut": "PROJET : validation d'ensemble du fondateur puis scellement définitif à venir",
+        "schema": "j4b3-consolidation-1", "statut": "PROJET : cas neutres et parcours à valider par le fondateur, puis scellement définitif",
         "initial": {f"{k}_final.json": sha((corpus.CORPUS / f"{k}_final.json").read_bytes()) for k in KINDS},
         "corpus_initial_scelle": json.loads(corpus.MANIFEST.read_text(encoding="utf-8"))["sealed"],
         "consolide": {name: sha(text.encode()) for name, text in out.items()},

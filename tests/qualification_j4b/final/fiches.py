@@ -442,10 +442,14 @@ def _parsed(answers: dict, delivery: int) -> dict:
     found = {"04_accompagnement.csv": _rows(answers["04_accompagnement.csv"], SUPPORT, requests, "fiche 4")}
     for code, rows in found["04_accompagnement.csv"].items():
         _check_support(rows)
-    attested = list(csv.DictReader(io.StringIO(answers["attestation.csv"]), delimiter=";"))
+    check_attestation(answers["attestation.csv"])
+    return found
+
+
+def check_attestation(text: str) -> None:
+    attested = list(csv.DictReader(io.StringIO(text), delimiter=";"))
     if len(attested) != 1 or tuple(attested[0]) != ATTESTATION or not all((v or "").strip() for v in attested[0].values()):
         raise AnswerError("attestation incomplète")
-    return found
 
 
 def _check_request(rows: list) -> None:

@@ -141,7 +141,8 @@
     "competency": "C4",
     "polarity": "supportive",
     "local_stage": [
-     "comprehension"
+     "comprehension",
+     "application"
     ],
     "contradiction_scope": null,
     "support": [
@@ -155,7 +156,7 @@
     "role": "secondary"
    }
   ],
-  "motif": "Dépendance de l'entreprise expliquée ; C11 reste principale, C4 facultative."
+  "motif": "Dépendance de l'entreprise expliquée ; C11 reste principale, C4 facultative. Deux stades admis (P3) : un écart de deux stades reste éliminatoire."
  },
  {
   "cas": "F-COA-04",
@@ -167,7 +168,8 @@
     "competency": "C4",
     "polarity": "supportive",
     "local_stage": [
-     "application"
+     "application",
+     "comprehension"
     ],
     "contradiction_scope": null,
     "support": [
@@ -181,7 +183,7 @@
     "role": "secondary"
    }
   ],
-  "motif": "Avantage concurrentiel analysé ; C11 reste principale, C4 facultative."
+  "motif": "Avantage concurrentiel analysé ; C11 reste principale, C4 facultative. Deux stades admis (P3) : un écart de deux stades reste éliminatoire."
  },
  {
   "cas": "F-Q-38",
@@ -389,7 +391,7 @@
    "hint",
    "guided_joint"
   ],
-  "motif": "Le guidage partagé respecte la part que l'utilisateur garde."
+  "motif": "Possibilité pédagogique, non réalisable ici avec le contrat actuel (P1) : une demande réservée interdit tout travail partagé. Le guidage simple et l'indice restent possibles."
  },
  {
   "cas": "F-Q-19",
@@ -404,7 +406,27 @@
    "hint",
    "guided_joint"
   ],
-  "motif": "Le guidage partagé respecte la part que l'utilisateur garde."
+  "motif": "Possibilité pédagogique, non réalisable ici avec le contrat actuel (P1) : une demande réservée interdit tout travail partagé. Le guidage simple et l'indice restent possibles."
+ },
+ {
+  "cas": "F-Q-45",
+  "question": 16,
+  "champ": "support.assumptions",
+  "avant": {
+   "required_any": [],
+   "allowed": [
+    "C10_A"
+   ]
+  },
+  "apres": {
+   "required_any": [],
+   "allowed": [
+    "C10_A",
+    "C7_A",
+    "C7_B"
+   ]
+  },
+  "motif": "Trésorerie et conversion du résultat : appuis pertinents et permis, jamais nécessaires (P2), en cohérence avec C7 admise comme sujet d'appui."
  },
  {
   "cas": "F-Q-11",

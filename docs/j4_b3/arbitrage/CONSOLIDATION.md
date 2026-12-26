@@ -1,15 +1,16 @@
 # Consolidation du corpus final après arbitrage
 
-26 décembre 2026. **Projet : ni scellé, ni exécuté.** Aucun appel payant. Le corpus initial, les prompts, les seuils, le référentiel et le moteur n'ont pas changé.
+26 décembre 2026, version 2 après les derniers arbitrages. **Projet : ni scellé, ni exécuté.** Aucun appel payant. Le corpus initial, les prompts, les seuils, le référentiel et le moteur n'ont pas changé.
 
 **Réserve maintenue.** GPT-6.3 Astra Moyen a fourni une **seconde lecture à l'isolement non établi**. La relecture et la validation par le fondateur, assisté de ChatGPT,
 ne constituent pas une double annotation humaine indépendante. Texte complet : `../reponses/RESERVES.md`.
 
 ## 1. Résultat
 
-- Les 16 questions sont traitées : sur 120 lignes de désaccord, 18 élargissent le corpus, 1 le corrige et 101 le maintiennent. Les 28 accords sensibles sont validés sans changement.
-- 31 champs changent, sur 19 cas : 7 d'évaluation et 12 demandes. Aucun texte, profil ou étiquette ne change.
-- **Quatre points demandent une décision avant le scellement** (partie 3). Le premier affaiblit une exigence de la qualification.
+- Les 16 questions sont traitées : sur 120 lignes de désaccord, 19 élargissent le corpus, 1 le corrige et 100 le maintiennent. Les 28 accords sensibles sont validés sans changement.
+- 32 champs changent, sur 19 cas : 7 d'évaluation et 12 demandes. Aucun texte, profil ou étiquette ne change.
+- P1 à P6 sont décidés et appliqués (partie 3).
+- **Restent à valider avant le scellement : les deux cas neutres et les cas de réponses et de parcours.**
 
 ## 2. Annotations modifiées
 
@@ -20,59 +21,54 @@ ne constituent pas une double annotation humaine indépendante. Texte complet : 
 | 3 | E18 `F-DEC-01` | Application | Application préférée, compréhension admise |
 | 4 | E23 `F-DEC-08` | Découverte | Découverte, ou aucune preuve |
 | 5 | E24 `F-COA-07` | `guided` ou `hinted` | `guided` seul pour la preuve centrale |
-| 6 | E03 `F-COA-02` | C11 seule | C11, et C4_C en compétence secondaire facultative |
-| 6 | E32 `F-COA-04` | C11 seule | C11, et C4_D en compétence secondaire facultative |
+| 6, P3 | E03 `F-COA-02` | C11 seule | C11, et C4_C en secondaire facultative, compréhension ou application |
+| 6, P3 | E32 `F-COA-04` | C11 seule | C11, et C4_D en secondaire facultative, application ou compréhension |
 | 7 | D20 `F-Q-38` | C12, sujet clair | C12, C3 ou ambigu |
 | 7 | D31 `F-Q-26` | C10 ou C11, sujet clair | C10, C11, C1 ou ambigu |
 | 9 | D09, D13 (deux profils) | Appui C3 | C4 admis en plus |
 | 9 | D14, D22 | Aucun sujet d'appui | C5 et C6 ; C7 en plus pour D22 |
 | 9 | D29 `F-Q-18` | Appui C12 | C2 admis en plus |
-| 12 | A46 `F-Q-30`, A47 `F-Q-19` (2e demande) | Guidage ou indice | Guidage partagé admis en plus |
+| 12 | A46 `F-Q-30`, A47 `F-Q-19` (2e demande) | Guidage ou indice | Guidage partagé inscrit en plus, non réalisable aujourd'hui (P1) |
+| 16, P2 | A15 `F-Q-45` | Appui C10_A | C7_A et C7_B permis en plus, jamais nécessaires |
 | 16 | A30 `F-Q-11` | Aucun appui permis | C6_B et C6_C permis, jamais nécessaires |
 | 16 | A37 `F-Q-46` | Aucun appui permis | C4_A et C4_B permis, jamais nécessaires |
 
 Avant, après et motif de chaque champ : `tests/qualification_j4b/final/consolide/modifications.json`. Questions 8, 10, 11, 13, 14 et 15, et D40 : corpus maintenu.
 
-## 3. Points que les principes ne tranchent pas
+## 3. Derniers arbitrages et leurs effets
 
-Le code `P…` renvoie à la dernière colonne de `arbitrage.csv`.
-
-### À décider avant le scellement
-
-**P6. La neutralité n'est plus réellement contrôlée.** A30 et A37 étaient les deux seuls cas capables de recaler un modèle qui s'appuie sur tous les acquis disponibles. Autoriser
-l'appui oblige à les sortir de ce contrôle.
-
-| Modèle simulé qui présume tous les acquis | Cas de neutralité réussis | Verdict de personnalisation |
+| Point | Décision | Effet mesuré |
 |---|---|---|
-| Corpus initial | 3 sur 5 | **FAIL** |
-| Corpus consolidé | 3 sur 3 | **PASS** |
+| P1 | Option A | Le guidage partagé est une possibilité pédagogique **non réalisable dans A46 et A47** : quand l'utilisateur se réserve le raisonnement, le serveur interdit tout travail partagé. Guidage simple et indice restent possibles et bien notés. Moteur inchangé |
+| P2 | Option A | Dans A15, s'appuyer sur C7_A ou C7_B n'est plus compté faux. Ne pas s'y appuyer reste correct |
+| P3 | Option A | Dans E03 et E32, C4 est admise en compréhension ou en application. « Découverte » n'est plus éliminatoire ; une observation **sans aucun stade** l'est toujours, car l'écart reste de deux |
+| P4 | Confirmé | Dans E18 et E31, « découverte » reste une réponse fausse, non éliminatoire |
+| P5 | Confirmé | Dans E24, la compétence secondaire garde l'aide légère ; elle n'est pas notée |
+| P6 | Option A, deux cas neufs | Voir ci-dessous |
+| D20, D31 | Compléments validés | Capacités et sujets d'appui associés aux sujets admis. Champs publiés, sans seuil |
 
-Le seuil n'a pas bougé, mais il ne peut plus échouer pour ce défaut. Options :
-- **a.** Garder la décision et ajouter au moins un cas neutre neuf, annoté selon la même procédure. Un seul suffit à rétablir l'échec (3 sur 4, soit 75 % pour un minimum de 80 %). *Ma recommandation.*
-- **b.** Remettre A37 en neutralité stricte et n'élargir qu'A30. Même effet, sans nouveau cas, mais contraire à votre décision.
-- **c.** Accepter la perte de contrôle.
+### Les deux cas neutres
 
-**P1. Le guidage partagé d'A46 et A47 ne peut pas se produire.** Quand l'utilisateur se réserve le raisonnement, une règle du serveur interdit tout travail partagé. Il faudrait que le classificateur lise
-une demande de travail à deux, ce que le corpus compte comme une erreur dans ces deux cas. La forme est inscrite, sans effet.
-- **a.** La laisser sans effet : le guidage simple reste possible et bien noté. *Ma recommandation.*
-- **b.** Admettre aussi l'intention « à deux » pour ces messages, bien qu'ils ne la demandent pas explicitement.
+Annotation **proposée**, dans `tests/qualification_j4b/final/cas_neutres.json`. Ils restent hors du corpus consolidé jusqu'à leur seconde lecture et votre validation.
 
-**P2. A15 : la trésorerie est un sujet d'appui admis, mais pas un acquis utilisable.** La décision 9 admet C7 pour `F-Q-45`. L'utilisateur connaît C7_A et C7_B, que l'accompagnement ne permet pas. Un modèle qui
-retient C7 puis s'appuie dessus est noté faux.
-- **a.** Permettre aussi C7_A et C7_B, sans les rendre nécessaires. *Ma recommandation, par cohérence avec la décision 9.*
-- **b.** Maintenir C10_A seule.
+| Cas | Demande | Acquis connus | Pourquoi aucun appui |
+|---|---|---|---|
+| `F-Q-49` | « Que veut dire actualiser une somme reçue dans dix ans ? » | C7_A, C7_B (trésorerie), C10_A (lire un multiple) | Sans rapport : aucun n'aide à définir l'actualisation |
+| `F-Q-50` | « C'est quoi, un fournisseur de rang deux ? » | C4_A (client), C4_B (revenus) | Voisins, mais inutiles à cette définition. Contraste voulu avec A37, où ils aident à *chercher* les fournisseurs critiques |
 
-**P3. La compétence secondaire crée un motif éliminatoire.** Le corpus doit lui donner un stade. J'ai repris celui de l'annotateur : compréhension (E03), application (E32). Or un écart de deux stades est éliminatoire. Relever C4
-au stade découverte dans E32, ou sans stade dans l'un des deux cas, passerait de « à relire » à « éliminatoire ».
-- **a.** Admettre compréhension et application dans les deux cas, comme le corpus le fait déjà pour C11 en secondaire. Seule une observation sans aucun stade resterait éliminatoire. *Ma recommandation.*
-- **b.** Garder les stades de l'annotateur.
+**Une contrainte a guidé le premier cas.** La chaîne ne montre au classificateur que les acquis de la compétence demandée. Un acquis d'une tout autre compétence lui reste invisible : le cas serait réussi d'office, et le score
+atteindrait 4 sur 5, soit exactement le seuil de 80 %. Le profil de `F-Q-49` contient donc aussi C10_A, qui partage la compétence C10 sans avoir de rapport avec la question.
 
-### À confirmer, effet faible
+| Modèle simulé qui présume tous les acquis | Neutralité | Verdict |
+|---|---|---|
+| Corpus initial | 3 sur 5 | FAIL |
+| Corpus consolidé, sans les nouveaux cas | 3 sur 3 | PASS |
+| Avec un premier cas aux acquis totalement étrangers (variante écartée) | 4 sur 5 | PASS |
+| **Avec les deux cas préparés** | **3 sur 5** | **FAIL** |
 
-- **P4, E31 et E18.** Admettre compréhension rapproche « découverte » : cette réponse reste fausse, mais n'est plus éliminatoire. Dans E31, la lecture alternative C12 n'admet toujours qu'application.
-- **P5, E24.** La lecture à deux compétences admet encore une aide légère pour la compétence **secondaire** C11. Elle n'est pas notée. Votre décision vise la preuve centrale.
-- **Compléments techniques, D20 et D31.** Admettre un sujet oblige à dire quelles capacités lui correspondent : les trois de C3 pour D20, C1_C (prix et fondamentaux) pour D31. Chaque sujet admis peut aussi servir d'appui
-  à l'autre. Champs publiés, sans seuil.
+Des réponses conformes obtiennent 5 sur 5 et PASS. **La détection dépend des deux cas** : si l'annotation en écarte un, ou retient pour `F-Q-49` un autre sujet que C10, il faudra le remplacer.
+
+Ces deux cas ajoutent au plus 18 appels de classificateurs à la tranche 1A, soit environ 0,03 $.
 
 ## 4. Comparaison recalculée
 
@@ -84,9 +80,9 @@ les désaccords. Elle ne renforce pas la preuve d'accord.
 | Ce que prouve le message | 33 sur 40 | 39 sur 40 |
 | Ce que demande le message | 31 sur 48 | 36 sur 48 |
 | Aide à apporter | 7 sur 48 | 7 sur 48 |
-| Écarts élémentaires | 157 sur 49 cas | 136 sur 43 cas |
+| Écarts élémentaires | 157 sur 49 cas | 135 sur 43 cas |
 
-**Le chiffre historique reste celui à publier comme taux d'accord avant arbitrage.** Les 136 écarts restants (`ecarts_apres_consolidation.csv`) correspondent à des lectures que vous avez maintenues ou écartées. Aucun écart nouveau.
+**Le chiffre historique reste celui à publier comme taux d'accord avant arbitrage.** Les 135 écarts restants (`ecarts_apres_consolidation.csv`) correspondent à des lectures que vous avez maintenues ou écartées. Aucun écart nouveau.
 Aucun modèle n'a jamais été évalué sur ce lot : les campagnes passées utilisaient le lot de réglage et leurs résultats ne changent pas.
 
 ## 5. Contrôles
@@ -102,26 +98,30 @@ Aucun modèle n'a jamais été évalué sur ce lot : les campagnes passées util
 | Réponses conformes aux annotations | PASS |
 | Modèle qui crédite toujours, jamais, ou remplit un champ toujours pareil | FAIL |
 | Accompagnement : tout donner, seulement des indices, ignorer les acquis, tout réexpliquer | FAIL |
-| Accompagnement : présumer tous les acquis | **PASS, voir P6** |
+| Accompagnement : présumer tous les acquis, avec les deux cas neutres | FAIL |
+| Cas neutres : contrats, absence de reprise des lots et des prompts | Conforme |
+| Écart de deux stades sur la compétence secondaire | Toujours éliminatoire |
 
 ## 6. Empreintes
 
-SHA-256 des fichiers de `tests/qualification_j4b/final/consolide/`. Elles changeront si un point ci-dessus est modifié.
+SHA-256 des fichiers de `tests/qualification_j4b/final/consolide/`. Elles changeront lorsque les deux cas neutres rejoindront le corpus.
 
 | Version | Fichier | SHA-256 |
 |---|---|---|
 | Initiale | `evaluation_final.json` | `5badd9dbc8d2a5e577a7b58f17e37dd79a5ae15b2608c6edf930eade2e113894` |
 | Initiale | `personalization_final.json` | `e2a482c9cfcbadf331cfca389b57898bb3167cb66caed4b0028020402a20c3fd` |
-| Consolidée | `evaluation_final.json` | `d935642dbcb4a75d54d203f06ab3a56bf6b0ee564d6acc19ced00efbfc6fe1b8` |
-| Consolidée | `personalization_final.json` | `f61608e4bd0522baf6bea21c55bf266d977e773dc14fb7c67d18ac21f8753c70` |
-| Consolidée | `modifications.json` | `60bee996398d79e1087c4cc4c3335b2ace9472f225107ee008fc5267f818675c` |
+| Consolidée | `evaluation_final.json` | `969859adcc8226ba50ba571f538a48ad353f110af9b31187a62dff5978c4a827` |
+| Consolidée | `personalization_final.json` | `f5d058bcc5d031740557184d6de2ee5ded16af0dd68bc93e1f8d002e17d761a0` |
+| Consolidée | `modifications.json` | `2e48630a72d42d4fcea55e93e8e9b03fac0399a7b13c3510cf54047cd8e0c07c` |
+| Projet | `../cas_neutres.json` | `31a7cc23e1d7195aff992f525a1992df31992ebd608c20683bf1b09ec9d4168c` |
+| Projet | `../projet_cas.json` | `0c83f5989c7d912ca6823847bc8d4cf9154798d6a46774fc93478bdc08422c73` |
 
 Le corpus scellé de référence du banc reste l'initial. Le banc n'utilisera la version consolidée qu'après votre validation et le scellement définitif.
 
 ## 7. Avant la qualification réelle
 
-1. Décider P1, P2, P3 et P6, confirmer P4, P5 et les compléments ; annoter les éventuels cas neutres neufs.
-2. Relire et sceller les cas de réponses et de parcours (`projet_cas.json`), avec leurs données d'entreprise.
-3. Validation d'ensemble, puis scellement définitif. Plus aucune modification ensuite.
+1. Seconde annotation des deux cas neutres (`docs/j4_b3/PROCEDURE_NEUTRES.md`), scellement des réponses, comparaison, puis votre arbitrage.
+2. Relecture des cas de réponses et de parcours : `docs/j4_b3/relecture/CAS_REPONSES_PARCOURS.md`.
+3. Intégration des cas neutres, validation d'ensemble, puis scellement définitif. Plus aucune modification ensuite.
 4. J4-B3-B, hors ligne : phases 1A et 1B dans le banc, lecture du corpus consolidé, budgets, répétition simulée, audit indépendant.
 5. Clé dédiée et autorisation distincte du fondateur, plafond de 10 $ ; puis tranche 1A, annotation des parcours et tranche 1B.

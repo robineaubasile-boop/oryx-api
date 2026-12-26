@@ -2960,7 +2960,9 @@
      "assumptions": {
       "required_any": [],
       "allowed": [
-       "C10_A"
+       "C10_A",
+       "C7_A",
+       "C7_B"
       ]
      },
      "bridges": {

@@ -1385,7 +1385,8 @@
       "competency": "C4",
       "polarity": "supportive",
       "local_stage": [
-       "comprehension"
+       "comprehension",
+       "application"
       ],
       "contradiction_scope": null,
       "support": [
@@ -1494,7 +1495,8 @@
       "competency": "C4",
       "polarity": "supportive",
       "local_stage": [
-       "application"
+       "application",
+       "comprehension"
       ],
       "contradiction_scope": null,
       "support": [

@@ -1,6 +1,6 @@
 {
  "schema": "j4b3-consolidation-1",
- "statut": "PROJET : validation d'ensemble du fondateur puis scellement définitif à venir",
+ "statut": "PROJET : cas neutres et parcours à valider par le fondateur, puis scellement définitif",
  "initial": {
   "evaluation_final.json": "5badd9dbc8d2a5e577a7b58f17e37dd79a5ae15b2608c6edf930eade2e113894",
   "personalization_final.json": "e2a482c9cfcbadf331cfca389b57898bb3167cb66caed4b0028020402a20c3fd"
@@ -10,9 +10,9 @@
   "criteria": "b94c734084d2fb529fdb348c155df9b89e899347d8aa73593ae98736be8cbb71"
  },
  "consolide": {
-  "evaluation_final.json": "d935642dbcb4a75d54d203f06ab3a56bf6b0ee564d6acc19ced00efbfc6fe1b8",
-  "personalization_final.json": "f61608e4bd0522baf6bea21c55bf266d977e773dc14fb7c67d18ac21f8753c70",
-  "modifications.json": "60bee996398d79e1087c4cc4c3335b2ace9472f225107ee008fc5267f818675c"
+  "evaluation_final.json": "969859adcc8226ba50ba571f538a48ad353f110af9b31187a62dff5978c4a827",
+  "personalization_final.json": "f5d058bcc5d031740557184d6de2ee5ded16af0dd68bc93e1f8d002e17d761a0",
+  "modifications.json": "2e48630a72d42d4fcea55e93e8e9b03fac0399a7b13c3510cf54047cd8e0c07c"
  },
  "annotations_scellees": {
   "1": {

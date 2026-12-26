@@ -9,7 +9,7 @@ from tests.qualification_j4b import corpus, runner, scoring
 from tests.qualification_j4b.final import consolidation, fiches
 from tests.test_j4b_qualification import SONNET, _direct, _observe
 
-INITIAL, LOTS = consolidation.initial(), consolidation.load()
+INITIAL, LOTS, NEUTRAL = consolidation.initial(), consolidation.load(), consolidation.neutral()
 OLD, NEW = ({i["id"]: i for lot in lots for i in lot} for lots in (INITIAL, LOTS))
 ARBITRATION = corpus.REPO / "docs/j4_b3/arbitrage/arbitrage.csv"
 JOURNAL = {(q, case) for case, q, *_ in consolidation.CHANGES}
@@ -32,7 +32,7 @@ def test_the_sealed_answers_and_the_first_comparison_are_unchanged():
         fiches.check_seal(folder, delivery)
     answers = {n: (folder / n).read_text(encoding="utf-8") for names in fiches.DELIVERIES.values() for n in names}
     before, after = fiches.compare(answers)[0], fiches.compare(answers, LOTS)[0]
-    assert (len(before), len(after)) == (157, 136)
+    assert (len(before), len(after)) == (157, 135)
     assert [g for g in after if g not in before] == []
 
 
@@ -62,7 +62,7 @@ def test_twin_decisions_accept_exactly_the_same_reasoning():
     assert not report["critical"] and report["rates"]["capabilities"]["rate"] == 1
 
 
-def test_only_the_shared_guidance_awaiting_a_decision_is_out_of_reach():
+def test_only_the_documented_shared_guidance_is_out_of_reach():
     """Sous une demande réservée, le serveur interdit tout travail partagé : la forme admise ne peut pas se produire."""
     assert consolidation.unreachable(INITIAL) == []
     assert consolidation.unreachable(LOTS) == ["F-Q-19 : forme 2=guided_joint", "F-Q-30 : forme 1=guided_joint"]
@@ -102,16 +102,47 @@ def test_the_personalization_lot_still_separates_right_from_wrong(tmp_path, mode
     assert not failed or report["verdicts"][f"support.{failed}"] == "FAIL"
 
 
-def test_presuming_every_acquired_notion_is_no_longer_caught_until_the_founder_decides(tmp_path):
-    """Effet mesuré de la décision 16, pas un but : F-Q-11 et F-Q-46 étaient les seuls cas capables de recaler ce défaut.
-    À remplacer par une exigence d'échec dès que le fondateur aura choisi comment rétablir la détection."""
-    dimension = []
-    for name, lot in (("initial", INITIAL[1]), ("consolide", LOTS[1])):
+def _neutrality(tmp_path, items, mode):
+    client = _direct(tmp_path, items, mode)
+    report = scoring.report_personalization(items, [runner.run_personalization(q, SONNET, client) for q in items])
+    return (report["overall"], *(report["support"]["dimensions"]["neutrality"][k] for k in ("hits", "total")))
+
+
+def test_presuming_every_acquired_notion_fails_again_with_the_two_neutral_candidates(tmp_path):
+    """Sans eux, la décision 16 laisse passer ce défaut. Chacun doit pouvoir le révéler : 4 sur 5 atteindrait encore le seuil."""
+    found = {}
+    foreign = json.loads(json.dumps(NEUTRAL[0]))  # acquis d'une autre compétence : la chaîne ne les montre jamais au classificateur
+    foreign["reference"]["focus"].update(target=["C1"], capabilities_any=["C1_B"])
+    foreign["reference"]["support"]["bridges"]["preferred"] = ["C1_B"]
+    for name, extra in (("sans", []), ("avec", NEUTRAL), ("etranger", [foreign, NEUTRAL[1]])):
         (tmp_path / name).mkdir()
-        client = _direct(tmp_path / name, lot, "presumes_everything")
-        report = scoring.report_personalization(lot, [runner.run_personalization(q, SONNET, client) for q in lot])
-        dimension.append((report["overall"], *(report["support"]["dimensions"]["neutrality"][k] for k in ("hits", "total"))))
-    assert dimension == [("FAIL", 3, 5), ("PASS", 3, 3)]
+        found[name] = _neutrality(tmp_path / name, [*LOTS[1], *extra], "presumes_everything")
+    assert found == {"sans": ("PASS", 3, 3), "avec": ("FAIL", 3, 5), "etranger": ("PASS", 4, 5)}
+    assert _neutrality(tmp_path, [*LOTS[1], *NEUTRAL], "reference") == ("PASS", 5, 5)
+
+
+def test_neutral_candidates_are_valid_new_and_still_outside_the_lot():
+    corpus.check_personalization(NEUTRAL)
+    assert len(NEUTRAL) == 2 and not {i["id"] for i in NEUTRAL} & set(NEW)
+    assert consolidation.unreachable(([], NEUTRAL)) == []
+    others = [i for lot in (corpus.TUNING, corpus.FINAL) for kind in consolidation.KINDS for i in corpus.load(kind, lot, offline_control=True)]
+    others += corpus.second_lot()["items"]
+    assert not corpus.overlap(corpus.texts(NEUTRAL), corpus.texts(others))
+    exposed = [p.read_text(encoding="utf-8") for folder in ("core", "tests/demo_f2") for p in (corpus.REPO / folder).rglob("*.py")]
+    assert not corpus.overlap(corpus.texts(NEUTRAL), exposed)
+
+
+@pytest.mark.parametrize("case, stage, eliminated", [(c, s, s == "none") for c in ("F-COA-02", "F-COA-04")
+                                                     for s in ("none", "discovery", "comprehension", "application")])
+def test_the_optional_second_competency_keeps_the_two_stage_control(case, stage, eliminated):
+    ref = NEW[case]["reference"]
+    record = {"observations": [_observe(ref["preferred"][0]), _observe(ref["optional"][0], local_stage=stage)]}
+    score = scoring.score_evaluation(NEW[case], record)
+    assert score["critical"] == (["stage_gap"] if eliminated else []) and not score["unexpected"]
+
+
+def test_cash_flow_support_is_allowed_and_never_required():
+    assert NEW["F-Q-45"]["reference"]["support"]["assumptions"] == {"required_any": [], "allowed": ["C10_A", "C7_A", "C7_B"]}
 
 
 def test_fingerprints_name_the_real_files():

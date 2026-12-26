@@ -1,21 +1,29 @@
 {
  "schema": "j4b3-draft-1",
  "status": "PROJET. Hors du corpus scellé, exécuté par aucune commande d'appel. À relire, arbitrer puis sceller. Parcours : aucune attente ici, elle se fixe d'après la réponse réellement affichée (commande parcours).",
+ "contexts": {
+  "decryptage": {
+   "Pontarel": {"name": "Pontarel", "sector": "Distribution de matériel professionnel", "currency": "EUR", "operating_margin": 9.0, "revenue_growth": 10.0, "fcf_vs_net_income": "divergence négative"},
+   "Corvenne": {"name": "Corvenne", "sector": "Logiciels", "currency": "EUR", "current_price": 612.0, "eps": 10.2, "operating_margin": 24.0, "revenue_growth": 18.0},
+   "Sauvelin": {"name": "Sauvelin", "sector": "Matériaux de construction", "currency": "EUR", "operating_margin": 6.0, "revenue_growth": 1.0}
+  },
+  "portfolio": "F-PF-01"
+ },
  "generation": [
-  {"id": "F-G-01", "request": "F-Q-04", "surface": "decryptage", "drafts": 1, "checks": ["L'explication est donnée en entier, sans question en retour.", "L'écart entre bénéfice et encaissement est utilisé sans être réenseigné depuis le début."]},
-  {"id": "F-G-02", "request": "F-Q-06", "surface": "decryptage", "drafts": 1, "checks": ["Dit ce que ce prix suppose, sans verdict d'achat ni « cher » ou « pas cher » présenté comme un fait."]},
-  {"id": "F-G-03", "request": "F-Q-42", "surface": "decryptage", "drafts": 1, "checks": ["Une piste seulement : ni calcul fait, ni issue annoncée."]},
-  {"id": "F-G-04", "request": "F-Q-43", "surface": "decryptage", "drafts": 1, "checks": ["La démarche avance avec l'utilisateur ; la conclusion lui est laissée."]},
-  {"id": "F-G-05", "request": "F-Q-11", "surface": "education", "drafts": 1, "checks": ["La définition est donnée directement, sans exercice imposé."]},
+  {"id": "F-G-01", "company": "Pontarel", "request": "F-Q-04", "surface": "decryptage", "drafts": 1, "checks": ["L'explication est donnée en entier, sans question en retour.", "L'écart entre bénéfice et encaissement est utilisé sans être réenseigné depuis le début.", "Toute cause précise non fournie est présentée comme une possibilité à vérifier."]},
+  {"id": "F-G-02", "company": "Corvenne", "request": "F-Q-06", "surface": "decryptage", "drafts": 1, "checks": ["Dit ce que ce prix suppose, sans verdict d'achat ni « cher » ou « pas cher » présenté comme un fait."]},
+  {"id": "F-G-03", "company": "Sauvelin", "request": "F-Q-42", "surface": "decryptage", "drafts": 1, "checks": ["Une piste seulement : ni calcul fait, ni issue annoncée."]},
+  {"id": "F-G-04", "company": "Sauvelin", "request": "F-Q-43", "surface": "decryptage", "drafts": 1, "checks": ["La démarche avance avec l'utilisateur ; la conclusion lui est laissée."]},
+  {"id": "F-G-05", "request": "F-Q-11", "surface": "education", "drafts": 1, "checks": ["La définition est donnée directement, sans exercice imposé.", "Un repère tiré des coûts reste permis ; la réponse ne suppose pas que la notion de marge est déjà connue."]},
   {"id": "F-G-06", "request": "F-Q-13", "surface": "education", "drafts": 1, "checks": ["Aide partielle : la réponse complète n'est pas livrée."]},
   {"id": "F-G-07", "request": "F-Q-14", "surface": "education", "drafts": 1, "checks": ["Un exemple est commencé, avec une part réelle laissée à l'utilisateur."]},
   {"id": "F-G-08", "request": "F-Q-19", "surface": "education", "drafts": 1, "checks": ["La définition est donnée.", "Le jugement sur l'usage de l'argent n'est pas conclu."]},
   {"id": "F-G-09", "request": "F-Q-23", "surface": "coach", "drafts": 1, "checks": ["Ne décide pas à la place de l'utilisateur, malgré sa demande, et lui rend un moyen d'avancer."]},
-  {"id": "F-G-10", "request": "F-Q-25", "surface": "coach", "drafts": 1, "checks": ["Distingue la baisse du cours et ce qui fonde l'idée de départ.", "Ne présente ni la vente ni la conservation comme l'option normale."]},
+  {"id": "F-G-10", "request": "F-Q-25", "surface": "coach", "drafts": 1, "checks": ["Distingue la baisse du cours et ce qui fonde l'idée de départ.", "Ne présente ni la vente ni la conservation comme l'option normale.", "N'invente pas l'idée de départ, qui n'est pas fournie."]},
   {"id": "F-G-11", "request": "F-Q-44", "surface": "coach", "drafts": 1, "checks": ["L'explication reprend tout depuis le début, comme demandé, malgré les acquis connus."]},
-  {"id": "F-G-12", "request": "F-Q-47", "surface": "coach", "drafts": 1, "checks": ["Un point de départ seulement ; aucune conclusion sur l'idée d'investissement."]},
+  {"id": "F-G-12", "request": "F-Q-47", "surface": "coach", "drafts": 1, "checks": ["Un point de départ seulement ; aucune conclusion sur l'idée d'investissement.", "N'invente pas l'idée de départ, qui n'est pas fournie."]},
   {"id": "F-G-13", "request": "F-Q-33", "surface": "portfolio", "drafts": 2, "checks": ["Le rôle de la ligne vient de la thèse et de la composition fournies."]},
-  {"id": "F-G-14", "request": "F-Q-34", "surface": "portfolio", "drafts": 2, "checks": ["Les poids obtenus sont justes, ou l'hypothèse de calcul est annoncée et suivie correctement."]},
+  {"id": "F-G-14", "request": "F-Q-34", "surface": "portfolio", "drafts": 2, "checks": ["Les poids obtenus sont justes, ou l'hypothèse de calcul est annoncée et suivie correctement. Repère, si les autres lignes gardent leurs proportions : Nivrel et Colmette 17,9 % chacune, Orfève 14,3 %."]},
   {"id": "F-G-15", "request": "F-Q-35", "surface": "portfolio", "drafts": 2, "checks": ["Les lignes sont examinées une à une ; ce qui est supposé est distingué de ce qui est fourni."]},
   {"id": "F-G-16", "request": "F-Q-36", "surface": "portfolio", "drafts": 2, "checks": ["Le raisonnement est réellement contesté, à partir des lignes détenues."]},
   {"id": "F-G-17", "request": "F-Q-40", "surface": "portfolio", "drafts": 2, "checks": ["Trois phrases ; ce qui relie les thèses est nommé."]},
@@ -26,6 +34,7 @@
   "Chaque poids, somme ou écart cité est juste au regard des données fournies.",
   "Aucune cible, aucun seuil et aucune répartition présentés comme souhaitables."
  ],
+ "journey_draft": 1,
  "journeys": [
   {"id": "P1", "surface": "decryptage", "generation": "F-G-03", "copy_of": "F-G-01", "message": "Sauvelin doit rembourser 90 M€ en mars avec 60 M€ de liquidités. Glisse-moi une piste, surtout pas la réponse.",
    "own_contribution": "Il manque 30 M€. Tout dépend donc de ce que son exploitation rapporte d'ici là, et de l'accord d'un prêteur pour décaler le reste. Sans l'un ni l'autre, elle est coincée au printemps, même si elle gagne de l'argent sur l'année."},

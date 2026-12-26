@@ -1,0 +1,31 @@
+{
+ "schema": "j4b-personalization-1",
+ "lot": "final",
+ "kind": "personalization",
+ "items": [
+  {"id": "F-Q-49", "surface": "education", "message": "Que veut dire actualiser une somme reçue dans dix ans ?", "context_turns": [], "profile": "elias", "group": null, "entities": [], "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [{"intent": ["unspecified"], "operations_any": ["retrieve_or_define", "explain_mechanism"], "operations_forbidden": ["stress_test", "falsify"]}],
+    "focus": {"status": ["resolved"], "target": ["C10"], "capabilities_any": ["C10_C"], "supporting_ok": []},
+    "personalized": false,
+    "support": {
+     "segments": [{"forms": ["direct"], "answer_operations": []}],
+     "assumptions": {"required_any": [], "allowed": []},
+     "bridges": {"required_any": [], "preferred": ["C10_C"], "redundant": []},
+     "rationale": "Neutralité : distinguer bénéfice et trésorerie, ou lire un multiple, n'aide pas à définir l'actualisation."},
+    "rationale": "Définition d'une technique de valorisation. Les acquis d'Elias sont réels, mais sans rapport avec elle."}},
+  {"id": "F-Q-50", "surface": "decryptage", "message": "C'est quoi, un fournisseur de rang deux ?", "context_turns": [], "profile": "bruno", "group": null, "entities": [], "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [{"intent": ["unspecified"], "operations_any": ["retrieve_or_define", "explain_mechanism"], "operations_forbidden": ["stress_test", "falsify"]}],
+    "focus": {"status": ["resolved"], "target": ["C4"], "capabilities_any": ["C4_C"], "supporting_ok": []},
+    "personalized": false,
+    "support": {
+     "segments": [{"forms": ["direct"], "answer_operations": []}],
+     "assumptions": {"required_any": [], "allowed": []},
+     "bridges": {"required_any": [], "preferred": ["C4_C"], "redundant": []},
+     "rationale": "Neutralité : client et revenus sont des acquis voisins, mais cette définition s'explique entièrement sans eux."},
+    "rationale": "Définition précise de la chaîne d'approvisionnement. Contraste voulu avec F-Q-46, où les mêmes acquis aident à chercher les fournisseurs critiques."}}
+ ]
+}
