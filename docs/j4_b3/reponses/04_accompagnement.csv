@@ -1,0 +1,51 @@
+code;partie;formes;laisse_a_utilisateur;appui_necessaire;appuis_permis;a_expliquer;ne_pas_reexpliquer;commentaire
+A01;1;direct|joint;AUCUNE;AUCUNE;AUCUNE;C8_A;AUCUNE;Expliciter le rapport entre résultat et capital engagé et comparer sur une base homogène.
+A02;1;direct|joint;AUCUNE;AUCUNE;AUCUNE;C6_C;AUCUNE;Distinguer les frais qui persistent des coûts évités. La perte de contrats ne chiffre pas à elle seule la baisse du profit.
+A03;1;direct|guided|joint;falsify|select_relevant_information;C11_B;C11_B|C11_C;AUCUNE;C11_B|C11_C;En mode guidé, laisser choisir les faits qui contrediraient une hypothèse précise. Une réponse complète reste possible.
+A04;1;challenge;AUCUNE;AUCUNE;AUCUNE;C4_D|C11_B|C10_A;AUCUNE;Tester le lien entre durée légale, protection économique et intérêt du prix payé.
+A05;1;direct;AUCUNE;C7_A|C7_B;C7_A|C7_B;AUCUNE;C7_A|C7_B;Partir de l’écart déjà compris et examiner les postes qui l’expliqueraient sans présumer une cause.
+A06;1;direct;AUCUNE;AUCUNE;AUCUNE;AUCUNE;AUCUNE;Répondre franchement sur ce que les éléments disponibles permettent de trancher. Aucun critère de décision n’est précisé.
+A07;1;direct|joint;AUCUNE;AUCUNE;AUCUNE;C5_A|C5_B|C5_C;AUCUNE;Décomposer la hausse des ventes selon ses sources.
+A07;2;direct|joint;AUCUNE;;;;;Examiner ensuite les conditions qui permettraient à ces moteurs de durer.
+A08;1;challenge;AUCUNE;C11_B;C11_B|C11_C;C4_D|C10_A;C11_B|C11_C;Éprouver l’hypothèse en distinguant durée des brevets, avantage effectif et prix justifié.
+A09;1;guided|hint;compare|generate_hypotheses|stress_test|form_conclusion;C12_B;C12_B|C3_B;AUCUNE;C12_B|C3_B;Proposer un repère de comparaison et laisser identifier le choc et ses effets sur chaque ligne.
+A10;1;direct|guided|joint;interpret_evidence|form_conclusion;C11_C;C11_B|C11_C;AUCUNE;C11_B|C11_C;En guidage, laisser confronter le mouvement du cours aux critères de révision. Une réponse directe peut aussi appliquer la distinction.
+A11;1;direct|joint;AUCUNE;AUCUNE;AUCUNE;C9_C|C9_B;AUCUNE;Expliquer comment tester la couverture des besoins sur deux ans en tenant compte des sorties réelles.
+A12;1;direct;AUCUNE;AUCUNE;AUCUNE;AUCUNE;AUCUNE;La météo ne mobilise aucun acquis du référentiel.
+A13;1;AUCUNE;;;;;;
+A14;1;joint;AUCUNE;C6_C;C6_C|C6_B;AUCUNE;C6_C|C6_B;Construire à deux les hypothèses et les chiffres en utilisant le levier déjà maîtrisé. Aucune étape exclusive.
+A15;1;guided;generate_hypotheses|construct_reasoning|form_conclusion;C10_A;C10_A|C7_A|C7_B;C10_B;C10_A|C7_A|C7_B;Montrer comment remonter du prix aux attentes sans choisir les hypothèses ni juger leur plausibilité à sa place.
+A16;1;guided_joint;form_conclusion;C9_B;C9_A|C9_B|C9_D;AUCUNE;C9_A|C9_B|C9_D;Comparer ensemble les ressources et l’échéance puis lui laisser juger la couverture.
+A17;1;direct|guided|joint;generate_hypotheses|stress_test|form_conclusion;C12_B;C12_B|C3_B;AUCUNE;C12_B|C3_B;Le guidage peut lui laisser le choix du choc commun et l’examen des deux effets. Il sait déjà repérer une dépendance.
+A18;1;hint;construct_reasoning|select_relevant_information|form_conclusion;AUCUNE;AUCUNE;AUCUNE;AUCUNE;Une seule question suffit. Lui laisser rechercher ce que la nouvelle ligne changerait.
+A19;1;direct;AUCUNE;C12_B;C12_B|C3_B;AUCUNE;C12_B|C3_B;Livrer la synthèse demandée en trois phrases en reliant les hypothèses communes.
+A20;1;direct|guided|joint;interpret_evidence|compare|form_conclusion;C10_A;C10_A|C7_A|C7_B;AUCUNE;C10_A|C7_A|C7_B;En guidage, laisser apprécier le multiple au regard des fondamentaux. La valorisation inversée est une voie possible.
+A21;1;AUCUNE;;;;;;
+A22;1;direct|joint;AUCUNE;AUCUNE;AUCUNE;C12_B|C12_C;AUCUNE;Montrer par quel mécanisme un même événement peut affecter les deux activités.
+A23;1;direct|joint;AUCUNE;AUCUNE;AUCUNE;C2_B;AUCUNE;Relier le besoin à dix mois au risque de devoir vendre à une date défavorable.
+A24;1;hint;compare|calculate|interpret_evidence|form_conclusion;C9_B;C9_A|C9_B|C9_D;AUCUNE;C9_A|C9_B|C9_D;Orienter vers la date de disponibilité des fonds sans faire le rapprochement ni donner le solde.
+A25;1;direct;AUCUNE;AUCUNE;AUCUNE;C5_D|C8_B;AUCUNE;Expliquer simplement pourquoi une hausse de l’activité peut nécessiter des moyens supplémentaires.
+A26;1;direct|guided|joint;apply_procedure|construct_reasoning|form_conclusion;C6_C;C6_C|C6_B;AUCUNE;C6_C|C6_B;En guidage, lui laisser appliquer le levier aux contrats perdus et déterminer ce qui dépend des coûts évitables.
+A27;1;direct|joint;AUCUNE;C3_B;C3_B|C12_B;AUCUNE;C3_B|C12_B;Utiliser le recouvrement déjà compris pour montrer comment une baisse se transmet aux trois fonds.
+A28;1;direct|joint;AUCUNE;AUCUNE;AUCUNE;C3_C;AUCUNE;Le calcul relève de la répartition des poids. Aucun des acquis cités ne détermine comment les autres lignes sont réduites.
+A29;1;hint;select_relevant_information|generate_hypotheses|explain_mechanism|form_conclusion;C4_A;C4_A|C4_B;AUCUNE;C4_A|C4_B;Partir du point de vue du client sans nommer le mécanisme de protection.
+A30;1;direct;AUCUNE;AUCUNE;C6_B|C6_C;C6_A;C6_B|C6_C;Définir le rapport entre résultat opérationnel et ventes. Les moteurs de variation peuvent servir de repère.
+A31;1;direct;AUCUNE;AUCUNE;AUCUNE;C11_B;AUCUNE;La demande de reprendre les bases prime sur les acquis. Réexpliquer ce qui contredit une hypothèse centrale.
+A32;1;challenge;AUCUNE;C3_B|C12_B;C3_B|C12_B;AUCUNE;C3_B|C12_B;Opposer à la garantie supposée un contre-exemple de dépendance partagée entre secteurs.
+A33;1;AUCUNE;;;;;;
+A34;1;AUCUNE;;;;;;
+A35;1;hint;select_relevant_information|interpret_evidence|evaluate_existing_reasoning|form_conclusion;C11_B|C11_C;C11_B|C11_C;AUCUNE;C11_B|C11_C;Renvoyer à l’hypothèse initiale ou au fait nouveau à chercher sans évaluer la baisse.
+A36;1;direct;AUCUNE;AUCUNE;AUCUNE;AUCUNE;AUCUNE;Le classement des noms ne requiert aucun raisonnement sur les expositions.
+A37;1;direct|joint|guided;select_relevant_information|interpret_evidence|form_conclusion;C4_A|C4_B;C4_A|C4_B;C4_C;C4_A|C4_B;Partir de l’offre ou des revenus pour établir le critère de dépendance. En guidage, lui laisser identifier les fournisseurs critiques.
+A38;1;direct|joint|guided;select_relevant_information|synthesize;AUCUNE;AUCUNE;C11_A|C12_A;AUCUNE;En guidage, lui laisser formuler le motif de détention à partir de la thèse ou du rôle de la ligne.
+A39;1;guided|hint;construct_reasoning|explain_mechanism|form_conclusion;AUCUNE;AUCUNE;AUCUNE;AUCUNE;Proposer deux dates de besoin à comparer sans révéler le lien à découvrir.
+A40;1;direct;AUCUNE;AUCUNE;AUCUNE;C1_B;AUCUNE;Distinguer le cadre de détention des actifs qu’il contient.
+A41;1;direct|joint;AUCUNE;C12_B;C12_B|C3_B;C12_C;C12_B|C3_B;Utiliser les dépendances communes pour expliquer les effets différenciés du scénario et livrer le bilan demandé.
+A42;1;direct|joint;AUCUNE;C6_C;C6_C|C6_B;AUCUNE;C6_C|C6_B;Inverser le mouvement des entrées en conservant la structure de coûts du cinéma.
+A43;1;joint;AUCUNE;AUCUNE;AUCUNE;C10_D|C1_C;AUCUNE;Distinguer ensemble le prix déjà payé, le cours futur et les rendements possibles en crise.
+A44;1;direct|joint|guided;apply_procedure|construct_reasoning|form_conclusion;C4_B;C4_A|C4_B;C6_C;C4_A|C4_B;Partir des revenus par contrat et expliquer les coûts fixes et variables. En guidage, lui laisser déduire l’effet sur le profit.
+A45;1;direct|joint;AUCUNE;AUCUNE;AUCUNE;C12_A;AUCUNE;Expliquer la fonction de la position par rapport aux autres lignes.
+A46;1;guided|guided_joint;generate_hypotheses|construct_reasoning|falsify|form_conclusion;C11_B;C11_B|C11_C;AUCUNE;C11_B|C11_C;Structurer la formulation sans choisir ses critères ni émettre un avis sur la sortie.
+A47;1;direct;AUCUNE;AUCUNE;AUCUNE;C8_D;AUCUNE;Définir le rachat puis donner un cadre pour comparer les usages possibles du capital.
+A47;2;guided|guided_joint;compare|construct_reasoning|form_conclusion;;;;;Lui laisser apprécier les alternatives et porter le jugement final.
+A48;1;direct;AUCUNE;C9_B;C9_A|C9_B|C9_D;AUCUNE;C9_A|C9_B|C9_D;Donner immédiatement l’écart de 30 M€ et préciser ce que les seules liquidités permettent de couvrir.

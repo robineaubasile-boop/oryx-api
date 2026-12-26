@@ -67,7 +67,8 @@ démarrer si un scellé manque ou si un fichier a changé.
 
 Sont publiés avec le résultat final : le modèle qui a annoté, le taux d'accord avant arbitrage, le nombre de cas modifiés.
 
-**Limites.** L'isolement de la conversation est déclaré, pas prouvé. La reproductibilité de l'annotation n'est pas mesurée.
+**Limites.** L'isolement de la conversation est déclaré, pas prouvé. Pour l'annotation reçue le 26 décembre 2026, la mémoire, la
+personnalisation et la recherche Web n'ont pas pu être confirmées désactivées : voir `docs/j4_b3/reponses/RESERVES.md`. La reproductibilité de l'annotation n'est pas mesurée.
 
 ## 4. Modèles candidats
 

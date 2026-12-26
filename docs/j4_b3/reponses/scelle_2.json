@@ -1,0 +1,10 @@
+{
+ "schema": "j4b3-seal-1",
+ "envoi": 2,
+ "scelle_le": "2026-12-26T12:10:31+00:00",
+ "paquet": "a59bcad4c208c36bf6741a80ce3b9426b8253c2b9d6ce622dadcd591659c2072",
+ "reponses": {
+  "04_accompagnement.csv": "540b0fceec442bfb82bc93cc20960e6690462db4c2c4d7e7d18e9a2405fcebb4",
+  "attestation.csv": "fd1898375bb3108f15d181acde14c2a4f2a5eab7a5559211f9a2a4c27e7ba40a"
+ }
+}
