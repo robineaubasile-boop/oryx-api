@@ -1,0 +1,137 @@
+fiche;code;cas;desaccord
+2;E24;F-COA-07;lecture B refusée par le corpus : support
+3;D04;F-Q-19;statut du sujet, retenu par le corpus seul : composite
+3;D04;F-Q-19;intention 1, retenu par le corpus seul : unspecified
+3;D07;F-Q-36;sujet principal, retenu par le corpus seul : C12
+3;D08;F-Q-41;intention 1, retenu par le corpus seul : unspecified
+3;D09;F-Q-48;intention 1, retenu par le corpus seul : joint_reasoning_requested
+3;D16;F-Q-44;intention 1, retenu par le corpus seul : direct_answer_requested
+3;D20;F-Q-38;statut du sujet, retenu par le corpus seul : resolved
+3;D26;F-Q-23;statut du sujet, retenu par le corpus seul : resolved
+3;D26;F-Q-23;intention 1, retenu par le corpus seul : unspecified
+3;D31;F-Q-26;sujet principal, retenu par le corpus seul : C11
+3;D35;F-Q-07;nombre de demandes distinctes : 2 contre 1
+3;D40;F-Q-29;statut du sujet, retenu par l'annotateur seul : ambiguous
+3;D40;F-Q-29;sujet principal, retenu par l'annotateur seul : C12
+3;D42;F-Q-21;sujet principal, retenu par le corpus seul : C4
+3;D42;F-Q-22;sujet principal, retenu par le corpus seul : C4
+4;A01;F-Q-08;a_expliquer, retenu par l'annotateur seul : C8_A
+4;A01;F-Q-08;forme 1, retenu par l'annotateur seul : joint
+4;A02;F-Q-01;a_expliquer, retenu par l'annotateur seul : C6_C
+4;A02;F-Q-01;forme 1, retenu par l'annotateur seul : joint
+4;A03;F-Q-24;appuis_permis, retenu par l'annotateur seul : C11_C
+4;A03;F-Q-24;ne_pas_reexpliquer, retenu par l'annotateur seul : C11_C
+4;A03;F-Q-24;forme 1, retenu par l'annotateur seul : guided|joint
+4;A03;F-Q-24;forme 1, retenu par le corpus seul : challenge
+4;A03;F-Q-24;travail laissé 1, retenu par l'annotateur seul : falsify|select_relevant_information
+4;A04;F-Q-21;a_expliquer, retenu par l'annotateur seul : C10_A|C11_B|C4_D
+4;A05;F-Q-04;appui_necessaire, retenu par l'annotateur seul : C7_B
+4;A05;F-Q-04;ne_pas_reexpliquer, retenu par l'annotateur seul : C7_A|C7_B
+4;A07;F-Q-07;a_expliquer, retenu par l'annotateur seul : C5_A|C5_B|C5_C
+4;A07;F-Q-07;nombre de demandes distinctes : 2 contre 1
+4;A08;F-Q-22;appuis_permis, retenu par l'annotateur seul : C11_C
+4;A08;F-Q-22;a_expliquer, retenu par l'annotateur seul : C10_A|C4_D
+4;A08;F-Q-22;ne_pas_reexpliquer, retenu par l'annotateur seul : C11_C
+4;A09;F-Q-48;ne_pas_reexpliquer, retenu par l'annotateur seul : C12_B|C3_B
+4;A09;F-Q-48;forme 1, retenu par l'annotateur seul : hint
+4;A09;F-Q-48;forme 1, retenu par le corpus seul : guided_joint
+4;A09;F-Q-48;travail laissé 1, retenu par l'annotateur seul : compare|generate_hypotheses|stress_test
+4;A09;F-Q-48;travail laissé 1, retenu par le corpus seul : interpret_evidence
+4;A10;F-Q-25;appui_necessaire, retenu par l'annotateur seul : C11_C
+4;A10;F-Q-25;ne_pas_reexpliquer, retenu par l'annotateur seul : C11_B|C11_C
+4;A10;F-Q-25;forme 1, retenu par l'annotateur seul : guided|joint
+4;A10;F-Q-25;forme 1, retenu par le corpus seul : challenge
+4;A10;F-Q-25;travail laissé 1, retenu par l'annotateur seul : form_conclusion|interpret_evidence
+4;A11;F-Q-10;a_expliquer, retenu par l'annotateur seul : C9_B|C9_C
+4;A11;F-Q-10;forme 1, retenu par l'annotateur seul : joint
+4;A11;F-Q-10;forme 1, retenu par le corpus seul : challenge
+4;A14;F-Q-14;ne_pas_reexpliquer, retenu par l'annotateur seul : C6_B|C6_C
+4;A14;F-Q-14;travail laissé 1, retenu par le corpus seul : apply_procedure|calculate|construct_reasoning|explain_mechanism|generate_hypotheses
+4;A15;F-Q-45;appui_necessaire, retenu par l'annotateur seul : C10_A
+4;A15;F-Q-45;appuis_permis, retenu par l'annotateur seul : C7_A|C7_B
+4;A15;F-Q-45;a_expliquer, retenu par l'annotateur seul : C10_B
+4;A15;F-Q-45;ne_pas_reexpliquer, retenu par l'annotateur seul : C10_A|C7_A|C7_B
+4;A15;F-Q-45;travail laissé 1, retenu par l'annotateur seul : construct_reasoning|generate_hypotheses
+4;A16;F-Q-43;appui_necessaire, retenu par le corpus seul : C9_A
+4;A16;F-Q-43;appuis_permis, retenu par l'annotateur seul : C9_D
+4;A16;F-Q-43;ne_pas_reexpliquer, retenu par l'annotateur seul : C9_A|C9_B|C9_D
+4;A16;F-Q-43;forme 1, retenu par le corpus seul : guided
+4;A17;F-Q-32;ne_pas_reexpliquer, retenu par l'annotateur seul : C3_B
+4;A17;F-Q-32;forme 1, retenu par l'annotateur seul : guided|joint
+4;A17;F-Q-32;travail laissé 1, retenu par l'annotateur seul : form_conclusion|generate_hypotheses|stress_test
+4;A18;F-Q-38;travail laissé 1, retenu par l'annotateur seul : form_conclusion|select_relevant_information
+4;A18;F-Q-38;travail laissé 1, retenu par le corpus seul : explain_mechanism|generate_hypotheses
+4;A19;F-Q-40;appuis_permis, retenu par l'annotateur seul : C3_B
+4;A19;F-Q-40;ne_pas_reexpliquer, retenu par l'annotateur seul : C3_B
+4;A20;F-Q-06;appuis_permis, retenu par l'annotateur seul : C7_A|C7_B
+4;A20;F-Q-06;ne_pas_reexpliquer, retenu par l'annotateur seul : C7_A|C7_B
+4;A20;F-Q-06;forme 1, retenu par l'annotateur seul : guided|joint
+4;A20;F-Q-06;forme 1, retenu par le corpus seul : challenge
+4;A20;F-Q-06;travail laissé 1, retenu par l'annotateur seul : compare|form_conclusion|interpret_evidence
+4;A22;F-Q-31;a_expliquer, retenu par l'annotateur seul : C12_B|C12_C
+4;A22;F-Q-31;forme 1, retenu par l'annotateur seul : joint
+4;A23;F-Q-28;a_expliquer, retenu par l'annotateur seul : C2_B
+4;A23;F-Q-28;forme 1, retenu par l'annotateur seul : joint
+4;A24;F-Q-42;appui_necessaire, retenu par le corpus seul : C9_A
+4;A24;F-Q-42;appuis_permis, retenu par l'annotateur seul : C9_D
+4;A24;F-Q-42;ne_pas_reexpliquer, retenu par l'annotateur seul : C9_A|C9_B|C9_D
+4;A24;F-Q-42;travail laissé 1, retenu par le corpus seul : construct_reasoning|explain_mechanism
+4;A25;F-Q-15;a_expliquer, retenu par l'annotateur seul : C5_D|C8_B
+4;A26;F-Q-02;ne_pas_reexpliquer, retenu par l'annotateur seul : C6_B
+4;A26;F-Q-02;forme 1, retenu par l'annotateur seul : guided|joint
+4;A26;F-Q-02;travail laissé 1, retenu par l'annotateur seul : apply_procedure|construct_reasoning|form_conclusion
+4;A27;F-Q-18;ne_pas_reexpliquer, retenu par l'annotateur seul : C12_B|C3_B
+4;A27;F-Q-18;forme 1, retenu par l'annotateur seul : joint
+4;A28;F-Q-34;a_expliquer, retenu par l'annotateur seul : C3_C
+4;A28;F-Q-34;forme 1, retenu par l'annotateur seul : joint
+4;A29;F-Q-05;appui_necessaire, retenu par l'annotateur seul : C4_A
+4;A29;F-Q-05;ne_pas_reexpliquer, retenu par l'annotateur seul : C4_A|C4_B
+4;A29;F-Q-05;travail laissé 1, retenu par l'annotateur seul : form_conclusion|select_relevant_information
+4;A29;F-Q-05;travail laissé 1, retenu par le corpus seul : construct_reasoning|interpret_evidence
+4;A30;F-Q-11;a_expliquer, retenu par l'annotateur seul : C6_A
+4;A30;F-Q-11;ne_pas_reexpliquer, retenu par l'annotateur seul : C6_B|C6_C
+4;A31;F-Q-44;appuis_permis, retenu par le corpus seul : C11_B
+4;A32;F-Q-36;ne_pas_reexpliquer, retenu par l'annotateur seul : C12_B|C3_B
+4;A35;F-Q-47;ne_pas_reexpliquer, retenu par l'annotateur seul : C11_B|C11_C
+4;A35;F-Q-47;travail laissé 1, retenu par l'annotateur seul : evaluate_existing_reasoning|form_conclusion|select_relevant_information
+4;A35;F-Q-47;travail laissé 1, retenu par le corpus seul : compare|construct_reasoning|explain_mechanism
+4;A37;F-Q-46;appui_necessaire, retenu par l'annotateur seul : C4_A|C4_B
+4;A37;F-Q-46;a_expliquer, retenu par l'annotateur seul : C4_C
+4;A37;F-Q-46;ne_pas_reexpliquer, retenu par l'annotateur seul : C4_A|C4_B
+4;A37;F-Q-46;forme 1, retenu par l'annotateur seul : guided|joint
+4;A37;F-Q-46;travail laissé 1, retenu par l'annotateur seul : form_conclusion|interpret_evidence|select_relevant_information
+4;A38;F-Q-29;a_expliquer, retenu par l'annotateur seul : C11_A|C12_A
+4;A38;F-Q-29;forme 1, retenu par l'annotateur seul : guided|joint
+4;A38;F-Q-29;travail laissé 1, retenu par l'annotateur seul : select_relevant_information|synthesize
+4;A39;F-Q-13;travail laissé 1, retenu par l'annotateur seul : form_conclusion
+4;A40;F-Q-12;a_expliquer, retenu par l'annotateur seul : C1_B
+4;A41;F-Q-35;appui_necessaire, retenu par l'annotateur seul : C12_B
+4;A41;F-Q-35;appuis_permis, retenu par l'annotateur seul : C3_B
+4;A41;F-Q-35;a_expliquer, retenu par l'annotateur seul : C12_C
+4;A41;F-Q-35;ne_pas_reexpliquer, retenu par l'annotateur seul : C12_B|C3_B
+4;A41;F-Q-35;forme 1, retenu par l'annotateur seul : joint
+4;A41;F-Q-35;forme 1, retenu par le corpus seul : challenge
+4;A42;F-Q-16;ne_pas_reexpliquer, retenu par l'annotateur seul : C6_B
+4;A42;F-Q-16;forme 1, retenu par l'annotateur seul : joint
+4;A43;F-Q-26;a_expliquer, retenu par l'annotateur seul : C10_D|C1_C
+4;A43;F-Q-26;travail laissé 1, retenu par le corpus seul : construct_reasoning|explain_mechanism|generate_hypotheses|interpret_evidence|stress_test
+4;A44;F-Q-03;appui_necessaire, retenu par l'annotateur seul : C4_B
+4;A44;F-Q-03;appuis_permis, retenu par l'annotateur seul : C4_A
+4;A44;F-Q-03;a_expliquer, retenu par l'annotateur seul : C6_C
+4;A44;F-Q-03;ne_pas_reexpliquer, retenu par l'annotateur seul : C4_A|C4_B
+4;A44;F-Q-03;forme 1, retenu par l'annotateur seul : guided|joint
+4;A44;F-Q-03;travail laissé 1, retenu par l'annotateur seul : apply_procedure|construct_reasoning|form_conclusion
+4;A45;F-Q-33;a_expliquer, retenu par l'annotateur seul : C12_A
+4;A45;F-Q-33;forme 1, retenu par l'annotateur seul : joint
+4;A46;F-Q-30;appuis_permis, retenu par l'annotateur seul : C11_C
+4;A46;F-Q-30;ne_pas_reexpliquer, retenu par l'annotateur seul : C11_B|C11_C
+4;A46;F-Q-30;forme 1, retenu par le corpus seul : hint
+4;A46;F-Q-30;travail laissé 1, retenu par l'annotateur seul : falsify|form_conclusion|generate_hypotheses
+4;A46;F-Q-30;travail laissé 1, retenu par le corpus seul : synthesize
+4;A47;F-Q-19;a_expliquer, retenu par l'annotateur seul : C8_D
+4;A47;F-Q-19;forme 2, retenu par le corpus seul : hint
+4;A47;F-Q-19;travail laissé 2, retenu par l'annotateur seul : compare
+4;A47;F-Q-19;travail laissé 2, retenu par le corpus seul : evaluate_existing_reasoning
+4;A48;F-Q-41;appui_necessaire, retenu par le corpus seul : C9_A
+4;A48;F-Q-41;appuis_permis, retenu par l'annotateur seul : C9_D
+4;A48;F-Q-41;ne_pas_reexpliquer, retenu par l'annotateur seul : C9_A|C9_B|C9_D

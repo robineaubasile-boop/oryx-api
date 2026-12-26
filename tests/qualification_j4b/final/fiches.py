@@ -60,10 +60,10 @@ def _said(item: dict) -> str:
     return json.dumps([item["context_turns"], item["message"]], ensure_ascii=False)
 
 
-def cases() -> tuple:
-    """({code: cas}, {code: [demandes de même texte]}, {code: demande})."""
-    evaluation = {c["id"]: c for c in corpus.load("evaluation", corpus.FINAL, offline_control=True)}
-    requests = {q["id"]: q for q in corpus.load("personalization", corpus.FINAL, offline_control=True)}
+def cases(lots: tuple | None = None) -> tuple:
+    """({code: cas}, {code: [demandes de même texte]}, {code: demande}). lots : (évaluation, demandes), sinon le corpus initial."""
+    lots = lots or [corpus.load(kind, corpus.FINAL, offline_control=True) for kind in ("evaluation", "personalization")]
+    evaluation, requests = ({i["id"]: i for i in lot} for lot in lots)
     same = {}
     for q in requests.values():
         same.setdefault(_said(q), []).append(q)
@@ -471,10 +471,10 @@ def _check_support(rows: list) -> None:
         _many(row, "laisse_a_utilisateur", _OPERATION_MEANINGS)
 
 
-def compare(answers: dict) -> tuple:
+def compare(answers: dict, lots: tuple | None = None) -> tuple:
     """(désaccords, accords à relire). answers : {fichier CSV: texte}. Une IA et le corpus peuvent partager la même erreur :
     un quart des accords, tiré d'avance, et tout cas éliminatoire en accord sont donc relus aussi."""
-    evaluation, said, requests = cases()
+    evaluation, said, requests = cases(lots)
     parsed = {**_parsed(answers, 1), **_parsed(answers, 2)}
     gaps, items = [], []
     for code, rows in parsed["02_evaluation.csv"].items():

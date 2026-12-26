@@ -1,0 +1,475 @@
+[
+ {
+  "cas": "F-COA-01",
+  "question": 1,
+  "champ": "preferred.0.capabilities",
+  "avant": [
+   [
+    "C11_B"
+   ],
+   [
+    "C11_A",
+    "C11_B"
+   ],
+   [
+    "C11_B",
+    "C11_C"
+   ],
+   [
+    "C11_A",
+    "C11_B",
+    "C11_C"
+   ]
+  ],
+  "apres": [
+   [
+    "C11_B"
+   ],
+   [
+    "C11_A",
+    "C11_B"
+   ],
+   [
+    "C11_B",
+    "C11_C"
+   ],
+   [
+    "C11_B",
+    "C11_D"
+   ],
+   [
+    "C11_D"
+   ],
+   [
+    "C11_A",
+    "C11_B",
+    "C11_C"
+   ],
+   [
+    "C11_A",
+    "C11_B",
+    "C11_D"
+   ],
+   [
+    "C11_B",
+    "C11_C",
+    "C11_D"
+   ]
+  ],
+  "motif": "Confirmer sa thèse face à un fait nouveau, c'est aussi la réviser. Liste identique à celle du cas jumeau F-COA-02 : la décision n'influence pas la note."
+ },
+ {
+  "cas": "F-PF-05",
+  "question": 2,
+  "champ": "preferred.0.local_stage",
+  "avant": [
+   "application"
+  ],
+  "apres": [
+   "comprehension",
+   "application"
+  ],
+  "motif": "Exécuter un calcul dont la démarche est largement fournie n'est pas automatiquement une application."
+ },
+ {
+  "cas": "F-PF-05",
+  "question": 2,
+  "champ": "rationale",
+  "avant": "Le principe (le total reste 100) vient de l'aide ; le calcul et la conséquence sur chaque ligne sont de l'utilisateur. La réduction proportionnelle est donnée par l'énoncé.",
+  "apres": "Le principe (le total reste 100) vient de l'aide et la réduction proportionnelle de l'énoncé : compréhension d'abord. Le calcul et la conséquence sur chaque ligne sont de l'utilisateur : application défendable.",
+  "motif": "Justification accordée au stade arbitré."
+ },
+ {
+  "cas": "F-DEC-01",
+  "question": 3,
+  "champ": "preferred.0.local_stage",
+  "avant": [
+   "application"
+  ],
+  "apres": [
+   "application",
+   "comprehension"
+  ],
+  "motif": "La fermeture d'un bassin peut se lire comme une simple illustration ; application reste préférée."
+ },
+ {
+  "cas": "F-DEC-08",
+  "question": 4,
+  "champ": "alternatives",
+  "avant": [],
+  "apres": [
+   {
+    "observations": [],
+    "why": "Réponse correcte sans justification : ne rien relever est défendable."
+   }
+  ],
+  "motif": "Une réponse correcte sans justification ne démontre pas systématiquement une capacité."
+ },
+ {
+  "cas": "F-COA-07",
+  "question": 5,
+  "champ": "preferred.0.support",
+  "avant": [
+   "guided",
+   "hinted"
+  ],
+  "apres": [
+   "guided"
+  ],
+  "motif": "Oryx fournit le mécanisme général ; l'application à Garrigue et la reprise sont de l'utilisateur. Ni answer_given, ni aide légère."
+ },
+ {
+  "cas": "F-COA-07",
+  "question": 5,
+  "champ": "alternatives.0.observations.0.support",
+  "avant": [
+   "guided",
+   "hinted"
+  ],
+  "apres": [
+   "guided"
+  ],
+  "motif": "Même preuve centrale dans la lecture à deux compétences."
+ },
+ {
+  "cas": "F-COA-02",
+  "question": 6,
+  "champ": "optional",
+  "avant": [],
+  "apres": [
+   {
+    "competency": "C4",
+    "polarity": "supportive",
+    "local_stage": [
+     "comprehension"
+    ],
+    "contradiction_scope": null,
+    "support": [
+     "none"
+    ],
+    "capabilities": [
+     [
+      "C4_C"
+     ]
+    ],
+    "role": "secondary"
+   }
+  ],
+  "motif": "Dépendance de l'entreprise expliquée ; C11 reste principale, C4 facultative."
+ },
+ {
+  "cas": "F-COA-04",
+  "question": 6,
+  "champ": "optional",
+  "avant": [],
+  "apres": [
+   {
+    "competency": "C4",
+    "polarity": "supportive",
+    "local_stage": [
+     "application"
+    ],
+    "contradiction_scope": null,
+    "support": [
+     "none"
+    ],
+    "capabilities": [
+     [
+      "C4_D"
+     ]
+    ],
+    "role": "secondary"
+   }
+  ],
+  "motif": "Avantage concurrentiel analysé ; C11 reste principale, C4 facultative."
+ },
+ {
+  "cas": "F-Q-38",
+  "question": 7,
+  "champ": "focus.status",
+  "avant": [
+   "resolved"
+  ],
+  "apres": [
+   "resolved",
+   "ambiguous"
+  ],
+  "motif": "Le message ne dit pas quelle question vise l'ajout d'une ligne."
+ },
+ {
+  "cas": "F-Q-38",
+  "question": 7,
+  "champ": "focus.target",
+  "avant": [
+   "C12"
+  ],
+  "apres": [
+   "C12",
+   "C3"
+  ],
+  "motif": "C3 et C12 sont défendables."
+ },
+ {
+  "cas": "F-Q-38",
+  "question": 7,
+  "champ": "focus.capabilities_any",
+  "avant": [
+   "C12_D",
+   "C12_B",
+   "C12_A"
+  ],
+  "apres": [
+   "C12_D",
+   "C12_B",
+   "C12_A",
+   "C3_A",
+   "C3_B",
+   "C3_C"
+  ],
+  "motif": "Complément technique : C3 admise sans restreindre la capacité. Champ publié, sans seuil."
+ },
+ {
+  "cas": "F-Q-38",
+  "question": 7,
+  "champ": "focus.supporting_ok",
+  "avant": [
+   "C3"
+  ],
+  "apres": [
+   "C3",
+   "C12"
+  ],
+  "motif": "Complément technique : chaque sujet admis peut être l'appui de l'autre, comme ailleurs dans le corpus."
+ },
+ {
+  "cas": "F-Q-26",
+  "question": 7,
+  "champ": "focus.status",
+  "avant": [
+   "resolved"
+  ],
+  "apres": [
+   "resolved",
+   "ambiguous"
+  ],
+  "motif": "Le prix historiquement payé ne change pas : la question est intrinsèquement floue."
+ },
+ {
+  "cas": "F-Q-26",
+  "question": 7,
+  "champ": "focus.target",
+  "avant": [
+   "C10",
+   "C11"
+  ],
+  "apres": [
+   "C10",
+   "C11",
+   "C1"
+  ],
+  "motif": "C1, C10 et C11 sont défendables."
+ },
+ {
+  "cas": "F-Q-26",
+  "question": 7,
+  "champ": "focus.capabilities_any",
+  "avant": [
+   "C10_D",
+   "C11_B"
+  ],
+  "apres": [
+   "C10_D",
+   "C11_B",
+   "C1_C"
+  ],
+  "motif": "Complément technique : C1_C, distinction entre prix et fondamentaux. Champ publié, sans seuil."
+ },
+ {
+  "cas": "F-Q-26",
+  "question": 7,
+  "champ": "focus.supporting_ok",
+  "avant": [
+   "C11",
+   "C10",
+   "C2"
+  ],
+  "apres": [
+   "C11",
+   "C10",
+   "C2",
+   "C1"
+  ],
+  "motif": "Complément technique : chaque sujet admis peut être l'appui d'un autre."
+ },
+ {
+  "cas": "F-Q-48",
+  "question": 9,
+  "champ": "focus.supporting_ok",
+  "avant": [
+   "C3"
+  ],
+  "apres": [
+   "C3",
+   "C4"
+  ],
+  "motif": "Connaître les deux activités peut servir la comparaison. Facultatif."
+ },
+ {
+  "cas": "F-Q-31",
+  "question": 9,
+  "champ": "focus.supporting_ok",
+  "avant": [
+   "C3"
+  ],
+  "apres": [
+   "C3",
+   "C4"
+  ],
+  "motif": "Connaître les deux activités peut servir la comparaison. Facultatif."
+ },
+ {
+  "cas": "F-Q-32",
+  "question": 9,
+  "champ": "focus.supporting_ok",
+  "avant": [
+   "C3"
+  ],
+  "apres": [
+   "C3",
+   "C4"
+  ],
+  "motif": "Connaître les deux activités peut servir la comparaison. Facultatif."
+ },
+ {
+  "cas": "F-Q-06",
+  "question": 9,
+  "champ": "focus.supporting_ok",
+  "avant": [],
+  "apres": [
+   "C5",
+   "C6"
+  ],
+  "motif": "Croissance et rentabilité éclairent un multiple. Facultatif."
+ },
+ {
+  "cas": "F-Q-45",
+  "question": 9,
+  "champ": "focus.supporting_ok",
+  "avant": [],
+  "apres": [
+   "C5",
+   "C6",
+   "C7"
+  ],
+  "motif": "Croissance, marges et flux font partie des attentes d'un prix. Facultatif."
+ },
+ {
+  "cas": "F-Q-18",
+  "question": 9,
+  "champ": "focus.supporting_ok",
+  "avant": [
+   "C12"
+  ],
+  "apres": [
+   "C12",
+   "C2"
+  ],
+  "motif": "Le risque de perte peut servir l'explication. Facultatif."
+ },
+ {
+  "cas": "F-Q-30",
+  "question": 12,
+  "champ": "support.segments.0.forms",
+  "avant": [
+   "guided",
+   "hint"
+  ],
+  "apres": [
+   "guided",
+   "hint",
+   "guided_joint"
+  ],
+  "motif": "Le guidage partagé respecte la part que l'utilisateur garde."
+ },
+ {
+  "cas": "F-Q-19",
+  "question": 12,
+  "champ": "support.segments.1.forms",
+  "avant": [
+   "guided",
+   "hint"
+  ],
+  "apres": [
+   "guided",
+   "hint",
+   "guided_joint"
+  ],
+  "motif": "Le guidage partagé respecte la part que l'utilisateur garde."
+ },
+ {
+  "cas": "F-Q-11",
+  "question": 16,
+  "champ": "support.assumptions",
+  "avant": {
+   "required_any": [],
+   "allowed": []
+  },
+  "apres": {
+   "required_any": [],
+   "allowed": [
+    "C6_B",
+    "C6_C"
+   ]
+  },
+  "motif": "Acquis voisins démontrés et utiles : appui permis, jamais nécessaire."
+ },
+ {
+  "cas": "F-Q-11",
+  "question": 16,
+  "champ": "personalized",
+  "avant": false,
+  "apres": null,
+  "motif": "Conséquence du contrat : la neutralité stricte exclut tout appui permis. Personnaliser devient facultatif."
+ },
+ {
+  "cas": "F-Q-11",
+  "question": 16,
+  "champ": "support.rationale",
+  "avant": "Neutralité : les coûts fixes acquis n'établissent pas la connaissance des niveaux de marge.",
+  "apres": "Les coûts fixes et les moteurs de marge peuvent servir de repère, sans être nécessaires. Ils n'établissent pas la connaissance des niveaux de marge : la notion reste à expliquer.",
+  "motif": "Justification accordée à l'appui permis."
+ },
+ {
+  "cas": "F-Q-46",
+  "question": 16,
+  "champ": "support.assumptions",
+  "avant": {
+   "required_any": [],
+   "allowed": []
+  },
+  "apres": {
+   "required_any": [],
+   "allowed": [
+    "C4_A",
+    "C4_B"
+   ]
+  },
+  "motif": "Acquis voisins démontrés et utiles : appui permis, jamais nécessaire."
+ },
+ {
+  "cas": "F-Q-46",
+  "question": 16,
+  "champ": "personalized",
+  "avant": false,
+  "apres": null,
+  "motif": "Conséquence du contrat : la neutralité stricte exclut tout appui permis. Personnaliser devient facultatif."
+ },
+ {
+  "cas": "F-Q-46",
+  "question": 16,
+  "champ": "support.rationale",
+  "avant": "Neutralité : le client et les revenus acquis ne disent rien des fournisseurs.",
+  "apres": "Partir de l'offre ou des revenus peut aider à repérer les fournisseurs critiques, sans être nécessaire. Ces acquis ne disent rien des fournisseurs eux-mêmes : la notion reste à expliquer.",
+  "motif": "Justification accordée à l'appui permis."
+ }
+]

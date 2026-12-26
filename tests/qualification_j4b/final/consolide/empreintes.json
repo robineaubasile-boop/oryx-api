@@ -1,0 +1,27 @@
+{
+ "schema": "j4b3-consolidation-1",
+ "statut": "PROJET : validation d'ensemble du fondateur puis scellement définitif à venir",
+ "initial": {
+  "evaluation_final.json": "5badd9dbc8d2a5e577a7b58f17e37dd79a5ae15b2608c6edf930eade2e113894",
+  "personalization_final.json": "e2a482c9cfcbadf331cfca389b57898bb3167cb66caed4b0028020402a20c3fd"
+ },
+ "corpus_initial_scelle": {
+  "corpus": "c0ef9070a3a21e8408bbbc5ea51950c54861f411fff1595daa77e8f413854f92",
+  "criteria": "b94c734084d2fb529fdb348c155df9b89e899347d8aa73593ae98736be8cbb71"
+ },
+ "consolide": {
+  "evaluation_final.json": "d935642dbcb4a75d54d203f06ab3a56bf6b0ee564d6acc19ced00efbfc6fe1b8",
+  "personalization_final.json": "f61608e4bd0522baf6bea21c55bf266d977e773dc14fb7c67d18ac21f8753c70",
+  "modifications.json": "60bee996398d79e1087c4cc4c3335b2ace9472f225107ee008fc5267f818675c"
+ },
+ "annotations_scellees": {
+  "1": {
+   "02_evaluation.csv": "4282e141ebed82d4e261374dfaf22690b5fe2e05d9188f37904dc11462f72689",
+   "03_demandes.csv": "216fe229f4807c33b5249495727737f3fa8d18d45eb7e70bb7e302ea9a2120c9"
+  },
+  "2": {
+   "04_accompagnement.csv": "540b0fceec442bfb82bc93cc20960e6690462db4c2c4d7e7d18e9a2405fcebb4",
+   "attestation.csv": "fd1898375bb3108f15d181acde14c2a4f2a5eab7a5559211f9a2a4c27e7ba40a"
+  }
+ }
+}
