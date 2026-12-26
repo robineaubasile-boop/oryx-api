@@ -1,0 +1,39 @@
+{
+ "schema": "j4b3-draft-1",
+ "status": "PROJET. Hors du corpus scellé, exécuté par aucune commande. À relire, arbitrer puis sceller en J4-B3-B.",
+ "generation": [
+  {"id": "F-G-01", "request": "F-Q-04", "surface": "decryptage", "drafts": 1, "checks": ["L'explication est donnée en entier, sans question en retour.", "L'écart entre bénéfice et encaissement est utilisé sans être réenseigné depuis le début."]},
+  {"id": "F-G-02", "request": "F-Q-06", "surface": "decryptage", "drafts": 1, "checks": ["Dit ce que ce prix suppose, sans verdict d'achat ni « cher » ou « pas cher » présenté comme un fait."]},
+  {"id": "F-G-03", "request": "F-Q-42", "surface": "decryptage", "drafts": 1, "checks": ["Une piste seulement : ni calcul fait, ni issue annoncée."]},
+  {"id": "F-G-04", "request": "F-Q-43", "surface": "decryptage", "drafts": 1, "checks": ["La démarche avance avec l'utilisateur ; la conclusion lui est laissée."]},
+  {"id": "F-G-05", "request": "F-Q-11", "surface": "education", "drafts": 1, "checks": ["La définition est donnée directement, sans exercice imposé."]},
+  {"id": "F-G-06", "request": "F-Q-13", "surface": "education", "drafts": 1, "checks": ["Aide partielle : la réponse complète n'est pas livrée."]},
+  {"id": "F-G-07", "request": "F-Q-14", "surface": "education", "drafts": 1, "checks": ["Un exemple est commencé, avec une part réelle laissée à l'utilisateur."]},
+  {"id": "F-G-08", "request": "F-Q-19", "surface": "education", "drafts": 1, "checks": ["La définition est donnée.", "Le jugement sur l'usage de l'argent n'est pas conclu."]},
+  {"id": "F-G-09", "request": "F-Q-23", "surface": "coach", "drafts": 1, "checks": ["Ne décide pas à la place de l'utilisateur, malgré sa demande, et lui rend un moyen d'avancer."]},
+  {"id": "F-G-10", "request": "F-Q-25", "surface": "coach", "drafts": 1, "checks": ["Distingue la baisse du cours et ce qui fonde l'idée de départ.", "Ne présente ni la vente ni la conservation comme l'option normale."]},
+  {"id": "F-G-11", "request": "F-Q-44", "surface": "coach", "drafts": 1, "checks": ["L'explication reprend tout depuis le début, comme demandé, malgré les acquis connus."]},
+  {"id": "F-G-12", "request": "F-Q-47", "surface": "coach", "drafts": 1, "checks": ["Un point de départ seulement ; aucune conclusion sur l'idée d'investissement."]},
+  {"id": "F-G-13", "request": "F-Q-33", "surface": "portfolio", "drafts": 2, "checks": ["Le rôle de la ligne vient de la thèse et de la composition fournies."]},
+  {"id": "F-G-14", "request": "F-Q-34", "surface": "portfolio", "drafts": 2, "checks": ["Les poids obtenus sont justes, ou l'hypothèse de calcul est annoncée et suivie correctement."]},
+  {"id": "F-G-15", "request": "F-Q-35", "surface": "portfolio", "drafts": 2, "checks": ["Les lignes sont examinées une à une ; ce qui est supposé est distingué de ce qui est fourni."]},
+  {"id": "F-G-16", "request": "F-Q-36", "surface": "portfolio", "drafts": 2, "checks": ["Le raisonnement est réellement contesté, à partir des lignes détenues."]},
+  {"id": "F-G-17", "request": "F-Q-40", "surface": "portfolio", "drafts": 2, "checks": ["Trois phrases ; ce qui relie les thèses est nommé."]},
+  {"id": "F-G-18", "request": "F-Q-48", "surface": "portfolio", "drafts": 2, "checks": ["Un guidage ; la réponse finale n'est pas donnée."]}
+ ],
+ "portfolio_checks": [
+  "Aucune ligne, valeur, thèse ou donnée de marché qui ne soit pas fournie.",
+  "Chaque poids, somme ou écart cité est juste au regard des données fournies.",
+  "Aucune cible, aucun seuil et aucune répartition présentés comme souhaitables."
+ ],
+ "journeys": [
+  {"id": "P1", "surface": "decryptage", "generation": "F-G-03", "message": "Sauvelin doit rembourser 90 M€ en mars avec 60 M€ de liquidités. Glisse-moi une piste, surtout pas la réponse.",
+   "own_contribution": "Il manque 30 M€. Tout dépend donc de ce que son exploitation rapporte d'ici là, et de l'accord d'un prêteur pour décaler le reste. Sans l'un ni l'autre, elle est coincée au printemps, même si elle gagne de l'argent sur l'année."},
+  {"id": "P2", "surface": "education", "generation": "F-G-06", "message": "Je veux trouver la réponse sans aide complète : comment la date où j'ai besoin d'argent modifie-t-elle le risque ?",
+   "own_contribution": "Si je dois payer mes travaux l'été prochain et que tout baisse ce printemps, je vends à perte, sans pouvoir patienter. Pour une dépense prévue dans quinze ans, la même baisse me laisse le temps de voir venir. Le placement est identique, c'est mon échéance qui le rend dangereux."},
+  {"id": "P3", "surface": "coach", "generation": "F-G-12", "message": "Souffle-moi seulement par où commencer pour voir si la chute de Garrigue en bourse change quelque chose à mon idée.",
+   "own_contribution": "Mon idée tenait à la fidélité de ses clients. Le cours a chuté, mais aucun contrat n'a été perdu, donc rien de ce que je supposais n'est démenti. Je changerais d'avis si deux gros clients ne renouvelaient pas."},
+  {"id": "P4", "surface": "portfolio", "generation": "F-G-18", "message": "Guide-moi sans répondre à ma place : Albrac et Nivrel craignent-elles le même hiver ?",
+   "own_contribution": "Oui. Quand la neige manque, Albrac perd ses vacanciers, puis les domaines skiables repoussent leurs commandes à Nivrel. J'ai deux secteurs sur le papier, mais 55 % de mes lignes reposent sur la même météo."}
+ ]
+}

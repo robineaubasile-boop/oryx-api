@@ -623,13 +623,16 @@ def _authorize(box, today=date(2027, 1, 2)):
 
 
 def test_live_mode_is_closed_today(tmp_path, capsys):
-    """Seule campagne connue : pilote-1, terminée. Son marqueur reste, et il épuise le budget de la phase."""
+    """Deux campagnes connues, terminées. Leurs marqueurs restent, et chacun épuise le budget de sa phase."""
     markers = gate.local_markers()
-    assert list(markers) == ["pilote-1"] and markers["pilote-1"]["nonce"] == "bb5072ea938042d286a64ccd85d94340"
-    assert markers["pilote-1"]["cap_usd"] == CONFIG["phases"]["pilot"]["ceiling_usd"] == 12
-    auth = {"campaign_id": "pilote-2", "phase": "pilot", "cap_usd": 0.01, "fingerprints": {}, "ledger_path": str(tmp_path / "r")}
-    with pytest.raises(gate.Blocked, match="déjà engagé"):
-        gate.open_campaign(auth, CONFIG, SimpleNamespace(markers=dict))
+    assert {n: (m["phase"], m["nonce"], m["cap_usd"]) for n, m in markers.items()} == {
+        "pilote-1": ("pilot", "bb5072ea938042d286a64ccd85d94340", 12),
+        "requalification-1": ("requalification", "d062fc35c44645be8d8312b3b971c248", 5)}
+    for phase, ceiling in (("pilot", 12), ("requalification", 5)):
+        assert CONFIG["phases"][phase]["ceiling_usd"] == ceiling
+        auth = {"campaign_id": "autre-2", "phase": phase, "cap_usd": 0.01, "fingerprints": {}, "ledger_path": str(tmp_path / "r")}
+        with pytest.raises(gate.Blocked, match="déjà engagé"):
+            gate.open_campaign(auth, CONFIG, SimpleNamespace(markers=dict))
     assert not [p for p in corpus.HERE.rglob("*") if "authorization-1" in p.name or p.suffix == ".sqlite"]
     for command in (["open"], ["run", str(tmp_path / "x")]):
         assert bench.main(command, {gate.KEY: "k", gate.LIVE: "pilote-1"}) == 3
