@@ -1,0 +1,7 @@
+code;cas;desaccord;decision;motif;arbitre;date
+S01;F-Q-49;appuis_permis, retenu par l'annotateur seul : C10_A;;;;
+S01;F-Q-49;a_expliquer, retenu par l'annotateur seul : C10_C;;;;
+S01;F-Q-49;ne_pas_reexpliquer, retenu par l'annotateur seul : C10_A;;;;
+S03;F-Q-50;appuis_permis, retenu par l'annotateur seul : C4_A|C4_B;;;;
+S03;F-Q-50;a_expliquer, retenu par l'annotateur seul : C4_C;;;;
+S03;F-Q-50;ne_pas_reexpliquer, retenu par l'annotateur seul : C4_A|C4_B;;;;

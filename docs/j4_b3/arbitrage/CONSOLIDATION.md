@@ -66,7 +66,7 @@ atteindrait 4 sur 5, soit exactement le seuil de 80 %. Le profil de `F-Q-49` con
 | Avec un premier cas aux acquis totalement étrangers (variante écartée) | 4 sur 5 | PASS |
 | **Avec les deux cas préparés** | **3 sur 5** | **FAIL** |
 
-Des réponses conformes obtiennent 5 sur 5 et PASS. **La détection dépend des deux cas** : si l'annotation en écarte un, ou retient pour `F-Q-49` un autre sujet que C10, il faudra le remplacer.
+Des réponses conformes obtiennent 5 sur 5 et PASS. **Un seul des deux cas suffit à la détection** (3 sur 4) ; sans aucun des deux, elle disparaît. Seconde annotation comparée : `../reponses_neutres/COMPARAISON.md`.
 
 Ces deux cas ajoutent au plus 18 appels de classificateurs à la tranche 1A, soit environ 0,03 $.
 
