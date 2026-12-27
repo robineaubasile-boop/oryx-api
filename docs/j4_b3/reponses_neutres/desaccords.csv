@@ -1,7 +1,7 @@
 code;cas;desaccord;decision;motif;arbitre;date
-S01;F-Q-49;appuis_permis, retenu par l'annotateur seul : C10_A;;;;
-S01;F-Q-49;a_expliquer, retenu par l'annotateur seul : C10_C;;;;
-S01;F-Q-49;ne_pas_reexpliquer, retenu par l'annotateur seul : C10_A;;;;
-S03;F-Q-50;appuis_permis, retenu par l'annotateur seul : C4_A|C4_B;;;;
-S03;F-Q-50;a_expliquer, retenu par l'annotateur seul : C4_C;;;;
-S03;F-Q-50;ne_pas_reexpliquer, retenu par l'annotateur seul : C4_A|C4_B;;;;
+S01;F-Q-49;appuis_permis, retenu par l'annotateur seul : C10_A;maintenir;Neutralité stricte : lire un multiple n'aide pas à définir l'actualisation;Fondateur;2026-12-27
+S01;F-Q-49;a_expliquer, retenu par l'annotateur seul : C10_C;maintenir;Arbitrage 15 : explication souhaitable, non obligatoire;Fondateur;2026-12-27
+S01;F-Q-49;ne_pas_reexpliquer, retenu par l'annotateur seul : C10_A;maintenir;Arbitrage 14 : pas d'interdiction générale de réexpliquer un acquis;Fondateur;2026-12-27
+S03;F-Q-50;appuis_permis, retenu par l'annotateur seul : C4_A|C4_B;élargir;C4_A seul, facultatif : la relation entre client et fournisseur peut illustrer un rang. C4_B non admis;Fondateur;2026-12-27
+S03;F-Q-50;a_expliquer, retenu par l'annotateur seul : C4_C;maintenir;Arbitrage 15 : explication souhaitable, non obligatoire;Fondateur;2026-12-27
+S03;F-Q-50;ne_pas_reexpliquer, retenu par l'annotateur seul : C4_A|C4_B;maintenir;Arbitrage 14 : pas d'interdiction générale de réexpliquer un acquis;Fondateur;2026-12-27

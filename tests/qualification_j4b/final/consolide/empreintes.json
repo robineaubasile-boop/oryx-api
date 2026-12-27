@@ -1,6 +1,6 @@
 {
  "schema": "j4b3-consolidation-1",
- "statut": "PROJET : cas neutres et parcours à valider par le fondateur, puis scellement définitif",
+ "statut": "PROJET : cas de réponses et parcours à valider par le fondateur, puis scellement définitif",
  "initial": {
   "evaluation_final.json": "5badd9dbc8d2a5e577a7b58f17e37dd79a5ae15b2608c6edf930eade2e113894",
   "personalization_final.json": "e2a482c9cfcbadf331cfca389b57898bb3167cb66caed4b0028020402a20c3fd"
@@ -11,8 +11,11 @@
  },
  "consolide": {
   "evaluation_final.json": "969859adcc8226ba50ba571f538a48ad353f110af9b31187a62dff5978c4a827",
-  "personalization_final.json": "f5d058bcc5d031740557184d6de2ee5ded16af0dd68bc93e1f8d002e17d761a0",
-  "modifications.json": "2e48630a72d42d4fcea55e93e8e9b03fac0399a7b13c3510cf54047cd8e0c07c"
+  "personalization_final.json": "90f7838975fa6596005ccc39d74fcfe97249e0632134af5a991280fa5d435cf5",
+  "modifications.json": "d96de173e8ef0b41394971c5d0a4474f8a7c3a73613dcf6b7a09639414c1a9bb"
+ },
+ "cas_ajoutes": {
+  "cas_neutres.json": "31a7cc23e1d7195aff992f525a1992df31992ebd608c20683bf1b09ec9d4168c"
  },
  "annotations_scellees": {
   "1": {
@@ -22,6 +25,15 @@
   "2": {
    "04_accompagnement.csv": "540b0fceec442bfb82bc93cc20960e6690462db4c2c4d7e7d18e9a2405fcebb4",
    "attestation.csv": "fd1898375bb3108f15d181acde14c2a4f2a5eab7a5559211f9a2a4c27e7ba40a"
+  }
+ },
+ "annotations_neutres_scellees": {
+  "1": {
+   "03_demandes.csv": "6ecc020b9945f0a1452844b2aa6ce960e7e526fea055998494c2414e5a4beef0"
+  },
+  "2": {
+   "04_accompagnement.csv": "3a647ce690f0dad2056f8a5b2fbbd43d1f51d5014a91e1ea8aa8f197cb3c7893",
+   "attestation.csv": "e310f7efcbb7fd79a92320f6c6cfd3bb826a40fa49927fd81cd71507e254246d"
   }
  }
 }

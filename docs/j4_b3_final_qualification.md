@@ -1,6 +1,6 @@
 # J4-B3-A – Qualification finale des modèles IA : dossier de préparation
 
-26 décembre 2026, version 4 après les derniers arbitrages du fondateur : voir `docs/j4_b3/arbitrage/CONSOLIDATION.md`. Préparation hors ligne : aucun appel payant, aucun prompt, seuil, cas scellé
+26 décembre 2026, version 5 après arbitrage des deux cas neufs du fondateur : voir `docs/j4_b3/arbitrage/CONSOLIDATION.md`. Préparation hors ligne : aucun appel payant, aucun prompt, seuil, cas scellé
 ou code applicatif modifié. **Ne pas transmettre ce document à l'annotateur** : voir `docs/j4_b3/PROCEDURE.md`.
 
 ## 1. Conclusion
@@ -8,7 +8,7 @@ ou code applicatif modifié. **Ne pas transmettre ce document à l'annotateur** 
 Validé par le fondateur : les modèles candidats, le principe des parcours complets, et l'annotation à l'aveugle par une IA non candidate suivie d'un
 arbitrage humain. Le lot final est intact et n'a jamais été soumis à un modèle, mais **la qualification ne peut pas encore être lancée** :
 
-1. l'annotation et l'arbitrage sont faits et le corpus consolidé est en projet, mais deux cas neutres neufs restent à annoter et à valider avant son scellement ;
+1. l'annotation et l'arbitrage sont faits et le corpus consolidé est en projet, à valider dans son ensemble avant scellement ;
 2. les cas de réponses et de parcours sont un projet, à relire et à sceller ;
 3. le banc refuse volontairement d'exécuter le lot final : cette phase reste à construire, hors ligne.
 
@@ -22,7 +22,7 @@ Candidats : Sonnet 5.6 pour l'évaluation et les réponses, Haiku 5.5 pour les c
 | Séparation des lots de réglage | Aucune entreprise commune avec les réglages ; aucune suite de six mots commune avec les réglages, les prompts ou les simulateurs. Une paraphrase ne serait pas détectée |
 | Exposition | Aucun cas final dans les résultats des n°185 et n°189 |
 | Évaluation | 40 cas : Décryptage 12, Portefeuille 10, Éducation 9, Coach 9 |
-| Classificateurs | 48 demandes : Décryptage 15, Coach 12, Portefeuille 11, Éducation 10 |
+| Classificateurs | 48 demandes : Décryptage 15, Coach 12, Portefeuille 11, Éducation 10. Deux s'ajoutent dans la version consolidée |
 | 12 compétences | Toutes présentes dans les deux parties |
 | Réponses et parcours | **Aucun cas final** avant ce dossier |
 | Relecture indépendante | Seconde lecture par IA à l'isolement non établi, arbitrée par le fondateur assisté de ChatGPT. Pas de double annotation humaine indépendante |
@@ -136,6 +136,7 @@ requêtes de ces deux étapes sont **identiques à l'octet près** d'un profil �
 
 La cause est établie par comparaison des empreintes des requêtes, jamais par interprétation. Elle explique un échec, elle ne l'annule pas.
 Une dépendance indue dans l'accompagnement est mesurée séparément : neutralité, appuis injustifiés, demande explicite respectée.
+La neutralité ne repose que sur quatre demandes, dont une seule peut révéler une présomption indue : un PASS exclut un défaut systématique, pas un défaut fréquent (`docs/j4_b3/arbitrage/CONSOLIDATION.md`, partie 3).
 
 ### Réponses, dont Portefeuille
 
@@ -195,11 +196,11 @@ Opus 5.5 4 / 20. Supplément de 10 % pour le traitement aux États-Unis, inclus 
 | | Appels prévus | Maximum sans relance | Coût estimé |
 |---|---|---|---|
 | Évaluation, Sonnet, 40 cas × 3 | 213 | 240 | 3,75 $ |
-| Classificateurs, Haiku, 48 demandes × 3 | 408 | 432 | 0,63 $ |
+| Classificateurs, Haiku, 50 demandes × 3 | 426 | 450 | 0,66 $ |
 | Réponses, Sonnet | 24 | 24 | 0,48 $ |
-| **Tranche 1A** | **645** | **696** | **4,9 $** |
+| **Tranche 1A** | **663** | **714** | **4,9 $** |
 | **Tranche 1B, parcours** | **36 à 48** | **48** | **0,9 $** |
-| **Tranche 1** | **681 à 693** | **744** | **≈ 5,8 $** |
+| **Tranche 1** | **699 à 711** | **762** | **≈ 5,8 $** |
 
 **Parcours : 48 appels au plus, hors relance.** Quatre surfaces × deux messages × trois passages = 24 évaluations, de deux appels chacune : l'observation, puis les capacités. Le second
 appel n'a pas lieu si rien n'est observé, ce qui est possible pour les 12 évaluations de copies : 36 au minimum si les messages propres sont tous crédités.
@@ -236,7 +237,7 @@ si l'arbitrage n'est pas complet et scellé ; tranche 2 impossible sans verdict 
 
 | | Blocage | Qui | Avant |
 |---|---|---|---|
-| 1 | Seconde annotation des deux cas neutres (`docs/j4_b3/PROCEDURE_NEUTRES.md`), puis validation d'ensemble | Fondateur | Scellement |
+| 1 | Validation d'ensemble du corpus consolidé | Fondateur | Scellement |
 | 2 | Cas de réponses et de parcours (`docs/j4_b3/relecture/CAS_REPONSES_PARCOURS.md`) : relire, données d'entreprise comprises, puis sceller | Auditeur, fondateur | Scellement |
 | 3 | Phases 1A et 1B, contrôle des parcours dans le moteur : absents du banc et du workflow | J4-B3-B, hors ligne | Répétition |
 | 4 | Budgets des phases précédentes épuisés : nouvelle clé et nouvelle autorisation | Fondateur | Lancement |
@@ -248,7 +249,7 @@ Les chiffres de qualité du n°185 viennent du rapport versionné.
 ## 8. Suite
 
 1. Fait : annotation par ChatGPT en deux envois scellés, comparaison, arbitrage du fondateur, corpus consolidé en projet.
-2. Cas neutres, relecture des réponses et des parcours, validation d'ensemble, puis scellement définitif du corpus.
+2. Relecture des réponses et des parcours, validation d'ensemble, puis scellement définitif du corpus.
 3. J4-B3-B, hors ligne : phases 1A et 1B, répétition simulée, audit indépendant.
 4. Autorisation distincte du fondateur, puis tranche 1A, annotation des parcours, tranche 1B.
 

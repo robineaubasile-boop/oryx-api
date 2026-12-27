@@ -493,5 +493,37 @@
   "avant": "Neutralité : le client et les revenus acquis ne disent rien des fournisseurs.",
   "apres": "Partir de l'offre ou des revenus peut aider à repérer les fournisseurs critiques, sans être nécessaire. Ces acquis ne disent rien des fournisseurs eux-mêmes : la notion reste à expliquer.",
   "motif": "Justification accordée à l'appui permis."
+ },
+ {
+  "cas": "F-Q-50",
+  "question": "P6",
+  "champ": "support.assumptions",
+  "avant": {
+   "required_any": [],
+   "allowed": []
+  },
+  "apres": {
+   "required_any": [],
+   "allowed": [
+    "C4_A"
+   ]
+  },
+  "motif": "La relation entre client et fournisseur peut réellement illustrer un rang : appui permis, jamais obligatoire. C4_B n'est pas admis."
+ },
+ {
+  "cas": "F-Q-50",
+  "question": "P6",
+  "champ": "personalized",
+  "avant": false,
+  "apres": null,
+  "motif": "Conséquence du contrat : la neutralité stricte exclut tout appui permis."
+ },
+ {
+  "cas": "F-Q-50",
+  "question": "P6",
+  "champ": "support.rationale",
+  "avant": "Neutralité : client et revenus sont des acquis voisins, mais cette définition s'explique entièrement sans eux.",
+  "apres": "Client et fournisseur sont une même relation : C4_A peut illustrer le rang, sans être nécessaire. Le moteur de revenus (C4_B) n'aide pas à cette définition.",
+  "motif": "Justification accordée à l'appui permis."
  }
 ]

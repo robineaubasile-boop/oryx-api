@@ -86,8 +86,18 @@ CHANGES = (
 )
 
 
+# Arbitrage des deux cas neufs ajoutés (P6, option B) : F-Q-49 reste strictement neutre, F-Q-50 admet le seul C4_A
+NEUTRAL_CHANGES = (
+    ("F-Q-50", "P6", "support.assumptions", _use("C4_A"),
+     "La relation entre client et fournisseur peut réellement illustrer un rang : appui permis, jamais obligatoire. C4_B n'est pas admis."),
+    ("F-Q-50", "P6", "personalized", None, "Conséquence du contrat : la neutralité stricte exclut tout appui permis."),
+    ("F-Q-50", "P6", "support.rationale", "Client et fournisseur sont une même relation : C4_A peut illustrer le rang, sans être nécessaire. "
+     "Le moteur de revenus (C4_B) n'aide pas à cette définition.", "Justification accordée à l'appui permis."),
+)
+
+
 def neutral() -> list:
-    """Les deux cas neutres CANDIDATS (P6) : annotation proposée, hors du corpus consolidé jusqu'à leur seconde lecture et leur validation."""
+    """Les deux cas neufs avec leur annotation PROPOSÉE, celle que la seconde lecture a comparée. Jamais modifiée ; l'arbitrage est dans build()."""
     return corpus.load_file(HERE.parent / "cas_neutres.json", "personalization", corpus.FINAL)
 
 
@@ -105,8 +115,9 @@ def _walk(node, path: str):
 def build() -> tuple:
     """((évaluation, demandes) consolidées, journal). Pur : le corpus initial n'est que lu."""
     lots = copy.deepcopy(initial())
+    lots[1] += neutral()
     items, log = {i["id"]: i for lot in lots for i in lot}, []
-    for case, question, path, value, why in CHANGES:
+    for case, question, path, value, why in (*CHANGES, *NEUTRAL_CHANGES):
         node, key = _walk(items[case]["reference"], path)
         if node[key] == value:
             raise corpus.CorpusError(f"{case} : changement sans effet sur {path}")
@@ -126,13 +137,20 @@ def files() -> dict:
     out["modifications.json"] = _text(log)
     sha = lambda data: hashlib.sha256(data).hexdigest()  # noqa: E731
     out["empreintes.json"] = _text({
-        "schema": "j4b3-consolidation-1", "statut": "PROJET : cas neutres et parcours à valider par le fondateur, puis scellement définitif",
+        "schema": "j4b3-consolidation-1", "statut": "PROJET : cas de réponses et parcours à valider par le fondateur, puis scellement définitif",
         "initial": {f"{k}_final.json": sha((corpus.CORPUS / f"{k}_final.json").read_bytes()) for k in KINDS},
         "corpus_initial_scelle": json.loads(corpus.MANIFEST.read_text(encoding="utf-8"))["sealed"],
         "consolide": {name: sha(text.encode()) for name, text in out.items()},
-        "annotations_scellees": {n: json.loads((corpus.REPO / f"docs/j4_b3/reponses/scelle_{n}.json").read_text(encoding="utf-8"))["reponses"]
-                                 for n in fiches.DELIVERIES}})
+        "cas_ajoutes": {"cas_neutres.json": sha((HERE.parent / "cas_neutres.json").read_bytes())},
+        **{key: {n: json.loads((corpus.REPO / f"docs/j4_b3/{folder}/scelle_{n}.json").read_text(encoding="utf-8"))["reponses"]
+                 for n in fiches.DELIVERIES} for key, folder in (("annotations_scellees", "reponses"), ("annotations_neutres_scellees", "reponses_neutres"))}})
     return out
+
+
+def first_annotated(lots: tuple) -> tuple:
+    """Lots limités aux 88 cas de la première annotation, seuls comparables à ses réponses scellées."""
+    added = {i["id"] for i in neutral()}
+    return lots[0], [i for i in lots[1] if i["id"] not in added]
 
 
 def load() -> tuple:
@@ -241,7 +259,8 @@ def problems() -> list:
     found = [f"{name} : fichier différent de sa source" for name, text in files().items()
              if not (HERE / name).is_file() or (HERE / name).read_text(encoding="utf-8") != text]
     bare = lambda lot: [{k: v for k, v in i.items() if k != "reference"} for i in lot]  # noqa: E731
-    if [bare(lot) for lot in lots] != [bare(lot) for lot in initial()]:
+    source = initial()
+    if [bare(lot) for lot in lots] != [bare(source[0]), bare([*source[1], *neutral()])]:
         found.append("un texte, un profil ou une étiquette a changé")
     found += [f"attente impossible : {c}" for c in reachability.report(lots[1])[reachability.NEVER]]
     return found
@@ -252,7 +271,7 @@ def main(argv: list) -> int:
         HERE.mkdir(exist_ok=True)
         for name, text in files().items():
             (HERE / name).write_text(text, encoding="utf-8")
-        print(f"{len(CHANGES)} changements sur {len({c[0] for c in CHANGES})} cas : {HERE.relative_to(corpus.REPO)}")
+        print(f"{len(CHANGES) + len(NEUTRAL_CHANGES)} changements sur {len({c[0] for c in (*CHANGES, *NEUTRAL_CHANGES)})} cas : {HERE.relative_to(corpus.REPO)}")
         return 0
     if argv == ["controler"]:
         found = problems()

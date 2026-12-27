@@ -22,7 +22,7 @@ DELIVERIES = {1: ("03_demandes.csv",), 2: ("04_accompagnement.csv", "attestation
 
 def cases() -> tuple:
     """({code: demande} de l'envoi 1, {code: demande} de l'envoi 2)."""
-    items = {i["id"]: i for i in [*consolidation.neutral(), *consolidation.load()[1]]}
+    items = {i["id"]: i for i in [*consolidation.load()[1], *consolidation.neutral()]}  # candidats : annotation proposée
     chosen = [*(i["id"] for i in consolidation.neutral()), *WITNESSES]
     return tuple({code: items[k] for k, code in sorted(fiches._coded(prefix, chosen).items(), key=lambda kv: kv[1])} for prefix in ("R", "S"))
 

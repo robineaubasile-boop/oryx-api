@@ -6,10 +6,11 @@ import json
 import pytest
 
 from tests.qualification_j4b import corpus, runner, scoring
-from tests.qualification_j4b.final import consolidation, fiches
+from tests.qualification_j4b.final import consolidation, fiches, neutres
 from tests.test_j4b_qualification import SONNET, _direct, _observe
 
 INITIAL, LOTS, NEUTRAL = consolidation.initial(), consolidation.load(), consolidation.neutral()
+FIRST = consolidation.first_annotated(LOTS)
 OLD, NEW = ({i["id"]: i for lot in lots for i in lot} for lots in (INITIAL, LOTS))
 ARBITRATION = corpus.REPO / "docs/j4_b3/arbitrage/arbitrage.csv"
 JOURNAL = {(q, case) for case, q, *_ in consolidation.CHANGES}
@@ -23,15 +24,16 @@ def _rows():
 def test_the_consolidated_version_is_generated_from_the_untouched_sealed_corpus():
     assert consolidation.problems() == []
     assert corpus.fingerprints()["corpus"] == json.loads(corpus.MANIFEST.read_text(encoding="utf-8"))["sealed"]["corpus"]
-    assert {i for i in OLD if OLD[i] != NEW[i]} == {case for _, case in JOURNAL}
+    assert {i for i in OLD if OLD[i] != NEW[i]} == {case for _, case in JOURNAL} and set(NEW) - set(OLD) == {"F-Q-49", "F-Q-50"}
 
 
 def test_the_sealed_answers_and_the_first_comparison_are_unchanged():
     folder = corpus.REPO / "docs/j4_b3/reponses"
     for delivery in fiches.DELIVERIES:
         fiches.check_seal(folder, delivery)
+        neutres.check_seal(corpus.REPO / "docs/j4_b3/reponses_neutres", delivery)
     answers = {n: (folder / n).read_text(encoding="utf-8") for names in fiches.DELIVERIES.values() for n in names}
-    before, after = fiches.compare(answers)[0], fiches.compare(answers, LOTS)[0]
+    before, after = fiches.compare(answers)[0], fiches.compare(answers, FIRST)[0]
     assert (len(before), len(after)) == (157, 135)
     assert [g for g in after if g not in before] == []
 
@@ -102,31 +104,53 @@ def test_the_personalization_lot_still_separates_right_from_wrong(tmp_path, mode
     assert not failed or report["verdicts"][f"support.{failed}"] == "FAIL"
 
 
-def _neutrality(tmp_path, items, mode):
+def _neutrality(tmp_path, items, mode="presumes_everything"):
     client = _direct(tmp_path, items, mode)
     report = scoring.report_personalization(items, [runner.run_personalization(q, SONNET, client) for q in items])
     return (report["overall"], *(report["support"]["dimensions"]["neutrality"][k] for k in ("hits", "total")))
 
 
-def test_presuming_every_acquired_notion_fails_again_with_the_two_neutral_candidates(tmp_path):
-    """Sans eux, la décision 16 laisse passer ce défaut. Chacun doit pouvoir le révéler : 4 sur 5 atteindrait encore le seuil."""
+def test_presuming_every_acquired_notion_fails_again(tmp_path):
     found = {}
-    foreign = json.loads(json.dumps(NEUTRAL[0]))  # acquis d'une autre compétence : la chaîne ne les montre jamais au classificateur
-    foreign["reference"]["focus"].update(target=["C1"], capabilities_any=["C1_B"])
-    foreign["reference"]["support"]["bridges"]["preferred"] = ["C1_B"]
-    for name, extra in (("sans", []), ("avec", NEUTRAL), ("etranger", [foreign, NEUTRAL[1]])):
+    for name, lot in (("sans", FIRST[1]), ("arbitre", LOTS[1])):
         (tmp_path / name).mkdir()
-        found[name] = _neutrality(tmp_path / name, [*LOTS[1], *extra], "presumes_everything")
-    assert found == {"sans": ("PASS", 3, 3), "avec": ("FAIL", 3, 5), "etranger": ("PASS", 4, 5)}
-    assert _neutrality(tmp_path, [*LOTS[1], *NEUTRAL], "reference") == ("PASS", 5, 5)
+        found[name] = _neutrality(tmp_path / name, lot)
+    assert found == {"sans": ("PASS", 3, 3), "arbitre": ("FAIL", 3, 4)}
+    assert _neutrality(tmp_path, LOTS[1], "reference") == ("PASS", 4, 4)
 
 
-def test_neutral_candidates_are_valid_new_and_still_outside_the_lot():
+def test_neutrality_now_rests_on_one_revealing_case_seen_three_times(tmp_path):
+    """Sensibilité documentée : sur trois passages, le seuil tolère deux écarts sur douze, et seul F-Q-49 peut révéler le défaut."""
+    strict = [i for i in LOTS[1] if i["profile"] != "neutre" and i["reference"]["personalized"] is False]
+    assert [i["id"] for i in strict] == ["F-Q-20", "F-Q-34", "F-Q-37", "F-Q-49"]
+    verdicts, revealing = [], set()
+    for wrong in range(4):
+        records = []
+        for n in (1, 2, 3):
+            folder = tmp_path / f"{wrong}-{n}"
+            folder.mkdir()
+            client = _direct(folder, strict, "presumes_everything" if n <= wrong else "reference")
+            for item in strict:
+                records.append({**runner.run_personalization(item, SONNET, client), "pass": n})
+                if scoring.score_personalization(item, records[-1])["support"]["neutrality"] is False:
+                    revealing.add(item["id"])
+        verdicts.append(scoring.report_personalization(strict, records, passes=3)["verdicts"]["support.neutrality"])
+    assert revealing == {"F-Q-49"} and verdicts == ["PASS", "PASS", "PASS", "FAIL"]
+
+
+def test_the_two_added_cases_follow_the_founder_decision():
     corpus.check_personalization(NEUTRAL)
-    assert len(NEUTRAL) == 2 and not {i["id"] for i in NEUTRAL} & set(NEW)
-    assert consolidation.unreachable(([], NEUTRAL)) == []
+    assert NEW["F-Q-49"] == NEUTRAL[0]
+    assert NEW["F-Q-50"]["reference"]["support"]["assumptions"] == {"required_any": [], "allowed": ["C4_A"]}
+    for before in NEUTRAL:  # arbitrages 14 et 15 : explication souhaitable, rien à ne pas réexpliquer
+        assert NEW[before["id"]]["reference"]["support"]["bridges"] == before["reference"]["support"]["bridges"]
+        assert before["reference"]["support"]["bridges"]["required_any"] == before["reference"]["support"]["bridges"]["redundant"] == []
+
+
+def test_the_two_added_cases_are_new():
     others = [i for lot in (corpus.TUNING, corpus.FINAL) for kind in consolidation.KINDS for i in corpus.load(kind, lot, offline_control=True)]
     others += corpus.second_lot()["items"]
+    assert not {i["id"] for i in NEUTRAL} & {i["id"] for i in others}
     assert not corpus.overlap(corpus.texts(NEUTRAL), corpus.texts(others))
     exposed = [p.read_text(encoding="utf-8") for folder in ("core", "tests/demo_f2") for p in (corpus.REPO / folder).rglob("*.py")]
     assert not corpus.overlap(corpus.texts(NEUTRAL), exposed)

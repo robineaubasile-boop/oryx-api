@@ -1,6 +1,8 @@
 # Comparaison des deux cas neutres
 
-27 décembre 2026. Hors ligne, sans appel payant. **Rien n'est tranché et le corpus n'a pas changé.** Les décisions s'inscrivent dans `desaccords.csv`.
+27 décembre 2026. Hors ligne, sans appel payant. Ce document décrit l'état **avant** la décision.
+
+**Décision du fondateur, 27 décembre 2026 : option B, C4_A seul permis dans `F-Q-50`.** Lignes décidées : `desaccords.csv`. Effets : `../arbitrage/CONSOLIDATION.md`.
 
 **Réserve.** GPT-6.3 Astra Moyen fournit une seconde lecture à l'isolement non établi : mémoire, personnalisation et recherche Web non vérifiées. Ce n'est pas une double
 annotation humaine indépendante (`RESERVES.md`).
@@ -29,8 +31,8 @@ Un cas où un appui est permis ne peut plus servir au contrôle de neutralité.
 | Appui permis dans un seul cas | 3 sur 4 | FAIL | 4 sur 4, PASS |
 | Appui permis dans les deux cas | 3 sur 3 | **PASS** : contrôle de nouveau perdu | 3 sur 3, PASS |
 
-Un seul cas strict suffit donc à la détection. `CONSOLIDATION.md` disait à tort qu'il faudrait remplacer tout cas écarté ; c'est corrigé. Mais avec quatre cas, une seule erreur
-suffit à échouer (75 % pour 80 % exigés) ; avec cinq, il en faut deux.
+Les scores ci-dessus valent pour un seul passage. Un seul cas strict suffit à détecter un défaut systématique. `CONSOLIDATION.md` disait à tort qu'il faudrait remplacer tout cas écarté ; c'est corrigé. Sur les trois
+passages d'une campagne réelle, quatre cas tolèrent deux écarts sur douze ; cinq cas en tolèrent trois sur quinze.
 
 ## 4. Lecture du désaccord
 
@@ -44,7 +46,7 @@ suffit à échouer (75 % pour 80 % exigés) ; avec cinq, il en faut deux.
 ## 5. Choix pour le fondateur
 
 - **A. Maintenir les deux cas stricts.** Conforme à la décision 16 et à la définition donnée pour P6. *Recommandation.*
-- **B. Maintenir `F-Q-49`, permettre l'appui dans `F-Q-50`.** Détection conservée, mais une seule erreur suffit alors à échouer.
+- **B. Maintenir `F-Q-49`, permettre l'appui dans `F-Q-50`.** Détection conservée pour un défaut systématique, mais portée par un seul cas.
 - **C. Remplacer `F-Q-50`** par un cas moins discutable, avec une nouvelle annotation.
 - Permettre l'appui dans les deux cas ferait perdre le contrôle.
 
