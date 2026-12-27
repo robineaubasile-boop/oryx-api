@@ -215,6 +215,11 @@ def separation_report() -> dict:
 # Empreintes
 # --------------------------------------------------------------------------
 
+# Aides de test dont le moteur de la phase 1B se sert (final/moteur.py).
+ENGINE_HELPERS = ("pg_guard", "test_longitudinal_service", "test_migration_0002_analysis_sessions",
+                  "test_migration_0005_cognitive_support_traces", "test_observation_service")
+
+
 def _digest(paths) -> str:
     h = hashlib.sha256()
     for path in sorted(paths):
@@ -222,10 +227,20 @@ def _digest(paths) -> str:
     return h.hexdigest()
 
 
-def fingerprints() -> dict:
+def fingerprints(phase: str | None = None) -> dict:
     """corpus : cas et annotations du pilote et du lot final ; criteria ; bench : code et configuration du
-    banc, second lot de réglage, workflow qui l'exécute et dépendances ; pipeline : tout core/ (prompts canoniques et validateurs compris)."""
-    return {"corpus": _digest(CORPUS.glob("*.json")), "criteria": _digest([HERE / "criteria.json"]),
-            "bench": _digest([*HERE.glob("*.py"), *SECOND.glob("*.json"), HERE / "config.json", REPO / ".github/workflows/ci.yml",
-                              REPO / "ci/requirements-ci.txt"]),
-            "pipeline": _digest((REPO / "core").rglob("*.py"))}
+    banc, second lot de réglage, workflow qui l'exécute et dépendances ; pipeline : tout core/ (prompts canoniques et validateurs compris).
+    Phases finales : aussi le scellé du corpus consolidé (final) et, pour la 1B, celui des attentes des parcours (parcours) ;
+    chacun est vérifié avant d'être rendu."""
+    bench = [*HERE.glob("*.py"), *HERE.glob("final/*.py"), *HERE.glob("final/*.json"), *SECOND.glob("*.json"), HERE / "config.json",
+             REPO / ".github/workflows/ci.yml", REPO / "ci/requirements-ci.txt", REPO / "ci/start_postgres.sh",
+             *(REPO / "tests" / f"{name}.py" for name in ENGINE_HELPERS)]
+    prints = {"corpus": _digest(CORPUS.glob("*.json")), "criteria": _digest([HERE / "criteria.json"]), "bench": _digest(bench),
+              "pipeline": _digest((REPO / "core").rglob("*.py"))}
+    if phase in ("1A", "1B"):
+        from tests.qualification_j4b.final import lot
+        prints["final"] = lot.seal()["empreinte"]
+    if phase == "1B":
+        from tests.qualification_j4b.final import parcours
+        prints["parcours"] = parcours.verify()["empreinte"]
+    return prints

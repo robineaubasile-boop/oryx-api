@@ -42,6 +42,11 @@ def ceiling(pricing: dict, model: str, system: str, user: str, max_tokens: int) 
     return cost(pricing, model, len(system.encode()) + len(user.encode()) + FRAMING_TOKENS, max_tokens, regional=True)
 
 
+def request_digest(body: dict) -> str:
+    """Empreinte de ce que le modèle reçoit, sans l'étiquette du cas : deux demandes identiques ont la même."""
+    return hashlib.sha256(json.dumps({k: body[k] for k in sorted(_REQUIRED)}, sort_keys=True).encode()).hexdigest()
+
+
 class ReplayEnded(LedgerError):
     """Relecture hors ligne : cet appel n'a jamais abouti."""
 
@@ -114,7 +119,7 @@ class MeteredClient:
                 raise ValueError("usage illisible")
             regional = getattr(usage, "inference_geo", None) not in (None, "global", "not_available")
             actual = cost(self._pricing, model, tokens_in, tokens_out, regional=regional)
-            response = {"stop_reason": reply.stop_reason, "model": reply.model,
+            response = {"stop_reason": reply.stop_reason, "model": reply.model, "request": request_digest(kw),
                         "texts": [b.text for b in reply.content if getattr(b, "type", None) == "text"],
                         "usage": {"input_tokens": tokens_in, "output_tokens": tokens_out, "regional": regional}}
         except BaseException as exc:

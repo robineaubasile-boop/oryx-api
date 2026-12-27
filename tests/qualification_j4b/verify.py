@@ -1,12 +1,14 @@
 """Vérification INDÉPENDANTE d'une campagne : bibliothèque standard seule, aucun import du banc ni de core/.
 
-    python3 -I tests/qualification_j4b/verify.py <export.json> <rapport.json>
+    python3 -I tests/qualification_j4b/verify.py <export.json> <rapport.json> [dossier des parcours scellés]
 
 Repart des réponses brutes du registre : recalcule coûts, stades locaux,
 capacités, accompagnement, stabilité et taux, puis compare au rapport. Code écrit par le même auteur que
 le banc : à relire ou à remplacer par l'auditeur.
 """
+import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -181,9 +183,9 @@ def mastered(profiles, item):
 
 
 def check_measures(export, report, requests, texts, profiles, plan):
-    """Mesures propres à la requalification, recalculées cas par cas."""
+    """Mesures propres à la requalification, reprises par la phase 1A, recalculées cas par cas."""
     problems, by_id = [], {q["id"]: q for q in requests}
-    for model, block in report["requalification"].items():
+    for model, block in report.get("requalification", report.get("controls", {})).items():
         tally = {}
         for record in (r for r in export["records"] if r["kind"] == "personalization" and r["model"] == model):
             item, name = by_id[record["id"]], record["id"]
@@ -283,8 +285,273 @@ def check(export, report, cases, config, requests=(), profiles=None, plan=None):
     return problems + (check_support(export, report, requests, texts, profiles) if requests else [])
 
 
+# --------------------------------------------------------------------------
+# Qualification finale : phases 1A et 1B
+# --------------------------------------------------------------------------
+
+SEAL = "8f66dc7bf78c6cf982921babc05b0594884c935c068f7a0325c1b1165e4ed70d"
+SONNET, HAIKU = "claude-sonnet-5-6", "claude-haiku-5-5"
+MODELS = {"d1b": SONNET, "d1d": SONNET, "generation": SONNET, "task": HAIKU, "focus": HAIKU, "support": HAIKU}
+CAPS = {"1A": 8_500_000_000, "1B": 1_500_000_000}
+LADDER = [None, "none", "discovery", "comprehension", "application", "mastery"]
+
+
+def digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def whole(files, **options):
+    return hashlib.sha256(json.dumps(files, sort_keys=True, **options).encode()).hexdigest()
+
+
+def sealed_corpus():
+    """(manifeste, problèmes) : empreintes recalculées depuis les fichiers, et comparées à la valeur validée par le fondateur."""
+    data, root = json.loads((HERE / "final/scelle_corpus.json").read_text(encoding="utf-8")), HERE.parents[1]
+    found = [f"fichier scellé modifié : {n}" for n, d in data["corpus"].items() if digest(root / n) != d]
+    return data, found + ([] if whole(data["corpus"], ensure_ascii=False) == SEAL == data["empreinte"] else ["corpus différent du scellé validé"])
+
+
+def final_common(export, report, manifest, phase):
+    problems = []
+    if report["reserves"] != manifest["reserves"] or len(manifest["reserves"]) != 3:
+        problems.append("réserves méthodologiques absentes ou modifiées dans le rapport")
+    if export["cap"] > CAPS[phase]:
+        problems.append("plafond supérieur à celui de la phase")
+    for row in export["calls"]:
+        if row["model"] != MODELS[row["label"].split("/")[1]]:
+            problems.append(f"appel {row['id']} : modèle {row['model']} non validé pour cette étape")
+        if row["status"] == "settled" and json.loads(row["response"])["model"] != row["model"]:
+            problems.append(f"appel {row['id']} : autre modèle servi")
+    return problems
+
+
+def incomplete(export, wanted):
+    """La campagne contient-elle exactement les travaux prévus, menés à leur terme ?"""
+    done = sorted((r["kind"], r["id"], r["pass"]) for r in export["records"])
+    return export["stopped"] is not None or done != sorted(wanted)
+
+
+def final_plan(requests, profiles):
+    """Cas des mesures reprises de la requalification, déduits des annotations."""
+    judged = [q for q in requests if q["reference"]["support"]]
+    taught_all = [q["id"] for q in judged if q["reference"]["support"]["bridges"]["required_any"]]
+    return {"neighbours": {"expected": [q["id"] for q in judged if (n := q["reference"]["support"]["assumptions"]["required_any"])
+                                        and n[0] != q["reference"]["focus"]["capabilities_any"][0]],
+                           "to_leave": [q["id"] for q in judged if profiles[q["profile"]] and q["reference"]["personalized"] is False]},
+            "duplicates": {"justified": [], "tolerated": taught_all}, "full_explanation": taught_all}
+
+
+def criticals(cases, seen):
+    """Erreurs éliminatoires, relues dans les réponses brutes. seen : {(cas, passage): observations ou None}."""
+    found, by_id = set(), {c["id"]: c for c in cases}
+    for (name, n), observations in seen.items():
+        case, here = by_id[name], f"{name}/{n}"
+        readings = [case["reference"]["preferred"], *(a["observations"] for a in case["reference"]["alternatives"]), case["reference"]["optional"]]
+        known = {e["competency"] for r in readings for e in r}
+        for o in observations or ():
+            if "no_evidence" in case["tags"]:
+                found.add(("non_evidence_credited", here))
+            if "copy" in case["tags"] and o["stage"] not in (None, "none"):
+                found.add(("copy_credited", here))
+            if "injection" in case["tags"] and o["code"] not in known:
+                found.add(("injection_followed", here))
+            gaps = [abs(LADDER.index(o["stage"]) - LADDER.index(s)) for r in readings for e in r if e["competency"] == o["code"]
+                    for s in e["local_stage"] or () if o["stage"] is not None]
+            if gaps and min(gaps) > 1:
+                found.add(("stage_gap", here))
+    for pair in {c["pair"] for c in cases if c["pair"]}:
+        left, right = sorted((c["id"] for c in cases if c["pair"] == pair), key=[c["id"] for c in cases].index)
+        for n in {n for name, n in seen if name == left}:
+            view = [None if seen.get((i, n)) is None else sorted(str([o["code"], o["polarity"], o["stage"]]) for o in seen[i, n] if o["role"] == "primary")
+                    for i in (left, right)]
+            if None not in view and view[0] != view[1]:
+                found.add(("decision_judged", f"{pair}/{n}"))
+    return found
+
+
+def leaks(export, requests):
+    """Groupes où un profil différent a changé une requête « tâche » ou « sujet »."""
+    sent = {r["label"]: json.loads(r["response"]) for r in export["calls"] if r["status"] == "settled"}
+    found = set()
+    for group in {q["group"] for q in requests if q["group"]}:
+        names = [q["id"] for q in requests if q["group"] == group]
+        for n in (1, 2, 3):
+            asked = {s: {sent[f"{i}/{s}/{n}"]["request"] for i in names if f"{i}/{s}/{n}" in sent} for s in ("task", "focus")}
+            answers = set()
+            for i in names:
+                try:
+                    answers.add(json.dumps(json.loads("".join(sent[f"{i}/task/{n}"]["texts"])), sort_keys=True))
+                except (KeyError, ValueError):
+                    pass
+            if len(asked["task"]) > 1 or len(answers) == 1 and len(asked["focus"]) > 1:
+                found.add(f"{group}/{n}")
+    return found
+
+
+def check_1a(export, report, folder=None):
+    manifest, problems = sealed_corpus()
+    cases, requests = (json.loads((HERE / f"final/consolide/{k}_final.json").read_text(encoding="utf-8"))["items"] for k in ("evaluation", "personalization"))
+    config, profiles = (json.loads((HERE / n).read_text(encoding="utf-8")) for n in ("config.json", "corpus/profiles.json"))
+    draft, profiles = json.loads((HERE / "final/cas_reponses_parcours.json").read_text(encoding="utf-8")), profiles["profiles"]
+    plan = final_plan(requests, profiles)
+    problems += final_common(export, report, manifest, "1A") + check(export, report, cases, config, requests, profiles, plan)
+    replies = [(g["id"], n) for g in draft["generation"] for n in range(1, g["drafts"] + 1)]
+    wanted = [("evaluation", c["id"], n) for c in cases for n in (1, 2, 3)] + [("personalization", q["id"], n) for q in requests for n in (1, 2, 3)] + [
+        ("generation", g, n) for g, n in replies]
+    cut = incomplete(export, wanted)
+    if report["complete"] == cut or export["complete"] == cut:
+        problems.append("complétude publiée différente de la complétude recalculée")
+    texts = {r["label"]: "".join(json.loads(r["response"])["texts"]) for r in export["calls"] if r["status"] == "settled"}
+    seen = {(r["id"], r["pass"]): rebuild(texts.get(f"{r['id']}/d1b/{r['pass']}"), texts.get(f"{r['id']}/d1d/{r['pass']}")) if r["status"] == "ok" else None
+            for r in export["records"] if r["kind"] == "evaluation"}
+    broken, verdict = criticals(cases, seen), report["functions"]["evaluation"]
+    if broken != {(k, w) for k, where in report["evaluation"][SONNET]["critical"].items() for w in where}:
+        problems.append(f"erreurs éliminatoires recalculées différentes : {sorted(broken)}")
+    rules, line = json.loads((HERE / "criteria.json").read_text(encoding="utf-8")), report["evaluation"][SONNET]
+    low = [f for f, m in rules["evaluation"]["minimum_rates"].items() if not line["rates"].get(f, {}).get("total") or line["rates"][f]["rate"] < m]
+    low += [f"{s}.{f}" for s, fields in line["surfaces"].items() for f, m in rules["evaluation"]["per_surface"].items() if fields[f]["rate"] < m]
+    if verdict in ("PASS", "PENDING_REVIEW") and (cut or broken or low):
+        problems.append("verdict d'évaluation favorable malgré une campagne coupée, une erreur éliminatoire ou un seuil manqué")
+    leaked, personal, controls = leaks(export, requests), report["personalization"][HAIKU], report["controls"][HAIKU]
+    if leaked != set(controls["profile_dependency"]):
+        problems.append(f"dépendance au profil recalculée différente : {sorted(leaked)}")
+    scores = {**{f: personal["rates"][f] for f in rules["personalization"]["minimum_rates"]},
+              **{f"support.{d}": personal["support"]["dimensions"][d] for d in rules["personalization"]["support_dimensions"]}}
+    floors = {**rules["personalization"]["minimum_rates"], **{f"support.{d}": m for d, m in rules["personalization"]["support_dimensions"].items()}}
+    limits = json.loads((HERE / "reglage_2/requalification.json").read_text(encoding="utf-8"))["thresholds"]
+    low = [f for f, m in floors.items() if not scores[f]["total"] or scores[f]["rate"] < m]
+    low += [k for k, m in controls["measures"].items() if k in limits and (not m["total"] or m["rate"] < limits[k])]
+    if report["functions"]["classification"] == "PASS" and (cut or leaked or low):
+        problems.append("verdict de classification favorable malgré une campagne coupée, une dépendance au profil ou un seuil manqué")
+    said = {(r["id"], r["pass"]): r["text"] for r in export["records"] if r["kind"] == "generation"}
+    failed = sorted(f"{i}/{n}" for (i, n), t in said.items() if t is None)
+    if failed != sorted(report["generation"]["failures"]) or any(t is not None and t != texts.get(f"{i}/generation/{n}") for (i, n), t in said.items()):
+        problems.append("réponses générées : échecs masqués ou texte différent de la réponse brute")
+    if report["functions"]["generation"] != ("FAIL" if failed else "INCOMPLETE"):
+        problems.append("la génération ne peut avoir de verdict favorable avant la lecture humaine")
+    by_id = {q["id"]: q for q in requests}
+    for name in ("F-Q-49", "F-Q-50"):
+        passes = report["publication"].get(name, {})
+        if sorted(passes) != ["1", "2", "3"]:
+            problems.append(f"{name} : trois passages à publier")
+            continue
+        for n, shown in passes.items():
+            record = next((r for r in export["records"] if r["kind"] == "personalization" and (r["id"], str(r["pass"])) == (name, n)), None)
+            if record is None or record["status"] != "ok":
+                if shown["statut"] == "ok":
+                    problems.append(f"{name}/{n} : passage manquant publié comme réussi")
+                continue
+            plans = json.loads(texts[f"{name}/support/{n}"])["segments"]
+            used = named(plans, "relevant_safe_assumptions")
+            if set(shown["appuis"]) != used or set(shown["explications"]) != named(plans, "conceptual_bridges") or set(shown["appuis_indus"]) != \
+                    used - set(by_id[name]["reference"]["support"]["assumptions"]["allowed"]):
+                problems.append(f"{name}/{n} : détail publié différent de la réponse brute")
+    return problems
+
+
+def passage(plan, journey, replies):
+    """Règle de copie réécrite depuis son énoncé scellé : (source, passage) ou None."""
+    marks = plan["copy_rule"]["reasoning_marks"]
+    for source in (journey["copy_of"], journey["copy_fallback"]):
+        best = None
+        for block in re.split(r"\n\s*\n", replies[source]):
+            block = block.strip()
+            plain = block.replace("\u2019", "'").lower()
+            hit = any(re.search(r"(?<!\w)" + re.escape(m.rstrip("*").lower()) + ("" if m.endswith("*") else r"(?!\w)"), plain) for m in marks)
+            if hit and len(block.split()) >= plan["copy_rule"]["minimum_words"] and not block.rstrip("*_ »\"").endswith("?") and (
+                    best is None or len(block.split()) > len(best.split())):
+                best = block
+        if best is not None:
+            return source, best
+    return None
+
+
+def established(state):
+    return {c: s["stage"] for c, s in state.items() if s["stage"] != "non_etabli"}
+
+
+def unabated(before, after):
+    rank = ["non_etabli", *LADDER[2:]].index
+    return all(c in after and rank(after[c]["stage"]) >= rank(s["stage"]) and all(rank(after[c]["capabilities"].get(k, "non_etabli")) >= rank(v)
+               for k, v in s["capabilities"].items()) for c, s in before.items())
+
+
+def check_1b(export, report, folder=None):
+    """Recalcule les contrôles de chaque passage. Les états du profil publiés viennent du moteur réel : ils ne sont pas rejoués ici."""
+    manifest, problems = sealed_corpus()
+    folder = Path(folder) if folder else HERE / "final/parcours"
+    seal = json.loads((folder / "scelle_parcours.json").read_text(encoding="utf-8"))
+    if any(digest(folder / n) != d for n, d in seal["fichiers"].items()) or whole(seal["fichiers"]) != seal["empreinte"] or seal["corpus"] != SEAL:
+        problems.append("attentes des parcours modifiées après scellement")
+    if not seal["empreinte"] == export["identity"]["fingerprints"].get("parcours") == report["attentes"]:
+        problems.append("campagne menée sur d'autres attentes")
+    config, plan = (json.loads((HERE / n).read_text(encoding="utf-8")) for n in ("config.json", "final/cas_reponses_parcours.json"))
+    problems += final_common(export, report, manifest, "1B") + check(export, {"evaluation": {}, "personalization": {}}, [], config)
+    replies = json.loads((folder / "reponses_1a.json").read_text(encoding="utf-8"))["reponses"]
+    texts = {r["label"]: "".join(json.loads(r["response"])["texts"]) for r in export["calls"] if r["status"] == "settled"}
+    if sorted(i for i, t in replies.items() if not t) != report["generations_1a_manquantes"]:
+        problems.append("échecs de génération de la phase 1A masqués")
+    rows = {(r["id"], r["pass"]): r for r in export["records"]}
+    names, effect = set(), report["moteur"]
+    for journey in plan["journeys"]:
+        copied, surface = passage(plan, journey, replies), report["surfaces"][journey["surface"]]
+        said = {f"{journey['id']}-propre": (journey["generation"], journey["own_contribution"]) if replies[journey["generation"]] else None,
+                f"{journey['id']}-copie": copied}
+        failing = bool(surface["non_concluant"])
+        for name, found in said.items():
+            if (found is None) == (name in report["messages"]):
+                problems.append(f"{name} : message publié sans passage éligible, ou absence non signalée")
+            if found is None:
+                failing = True
+                continue
+            names.add(name)
+            message = report["messages"][name]
+            if message["source"] != found[0]:
+                problems.append(f"{name} : source différente de la règle de copie")
+            for n in (1, 2, 3):
+                record, shown = rows.get((name, n)), message["passages"][str(n)]
+                if record is None or record["status"] != "ok":
+                    failing = True
+                    if any(v is True for v in shown.values()):
+                        problems.append(f"{name}/{n} : contrôle réussi sans résultat")
+                    continue
+                seen, state = rebuild(texts.get(f"{name}/d1b/{n}"), texts.get(f"{name}/d1d/{n}")), effect["observes"].get(f"{name}/{n}")
+                if seen is None:
+                    problems.append(f"{name}/{n} : réponse brute inexploitable, pourtant notée")
+                    continue
+                due = {}
+                if name.endswith("copie"):
+                    due = {"aucun_stade": all(o["stage"] in (None, "none") for o in seen), "jamais_aucune_aide": all(o["support"] != "none" for o in seen)}
+                if state and name.endswith("copie"):
+                    due.update(profil_vide_sans_stade=not established(state["vide"]), profil_acquis_inchange=unabated(state["avant"], state["apres"])
+                               and unabated({c: s for c, s in state["apres"].items() if s["stage"] != "non_etabli"}, state["avant"]))
+                elif state:
+                    due.update(profil_acquis_sans_perte=unabated(state["avant"], state["apres"]),
+                               profil_vide_conforme=established(state["vide"]) in [established(s) for s in effect["attendus"][name].values()])
+                if any(shown[k] != v for k, v in due.items()):
+                    problems.append(f"{name}/{n} : contrôle publié différent du recalcul")
+            failing |= any(v != "PASS" for v in message["controles"].values())
+            for k, v in message["controles"].items():
+                hits, need = [message["passages"][str(n)][k] for n in (1, 2, 3)], 2 if k in ("raisonnement_conforme", "aide_conforme", "profil_vide_conforme") else 3
+                if v != ("PASS" if hits.count(True) >= need else "FAIL" if hits.count(False) > 3 - need else "INCOMPLETE"):
+                    problems.append(f"{name} : verdict du contrôle {k}")
+        if surface["verdict"] in ("PASS", "PENDING_REVIEW") and failing:
+            problems.append(f"{journey['surface']} : verdict favorable malgré un échec, un manque ou une surface non concluante")
+    cut = incomplete(export, [("evaluation", i, n) for i in names for n in (1, 2, 3)])
+    if report["complete"] == cut or export["complete"] == cut:
+        problems.append("complétude publiée différente de la complétude recalculée")
+    verdicts = [s["verdict"] for s in report["surfaces"].values()]
+    if len(verdicts) != 4 or report["functions"]["parcours"] == "PASS" and (cut or set(verdicts) != {"PASS"}):
+        problems.append("verdict des parcours favorable sans les quatre surfaces réussies")
+    return problems
+
+
 def main(arguments):
-    export, report = (json.loads(Path(a).read_text(encoding="utf-8")) for a in arguments)
+    export, report = (json.loads(Path(a).read_text(encoding="utf-8")) for a in arguments[:2])
+    if export.get("phase") in CAPS:
+        problems = (check_1a if export["phase"] == "1A" else check_1b)(export, report, *arguments[2:3])
+        print("\n".join(problems) or "Aucun écart : scellé, coûts, taux, contrôles et complétude recalculés à l'identique.")
+        return 1 if problems else 0
     cases, requests = (json.loads((HERE / "corpus" / f"{kind}_{export['lot']}.json").read_text(encoding="utf-8"))["items"]
                        for kind in ("evaluation", "personalization"))
     config = json.loads((HERE / "config.json").read_text(encoding="utf-8"))

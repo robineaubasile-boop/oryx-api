@@ -381,7 +381,7 @@ def test_schema_difference_reports_missing_and_extra_catalog_rows():
 # 5. Workflow
 # --------------------------------------------------------------------------
 
-PILOT = "j4b2-"  # jobs de qualification propres à cette branche : règles dans tests/test_j4b_actions.py
+PILOT = ("j4b2-", "j4b3-")  # jobs de qualification propres à ces branches, écrits après tous les autres : règles dans tests/test_j4b_actions.py
 
 
 def _workflow():
@@ -423,7 +423,7 @@ def test_workflow_has_the_six_stable_checks_and_a_strict_aggregator():
 
 
 def test_workflow_is_read_only_pinned_and_never_bypasses_failures():
-    text = WORKFLOW.read_text(encoding="utf-8").split(f"\n  {PILOT}")[0]
+    text = WORKFLOW.read_text(encoding="utf-8").split(f"\n  {PILOT[0]}")[0]
     assert list(_workflow()["jobs"])[-1] == "required" and "  required:\n" in text  # tout l'ordinaire est avant la coupe
     assert _workflow()["permissions"] == {"contents": "read"}
     for job in _workflow()["jobs"].values():

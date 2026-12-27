@@ -64,7 +64,7 @@ def test_the_final_lot_is_locked_and_the_pilot_cannot_ask_for_it():
             corpus.load(kind, "final")
     with pytest.raises(corpus.FinalLotLocked):
         runner.pilot_jobs({**PHASE, "lot": "final"})
-    assert list(CONFIG["phases"]) == ["pilot", "requalification"]  # aucune phase finale n'est ouverte
+    assert list(CONFIG["phases"]) == ["pilot", "requalification", "1A", "1B"]  # le lot final initial reste fermé : 1A et 1B lisent le lot scellé
 
 
 @pytest.mark.parametrize("change, message", [

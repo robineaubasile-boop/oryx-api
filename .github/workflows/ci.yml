@@ -21,12 +21,12 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "ci : contrôles habituels ; repetition : requalification J4-B2 simulée, sans clé ; requalification : appels PAYANTS"
+        description: "ci : contrôles habituels ; repetition et repetition_finale : simulées, sans clé ; requalification, phase_1A et phase_1B : appels PAYANTS"
         type: choice
-        options: [ci, repetition, requalification]
+        options: [ci, repetition, requalification, repetition_finale, phase_1A, phase_1B]
         default: ci
       campagne:
-        description: "Identifiant exact de la campagne (repetition ou requalification seulement)"
+        description: "Identifiant exact de la campagne (tous les modes sauf ci)"
         type: string
         default: ""
 
@@ -554,6 +554,365 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: j4b2-requalification-cle-lecture-aveugle
+          path: ${{ runner.temp }}/cle/
+          retention-days: 90
+          if-no-files-found: error
+
+  # J4-B3 : qualification finale. Répétition des deux phases, puis phases réelles 1A et 1B, une par lancement.
+  j4b3-repetition:
+    name: j4b3-repetition
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.mode == 'repetition_finale'
+      && github.repository == 'robineaubasile-boop/oryx-api'
+      && github.ref == 'refs/heads/claude/hopeful-gates-spnczt' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: j4b2-pilote
+      cancel-in-progress: false
+    permissions:
+      contents: write # pousser les marqueurs de répétition, rien d'autre
+    env:
+      ORYX_QUALIF_LIVE: ${{ inputs.campagne }}
+      J4B_PHASE: 1A
+      ORYX_QUALIF_API_KEY: repetition-sans-cle
+    steps:
+      - name: Checkout (sans identifiants persistés)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Dépendances Python verrouillées (empreintes obligatoires)
+        run: python -m pip install --disable-pip-version-check --no-cache-dir --require-hashes -r ci/requirements-ci.txt
+
+      - name: PostgreSQL 16 jetable (moteur longitudinal réel)
+        run: bash ci/start_postgres.sh 16 oryx_j4b3_test
+
+      - name: Chemins temporaires, hors du dépôt
+        run: |
+          mkdir "$RUNNER_TEMP/j4b3"
+          {
+            echo "J4B_LEDGER=$RUNNER_TEMP/j4b3/registre-1A.sqlite"
+            echo "ORYX_QUALIF_AUTHORIZATION=$RUNNER_TEMP/autorisation-1A.json"
+          } >> "$GITHUB_ENV"
+
+      - name: Autorisation factice 1A, puis contrôles
+        run: |
+          python -m tests.qualification_j4b repetition authorize
+          python -m tests.qualification_j4b repetition preflight
+
+      - name: Refus attendus avant ouverture (branche, relance, déclencheur, phase 1B prématurée, corpus altéré, mode réel)
+        run: |
+          refused() { local code=0; env "$@" || code=$?; test "$code" = 3; }
+          refused GITHUB_REF=refs/heads/main python -m tests.qualification_j4b repetition preflight
+          refused GITHUB_RUN_ATTEMPT=2 python -m tests.qualification_j4b repetition preflight
+          refused GITHUB_EVENT_NAME=push python -m tests.qualification_j4b repetition preflight
+          refused ORYX_QUALIF_LIVE=autre python -m tests.qualification_j4b repetition preflight
+          refused J4B_PHASE=1B python -m tests.qualification_j4b repetition preflight
+          refused J4B_PHASE=1B ORYX_QUALIF_AUTHORIZATION="$RUNNER_TEMP/prematuree.json" python -m tests.qualification_j4b repetition authorize
+          refused -u ORYX_QUALIF_AUTHORIZATION python -m tests.qualification_j4b preflight
+          sealed=tests/qualification_j4b/final/consolide/evaluation_final.json
+          printf ' ' >> "$sealed"
+          refused python -m tests.qualification_j4b repetition preflight
+          git checkout -- "$sealed"
+
+      - name: Ouverture 1A
+        id: open
+        run: python -m tests.qualification_j4b repetition open
+
+      - name: Refus attendu tant que le marqueur n'est pas sur GitHub
+        run: |
+          code=0; python -m tests.qualification_j4b repetition run "$RUNNER_TEMP/refus" || code=$?
+          test "$code" = 3
+
+      - name: Marqueur 1A poussé AVANT tout appel (jeton GitHub, sans clé)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- tests/qualification_j4b/campaigns
+          git commit --quiet --message "J4-B3 : campagne ${ORYX_QUALIF_LIVE} engagée (${{ inputs.mode }})"
+          git -c credential.helper='!gh auth git-credential' push origin "HEAD:${GITHUB_REF}"
+
+      - name: Phase 1A simulée
+        run: python -m tests.qualification_j4b repetition run "$RUNNER_TEMP/brut-1A"
+
+      - name: Résultats 1A relus sans aucun appel et vérifiés à part
+        if: always() && steps.open.outcome == 'success'
+        run: |
+          python -m tests.qualification_j4b repetition recover "$J4B_LEDGER" "$RUNNER_TEMP/livraison-1A" 1A
+          python -I tests/qualification_j4b/verify.py "$RUNNER_TEMP/livraison-1A/export.json" "$RUNNER_TEMP/livraison-1A/rapport.json"
+
+      - name: Attentes des parcours simulées, puis scellées
+        run: python -m tests.qualification_j4b repetition annotate "$RUNNER_TEMP/livraison-1A"
+
+      - name: Autorisation factice 1B, distincte
+        env:
+          ORYX_QUALIF_LIVE: ${{ inputs.campagne }}-1b
+          J4B_PHASE: 1B
+          J4B_LEDGER: ${{ runner.temp }}/j4b3/registre-1B.sqlite
+          ORYX_QUALIF_AUTHORIZATION: ${{ runner.temp }}/autorisation-1B.json
+        run: |
+          python -m tests.qualification_j4b repetition authorize
+          python -m tests.qualification_j4b repetition preflight
+
+      - name: Refus attendu d'une attente modifiée après scellement
+        env:
+          ORYX_QUALIF_LIVE: ${{ inputs.campagne }}-1b
+          J4B_PHASE: 1B
+          J4B_LEDGER: ${{ runner.temp }}/j4b3/registre-1B.sqlite
+          ORYX_QUALIF_AUTHORIZATION: ${{ runner.temp }}/autorisation-1B.json
+        run: |
+          sealed="$RUNNER_TEMP/j4b3/parcours/attentes_parcours.csv"
+          cp "$sealed" "$RUNNER_TEMP/attentes.csv"
+          printf ' ' >> "$sealed"
+          code=0; python -m tests.qualification_j4b repetition open || code=$?
+          test "$code" = 3
+          cp "$RUNNER_TEMP/attentes.csv" "$sealed"
+
+      - name: Ouverture 1B
+        id: open_1b
+        env:
+          ORYX_QUALIF_LIVE: ${{ inputs.campagne }}-1b
+          J4B_PHASE: 1B
+          J4B_LEDGER: ${{ runner.temp }}/j4b3/registre-1B.sqlite
+          ORYX_QUALIF_AUTHORIZATION: ${{ runner.temp }}/autorisation-1B.json
+        run: python -m tests.qualification_j4b repetition open
+
+      - name: Marqueur 1B poussé AVANT tout appel (jeton GitHub, sans clé)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- tests/qualification_j4b/campaigns
+          git commit --quiet --message "J4-B3 : campagne ${ORYX_QUALIF_LIVE}-1b engagée (${{ inputs.mode }})"
+          git -c credential.helper='!gh auth git-credential' push origin "HEAD:${GITHUB_REF}"
+
+      - name: Phase 1B simulée, moteur réel
+        env:
+          ORYX_QUALIF_LIVE: ${{ inputs.campagne }}-1b
+          J4B_PHASE: 1B
+          J4B_LEDGER: ${{ runner.temp }}/j4b3/registre-1B.sqlite
+          ORYX_QUALIF_AUTHORIZATION: ${{ runner.temp }}/autorisation-1B.json
+        run: python -m tests.qualification_j4b repetition run "$RUNNER_TEMP/brut-1B"
+
+      - name: Résultats 1B relus sans aucun appel et vérifiés à part
+        if: always() && steps.open_1b.outcome == 'success'
+        env:
+          ORYX_QUALIF_LIVE: ${{ inputs.campagne }}-1b
+          J4B_PHASE: 1B
+          J4B_LEDGER: ${{ runner.temp }}/j4b3/registre-1B.sqlite
+          ORYX_QUALIF_AUTHORIZATION: ${{ runner.temp }}/autorisation-1B.json
+        run: |
+          python -m tests.qualification_j4b repetition recover "$J4B_LEDGER" "$RUNNER_TEMP/livraison-1B" 1B
+          python -I tests/qualification_j4b/verify.py "$RUNNER_TEMP/livraison-1B/export.json" "$RUNNER_TEMP/livraison-1B/rapport.json" "$RUNNER_TEMP/j4b3/parcours"
+
+      - name: Aucune clé dans la livraison
+        id: scan
+        if: always() && steps.open.outcome == 'success'
+        run: |
+          if grep -raqE 'sk-ant-' "$RUNNER_TEMP"/livraison-*; then echo "motif de clé trouvé : livraison retenue"; exit 1; fi
+          if [ -d "$RUNNER_TEMP/j4b3/parcours" ]; then cp -r "$RUNNER_TEMP/j4b3/parcours" "$RUNNER_TEMP/livraison-1A/parcours_scelles"; fi
+          cd "$RUNNER_TEMP"
+          find livraison-* -type f -print0 | sort -z | xargs -0 sha256sum | tee livraison-1A/SHA256SUMS
+
+      - name: Livraison 1A pour l'audit
+        if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: j4b3-repetition-1A
+          path: ${{ runner.temp }}/livraison-1A/
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Livraison 1B pour l'audit
+        if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: j4b3-repetition-1B
+          path: ${{ runner.temp }}/livraison-1B/
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Refus attendus après perte des registres et pour un second budget
+        run: |
+          refused() { local code=0; "$@" || code=$?; test "$code" = 3; }
+          rm "$J4B_LEDGER"
+          refused python -m tests.qualification_j4b repetition run "$RUNNER_TEMP/refus"
+          refused python -m tests.qualification_j4b repetition open
+          export ORYX_QUALIF_LIVE=autre-campagne
+          python -m tests.qualification_j4b repetition authorize
+          refused python -m tests.qualification_j4b repetition open
+
+  j4b3-verrou:
+    name: j4b3-verrou
+    if: >-
+      github.event_name == 'workflow_dispatch' && (inputs.mode == 'phase_1A' || inputs.mode == 'phase_1B')
+      && github.repository == 'robineaubasile-boop/oryx-api'
+      && github.ref == 'refs/heads/claude/hopeful-gates-spnczt' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # lire les réglages de l'environnement
+    steps:
+      - name: Checkout (sans identifiants persistés)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Dépendances Python verrouillées (empreintes obligatoires)
+        run: python -m pip install --disable-pip-version-check --no-cache-dir --require-hashes -r ci/requirements-ci.txt
+
+      - name: L'environnement réservé existe et il est protégé
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/environments/j4b3-finale" > "$RUNNER_TEMP/reglages.json"
+          gh api "repos/$GITHUB_REPOSITORY/environments/j4b3-finale/deployment-branch-policies" > "$RUNNER_TEMP/branches.json"
+          python -m tests.qualification_j4b environment "$RUNNER_TEMP/reglages.json" "$RUNNER_TEMP/branches.json" "$GITHUB_REF_NAME" j4b3-finale
+
+  j4b3-reel:
+    name: j4b3-reel
+    needs: [j4b3-verrou]
+    if: >-
+      github.event_name == 'workflow_dispatch' && (inputs.mode == 'phase_1A' || inputs.mode == 'phase_1B')
+      && github.repository == 'robineaubasile-boop/oryx-api'
+      && github.ref == 'refs/heads/claude/hopeful-gates-spnczt' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    concurrency:
+      group: j4b2-pilote
+      cancel-in-progress: false
+    environment:
+      name: j4b3-finale
+      deployment: false
+    permissions:
+      contents: write # pousser le marqueur de campagne, rien d'autre
+    env:
+      ORYX_QUALIF_LIVE: ${{ inputs.campagne }}
+      J4B_PHASE: ${{ inputs.mode == 'phase_1A' && '1A' || '1B' }} # l'autorisation doit nommer la même phase
+    steps:
+      - name: Checkout (sans identifiants persistés)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Dépendances Python verrouillées (empreintes obligatoires)
+        run: python -m pip install --disable-pip-version-check --no-cache-dir --require-hashes -r ci/requirements-ci.txt
+
+      - name: PostgreSQL 16 jetable (moteur longitudinal réel)
+        if: inputs.mode == 'phase_1B'
+        run: bash ci/start_postgres.sh 16 oryx_j4b3_test
+
+      - name: Chemins temporaires, hors du dépôt
+        run: |
+          mkdir "$RUNNER_TEMP/j4b2"
+          {
+            echo "J4B_LEDGER=$RUNNER_TEMP/j4b2/registre.sqlite"
+            echo "ORYX_QUALIF_AUTHORIZATION=$RUNNER_TEMP/autorisation.json"
+          } >> "$GITHUB_ENV"
+
+      - name: Autorisation du fondateur (variable de l'environnement réservé)
+        env:
+          AUTORISATION: ${{ vars.ORYX_QUALIF_AUTHORIZATION_JSON }}
+        run: printf '%s' "$AUTORISATION" > "$ORYX_QUALIF_AUTHORIZATION"
+
+      - name: Autorisation, corpus, clé et modèles contrôlés sans génération
+        env:
+          ORYX_QUALIF_API_KEY: ${{ secrets.ORYX_QUALIF_API_KEY }}
+        run: python -m tests.qualification_j4b preflight
+
+      - name: Ouverture
+        id: open
+        env:
+          ORYX_QUALIF_API_KEY: ${{ secrets.ORYX_QUALIF_API_KEY }}
+        run: python -m tests.qualification_j4b open
+
+      - name: Marqueur poussé AVANT tout appel (jeton GitHub, sans clé)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- tests/qualification_j4b/campaigns
+          git commit --quiet --message "J4-B3 : campagne ${ORYX_QUALIF_LIVE} engagée (${{ inputs.mode }})"
+          git -c credential.helper='!gh auth git-credential' push origin "HEAD:${GITHUB_REF}"
+
+      - name: Phase finale (appels payants)
+        timeout-minutes: 300
+        env:
+          ORYX_QUALIF_API_KEY: ${{ secrets.ORYX_QUALIF_API_KEY }}
+        run: python -m tests.qualification_j4b run "$RUNNER_TEMP/brut"
+
+      - name: Résultats et registre relus sans aucun appel
+        if: always() && steps.open.outcome == 'success'
+        run: |
+          python -m tests.qualification_j4b recover "$J4B_LEDGER" "$RUNNER_TEMP/livraison" "$J4B_PHASE"
+          python -I tests/qualification_j4b/verify.py "$RUNNER_TEMP/livraison/export.json" "$RUNNER_TEMP/livraison/rapport.json"
+
+      - name: Aucune clé dans la livraison
+        id: scan
+        if: always() && steps.open.outcome == 'success'
+        run: |
+          mkdir "$RUNNER_TEMP/cle" "$RUNNER_TEMP/lecture" "$RUNNER_TEMP/annotation"
+          cd "$RUNNER_TEMP/livraison"
+          for f in cle_generations.json cle_parcours.json; do if [ -e "$f" ]; then mv "$f" ../cle/; fi; done
+          for f in lecture_aveugle.md reponses_lecture.json; do if [ -e "$f" ]; then mv "$f" ../lecture/; fi; done
+          for f in 05_parcours.md 05_parcours.csv attestation_parcours.csv; do if [ -e "$f" ]; then mv "$f" ../annotation/; fi; done
+          if grep -raqE 'sk-ant-' . ../cle ../lecture ../annotation; then echo "motif de clé trouvé : livraison retenue"; exit 1; fi
+          cd ..
+          find livraison lecture cle annotation -type f -print0 | sort -z | xargs -0 sha256sum | tee livraison/SHA256SUMS
+
+      - name: Livraison pour l'audit
+        if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: j4b3-${{ inputs.mode }}-resultats
+          path: ${{ runner.temp }}/livraison/
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Lecture des réponses à l'aveugle (à ouvrir en premier)
+        if: always() && steps.scan.outcome == 'success' && inputs.mode == 'phase_1A'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: j4b3-lecture
+          path: ${{ runner.temp }}/lecture/
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Fiches des parcours à annoter
+        if: always() && steps.scan.outcome == 'success' && inputs.mode == 'phase_1A'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: j4b3-parcours-a-annoter
+          path: ${{ runner.temp }}/annotation/
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Clés de lecture (à part)
+        if: always() && steps.scan.outcome == 'success' && inputs.mode == 'phase_1A'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: j4b3-cles
           path: ${{ runner.temp }}/cle/
           retention-days: 90
           if-no-files-found: error

@@ -2,7 +2,7 @@
  "schema": "j4b-config-1",
  "pricing": {
   "unit": "nano-dollars par token (1 USD par million de tokens = 1000)",
-  "verified_on": "2026-12-24",
+  "verified_on": "2026-12-27",
   "sources": [
    "https://platform.claude.com/docs/en/about-claude/pricing.md",
    "https://platform.claude.com/docs/en/about-claude/models/overview.md",
@@ -44,7 +44,40 @@
    "evaluators": [],
    "classifiers": ["claude-haiku-5-5", "claude-sonnet-5-6"],
    "generators": ["claude-sonnet-5-6"]
+  },
+  "1A": {
+   "final": true,
+   "ceiling_usd": 8.5,
+   "max_calls": 745,
+   "max_attempts_per_call": 2,
+   "max_consecutive_failures": 3,
+   "lot": "final",
+   "passes": 3,
+   "evaluators": ["claude-sonnet-5-6"],
+   "classifiers": ["claude-haiku-5-5"],
+   "generators": ["claude-sonnet-5-6"]
+  },
+  "1B": {
+   "final": true,
+   "ceiling_usd": 1.5,
+   "max_calls": 55,
+   "max_attempts_per_call": 2,
+   "max_consecutive_failures": 3,
+   "lot": "final",
+   "passes": 3,
+   "evaluators": ["claude-sonnet-5-6"],
+   "classifiers": [],
+   "generators": []
   }
+ },
+ "final_ceiling_usd": 10,
+ "measured_final": {
+  "note": "Coûts réels, en dollars. Évaluation par cas : n°185, relevé par l'audit. Classification par demande et réponse : n°189. journey_percent : allongement supposé dû à la réponse affichée.",
+  "evaluation_per_case": 0.0313, "classification_per_request": 0.0047, "generation": 0.0202, "journey_percent": 20
+ },
+ "estimate_tokens_final": {
+  "note": "Classification et réponses : moyennes réelles du n°189. d1b, d1d : entrée déduite de la taille des prompts (2,45 octets par token au n°189), sortie déduite du coût réel par cas du n°185.",
+  "d1b": [5450, 800], "d1d": [4980, 690], "task": [6600, 560], "focus": [19200, 395], "support": [13650, 545], "generation": [3900, 1025]
  },
  "measured": {
   "note": "Coûts mesurés par pilote-1, en dollars. growth_percent : allongement du prompt de support depuis le pilote.",

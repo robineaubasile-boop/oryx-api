@@ -23,6 +23,7 @@ CAMPAIGNS = corpus.HERE / "campaigns"
 REHEARSALS = CAMPAIGNS / "repetition"  # marqueurs des répétitions sans clé : jamais lus par le mode réel
 REPOSITORY, ENVIRONMENT = "robineaubasile-boop/oryx-api", "j4b2-pilot"
 LIVE, AUTHORIZATION, KEY = "ORYX_QUALIF_LIVE", "ORYX_QUALIF_AUTHORIZATION", "ORYX_QUALIF_API_KEY"
+FINAL_ENVIRONMENT = "j4b3-finale"  # environnement GitHub des phases 1A et 1B, à créer par le fondateur
 PHASE = "J4B_PHASE"  # phase que le workflow lance ; l'autorisation doit nommer la même
 FORBIDDEN_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "DATABASE_URL")
 AUTHORIZATION_KEYS = {"schema", "campaign_id", "phase", "cap_usd", "authorized_by", "authorized_on", "expires_on",
@@ -38,6 +39,45 @@ class Blocked(Exception):
 
 def _git(*args) -> str:
     return subprocess.run(["git", *args], cwd=corpus.REPO, check=True, capture_output=True, text=True, timeout=60).stdout
+
+
+def final_reasons(config: dict, phase: str) -> list:
+    """Phases finales : corpus scellé, candidats, plafonds ; et, pour la 1B, moteur utilisable. Vide pour les autres phases."""
+    from tests.qualification_j4b.final import lot, phase_1a
+    if phase not in lot.PHASES:
+        return []
+    found = lot.check() + phase_1a.check(config)
+    if phase == lot.PHASE_B:
+        from tests.qualification_j4b.final import moteur
+        try:
+            moteur.Moteur().close()
+        except moteur.EngineUnavailable as exc:  # sans moteur, la dépense ne pourrait rien conclure
+            found.append(f"moteur longitudinal : {exc}")
+    return found
+
+
+def _prints(phase: str) -> dict:
+    """Empreintes de la phase ; corpus altéré ou parcours non scellés : refus."""
+    from tests.qualification_j4b.final import lot
+    try:
+        return corpus.fingerprints(phase)
+    except lot.SealError as exc:
+        raise Blocked([str(exc)]) from None
+
+
+def previous_reasons(phase: str, known: dict) -> list:
+    """Phase 1B : les attentes scellées viennent de l'unique campagne 1A publiée sur GitHub, mêmes corpus, seuils et prompts."""
+    from tests.qualification_j4b.final import lot, parcours
+    if phase != lot.PHASE_B:
+        return []
+    try:
+        source = parcours.verify()["source"]
+    except lot.SealError as exc:
+        return [str(exc)]
+    marker, now = known.get(source["campagne"]), corpus.fingerprints(lot.PHASE_A)
+    if marker is None or (marker["phase"], marker["nonce"], marker["fingerprints"]) != (lot.PHASE_A, source["nonce"], source["empreintes"]):
+        return ["les parcours scellés ne viennent pas de la campagne 1A publiée"]
+    return [f"{k} modifié depuis la phase 1A" for k in ("corpus", "criteria", "pipeline", "final") if now[k] != source["empreintes"][k]]
 
 
 class Remote:
@@ -82,12 +122,12 @@ def runner_reasons(env: dict, auth: dict) -> list:
     return [message for message, ok in checks.items() if not ok]
 
 
-def environment_reasons(settings: dict, policies: dict, branch: str) -> list:
+def environment_reasons(settings: dict, policies: dict, branch: str, name: str = ENVIRONMENT) -> list:
     """Réglages lus dans l'API GitHub AVANT tout job qui demande l'environnement du pilote."""
     kinds = {r.get("type") for r in settings.get("protection_rules", ())}
     names = [(p.get("name"), p.get("type", "branch")) for p in policies.get("branch_policies", ())]
     checks = {
-        "environnement inattendu": settings.get("name") == ENVIRONMENT,
+        "environnement inattendu": settings.get("name") == name,
         "approbation manuelle absente": "required_reviewers" in kinds,
         "restriction de branche absente": (settings.get("deployment_branch_policy") or {}).get("custom_branch_policies") is True,
         f"seule la branche {branch} doit être permise": names == [(branch, "branch")]}
@@ -96,7 +136,7 @@ def environment_reasons(settings: dict, policies: dict, branch: str) -> list:
 
 def template(branch: str, *, campaign: str, ledger_path: str, phase: str = "pilot", cap_usd: float = 12) -> dict:
     """Autorisation à compléter par le fondateur : les champs vides la rendent invalide."""
-    current = corpus.fingerprints()
+    current = _prints(phase)
     return {"schema": "j4b-authorization-1", "campaign_id": campaign, "phase": phase, "cap_usd": cap_usd, "authorized_by": "",
             "authorized_on": "", "expires_on": "", "console_limit_usd": cap_usd, "ledger_path": ledger_path, "branch": branch,
             "fingerprints": current,
@@ -123,13 +163,18 @@ def authorize(env: dict, config: dict, *, today: date) -> dict:
     phase = config["phases"].get(auth["phase"]) if type(auth["phase"]) is str else None
     if phase is None:
         raise Blocked([*reasons, "phase non ouverte dans la configuration"])
-    current = corpus.fingerprints()
+    try:
+        current = _prints(auth["phase"])
+    except Blocked as exc:
+        raise Blocked([*reasons, *exc.reasons]) from None
+    # Phases finales : un seul espace Console pour les deux, limité au plafond global et non à celui de la phase.
+    console = config["final_ceiling_usd"] if phase.get("final") else auth["cap_usd"]
     checks = {
         f"{LIVE} doit nommer la campagne": env.get(LIVE) == auth["campaign_id"],
         "identifiant de campagne": type(auth["campaign_id"]) is str and auth["campaign_id"].replace("-", "").isalnum(),
         "plafond hors limite de phase": _positive(auth["cap_usd"]) and auth["cap_usd"] <= phase["ceiling_usd"],
         "limite Console absente ou supérieure au plafond": _positive(auth["console_limit_usd"])
-        and _positive(auth["cap_usd"]) and auth["console_limit_usd"] <= auth["cap_usd"],
+        and _positive(auth["cap_usd"]) and auth["console_limit_usd"] <= console,
         "autorisation expirée": today <= expires,
         "auteur de l'autorisation": bool(auth["authorized_by"]),
         "corpus, critères, banc ou pipeline modifiés depuis l'autorisation": auth["fingerprints"] == current,
@@ -151,6 +196,14 @@ def open_campaign(auth: dict, config: dict, remote) -> Path:
     phase, known = config["phases"][auth["phase"]], {**remote.markers(), **local_markers()}
     if auth["campaign_id"] in known:
         raise Blocked(["campagne déjà ouverte : elle ne se rouvre pas"])
+    if phase.get("final"):
+        if any(m["phase"] == auth["phase"] for m in known.values()):
+            raise Blocked([f"campagne unique : la phase {auth['phase']} a déjà été engagée"])
+        spent = sum(nano(m["cap_usd"]) for m in known.values() if config["phases"].get(m["phase"], {}).get("final"))
+        if spent + nano(auth["cap_usd"]) > nano(config["final_ceiling_usd"]):
+            raise Blocked(["plafond global des phases finales dépassé"])
+        if reasons := previous_reasons(auth["phase"], remote.markers()):
+            raise Blocked(reasons)
     engaged = sum(nano(m["cap_usd"]) for m in known.values() if m["phase"] == auth["phase"])
     if engaged + nano(auth["cap_usd"]) > nano(phase["ceiling_usd"]):
         raise Blocked(["plafond de phase déjà engagé par une campagne antérieure"])
@@ -158,6 +211,7 @@ def open_campaign(auth: dict, config: dict, remote) -> Path:
               "cap_usd": auth["cap_usd"], "nonce": uuid.uuid4().hex, "fingerprints": auth["fingerprints"]}
     # Marqueur d'abord : un arrêt entre les deux bloque au lieu d'ouvrir un registre inconnu.
     path = CAMPAIGNS / f"{auth['campaign_id']}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "x", encoding="utf-8") as f:
         f.write(json.dumps(marker, ensure_ascii=False, indent=1) + "\n")
     ledger.create(auth["ledger_path"], campaign=auth["campaign_id"], nonce=marker["nonce"], cap=nano(auth["cap_usd"]),
@@ -173,6 +227,8 @@ def resume(auth: dict, remote) -> ledger.Ledger:
         raise Blocked(["marqueur de campagne absent de GitHub : le commiter et le pousser avant tout appel"])
     if (marker["cap_usd"], marker["fingerprints"]) != (auth["cap_usd"], auth["fingerprints"]):
         raise Blocked(["autorisation différente du marqueur"])
+    if reasons := previous_reasons(auth["phase"], remote.markers()):
+        raise Blocked(reasons)
     try:
         return ledger.Ledger(auth["ledger_path"], campaign=auth["campaign_id"], nonce=marker["nonce"],
                              cap=nano(auth["cap_usd"]), fingerprints=auth["fingerprints"])

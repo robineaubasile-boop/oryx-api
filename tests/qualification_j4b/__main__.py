@@ -6,15 +6,20 @@
     python -m tests.qualification_j4b rehearse <dossier> [phase]    phase complète avec réponses simulées
     python -m tests.qualification_j4b agreement <reponses.json>
     python -m tests.qualification_j4b reading <reponses_lecture.json> <cle_generations.json>   après la lecture à l'aveugle
-    python -m tests.qualification_j4b template <branche>    autorisation de requalification, à compléter par le fondateur
+    python -m tests.qualification_j4b reading-finale <export.json> <reponses_lecture.json> <cle_generations.json>
+    python -m tests.qualification_j4b bilan <livraison 1A> <relecture.json> <livraison 1B>   verdict de chaque fonction (phases finales)
+    python -m tests.qualification_j4b template <branche> [phase]   autorisation à compléter par le fondateur
     python -m tests.qualification_j4b recover <registre> <dossier> [phase]   relit un registre, sans aucun appel
-    python -m tests.qualification_j4b environment <reglages.json> <branches.json> <branche>
+    python -m tests.qualification_j4b environment <reglages.json> <branches.json> <branche> [environnement]
     python -m tests.qualification_j4b preflight | open | run <dossier>   mode réel : voir gate.py
     python -m tests.qualification_j4b repetition authorize | preflight | open | run <dossier>
                                                             mêmes étapes, réponses simulées, aucune clé
+    python -m tests.qualification_j4b repetition annotate <livraison 1A> | recover <registre> <dossier> <phase>
 
-Phases : pilot (terminée, par défaut) et requalification.
+Phases : pilot (par défaut) et requalification, terminées ; 1A et 1B, qualification finale. `rehearse <dossier> finale` enchaîne 1A,
+annotation simulée, scellement et 1B. Entre les deux : python -m tests.qualification_j4b.final.parcours.
 """
+import contextlib
 import json
 import os
 import shutil
@@ -26,11 +31,12 @@ from pathlib import Path
 
 from tests.qualification_j4b import corpus, gate, ledger, oracle, reachability, requalification, runner, scoring, sheets
 from tests.qualification_j4b.accompaniment import PILOT_NOTATION
+from tests.qualification_j4b.final import lot, parcours, phase_1a, phase_1b
 from tests.qualification_j4b.meter import MeteredClient, cost
 
 CONFIG = json.loads((corpus.HERE / "config.json").read_text(encoding="utf-8"))
 AUDIT = corpus.HERE / "audit"
-PILOT, REQUALIFICATION = "pilot", "requalification"
+PILOT, REQUALIFICATION, FINALE = "pilot", "requalification", "finale"
 
 
 def check() -> list:
@@ -81,10 +87,10 @@ def simulate(folder: Path, *, mode: str = "reference", cap_usd: float | None = N
     """Phase complète sur un vrai registre SQLite, avec réponses simulées. Aucun réseau."""
     phase = CONFIG["phases"][name]
     identity = {"campaign": "simulation", "nonce": uuid.uuid4().hex, "cap": gate.nano(cap_usd or phase["ceiling_usd"]),
-                "fingerprints": corpus.fingerprints()}
+                "fingerprints": corpus.fingerprints(name)}
     path = folder / "registre.sqlite"
     ledger.create(path, max_calls=phase["max_calls"], max_attempts=phase["max_attempts_per_call"], **identity)
-    send = _simulated(mode=mode, tokens=tokens)
+    send = _simulated(mode=mode, tokens=tokens, name=name)
     with ledger.Ledger(path, **identity) as book:
         return finish(folder, book, _client(book, send, phase), phase)
 
@@ -100,6 +106,8 @@ def _client(book, send, phase: dict = CONFIG["phases"][PILOT]):
 def finish(folder: Path, book, client, phase: dict) -> dict:
     if phase is CONFIG["phases"][REQUALIFICATION]:
         return _finish_requalification(folder, book, client, phase)
+    if phase.get("final"):
+        return _finish_final(folder, book, client, phase)
     records, stopped = runner.run_all(runner.pilot_jobs(phase), client)
     tuning, requests = corpus.load("evaluation", corpus.TUNING), corpus.load("personalization", corpus.TUNING)
     of = lambda kind, model: [r for r in records if (r["kind"], r["model"]) == (kind, model)]  # noqa: E731
@@ -135,6 +143,89 @@ def _finish_requalification(folder: Path, book, client, phase: dict) -> dict:
     return {"report": report, "export": export}
 
 
+def _finish_final(folder: Path, book, client, phase: dict) -> dict:
+    """1A ou 1B : résultats bruts d'abord, rapport ensuite. Un arrêt laisse des résultats partiels, jamais un verdict favorable."""
+    name = lot.PHASE_A if phase is CONFIG["phases"][lot.PHASE_A] else lot.PHASE_B
+    cases = [] if name == lot.PHASE_A else parcours.cases()
+    jobs = (phase_1a if name == lot.PHASE_A else phase_1b).jobs
+    records, stopped = runner.run_all(jobs(phase), client)
+    if stopped is None and book.unanswered():
+        # Un seul nouvel essai, à la fin, des seuls appels PERDUS : tout le reste est relu dans le registre, même une réponse
+        # invalide, jamais redemandée. S'il ne peut pas aboutir (plafond, essais), les pertes du premier tour restent des échecs.
+        again, blocked = runner.run_all(jobs(phase), client)
+        records = again if blocked is None else records
+    stopped = stopped or book.halted()
+    calls = book.export()
+    export = {"lot": phase["lot"], "phase": name, "cap": book.cap, "committed": book.committed(), "stopped": stopped, "complete": False,
+              "identity": book.identity, "calls": calls, "records": records}
+    write = lambda file, data: (folder / file).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")  # noqa: E731
+    write("export.json", export)  # avant tout calcul : une erreur du rapport ne perd rien
+    if name == lot.PHASE_A:
+        result = phase_1a.report(records, calls, phase, stopped=stopped)
+        extra = phase_1a.files(records, result)
+    else:
+        result = phase_1b.report(cases, records, phase_1b.effects(cases, records), phase, stopped=stopped)
+        result["costs"] = requalification.costs(calls, records)
+        extra = {"parcours.md": phase_1b.sheet(cases, records, result)}
+    report = {"notice": "Qualification finale. Chaque fonction a son verdict ; aucune moyenne ne compense un échec.", "phase": name, "stopped": stopped,
+              "committed_usd": book.committed() / ledger.NANO, "cap_usd": book.cap / ledger.NANO, **result}
+    export["complete"] = report["complete"]
+    write("export.json", export)
+    write("rapport.json", report)
+    for file, text in extra.items():
+        (folder / file).write_text(text, encoding="utf-8")
+    return {"report": report, "export": export}
+
+
+@contextlib.contextmanager
+def _journeys_in(folder: Path):
+    """Répétitions : attentes simulées, rangées hors du dépôt. Le mode réel ne lit que final/parcours/."""
+    real, parcours.SEALED = parcours.SEALED, Path(folder)
+    try:
+        yield
+    finally:
+        parcours.SEALED = real
+
+
+def annotate(delivery: Path) -> dict:
+    """Annotation, arbitrage et scellement SIMULÉS d'une campagne 1A simulée."""
+    with tempfile.TemporaryDirectory() as scratch:
+        for name in ("05_parcours.csv", "cle_parcours.json"):
+            shutil.copyfile(delivery / name, Path(scratch) / name)
+        parcours.simulate(Path(scratch))
+        return parcours.seal(delivery, Path(scratch))
+
+
+def rehearse_final(folder: Path) -> dict:
+    """1A, annotation, scellement, 1B : toute la chaîne, sans réseau. {phase: résultat}."""
+    with _journeys_in(folder / "parcours"):
+        for name in lot.PHASES:
+            (folder / name).mkdir(parents=True)
+        first = simulate(folder / lot.PHASE_A, name=lot.PHASE_A)
+        annotate(folder / lot.PHASE_A)
+        return {lot.PHASE_A: first, lot.PHASE_B: simulate(folder / lot.PHASE_B, name=lot.PHASE_B)}
+
+
+def balance(first: Path, reviewed: dict, second: Path) -> dict:
+    """Verdict de chaque fonction, recalculé depuis les exports. reviewed : {"evaluation": {...}, "parcours": {...}, "reponses": fiche, "cle": clé}."""
+    raw = (first / "export.json").read_bytes()
+    a, b = json.loads(raw), json.loads((second / "export.json").read_text(encoding="utf-8"))
+    if (a["phase"], b["phase"]) != lot.PHASES:
+        raise ValueError("livraisons des phases 1A puis 1B attendues")
+    source = parcours.verify()
+    if source["source"]["export_sha256"] != parcours._sha(raw) or b["identity"]["fingerprints"].get("parcours") != source["empreinte"]:
+        raise ValueError("phase 1B menée sur d'autres parcours que ceux de cette phase 1A")
+    one = phase_1a.report(a["records"], a["calls"], CONFIG["phases"][lot.PHASE_A], stopped=a["stopped"], reviewed=reviewed.get("evaluation"))
+    cases = parcours.cases()
+    two = phase_1b.report(cases, b["records"], phase_1b.effects(cases, b["records"]), CONFIG["phases"][lot.PHASE_B], stopped=b["stopped"],
+                          reviewed=reviewed.get("parcours"))
+    said = phase_1a.read(reviewed["reponses"], reviewed["cle"], a["records"])
+    functions = {**one["functions"], "generation": said["verdict"], **two["functions"]}
+    return {"functions": functions, "reserves": lot.reserves(), "non_concluant": {k: s["non_concluant"] for k, s in two["surfaces"].items() if s["non_concluant"]},
+            "generations_echouees": one["generation"]["failures"], "publication": one["publication"], "lecture": said,
+            "committed_usd": (a["committed"] + b["committed"]) / ledger.NANO}
+
+
 def recover(path: Path, folder: Path, name: str = PILOT) -> dict:
     """Résultats de tout ce qui a été payé, même après un arrêt brutal. Le registre archivé n'est pas modifié."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -147,7 +238,15 @@ def recover(path: Path, folder: Path, name: str = PILOT) -> dict:
             return finish(folder, book, _client(book, None, CONFIG["phases"][name]), CONFIG["phases"][name])
 
 
-def _simulated(*, mode: str = "reference", tokens: dict | None = None):
+SIMULATED_REPLY = ("Réponse simulée {0}.\n\nLe premier fait entraîne le second, donc le résultat dépend du délai qui les sépare ; ce lien simulé explique "
+                   "pourquoi un même chiffre peut avoir deux effets différents selon le moment choisi.")
+
+
+def _simulated(*, mode: str = "reference", tokens: dict | None = None, name: str = PILOT):
+    if name in lot.PHASES:
+        items = [i for part in lot.load() for i in part] if name == lot.PHASE_A else parcours.cases()
+        replies = {g["id"]: SIMULATED_REPLY.format(g["id"]) for g in lot.draft()["generation"]}
+        return oracle.Simulated(items, mode=mode, tokens=tokens or CONFIG["estimate_tokens_final"], replies=replies)
     items = corpus.load("evaluation", corpus.TUNING) + requalification.requests()  # aussi les demandes du pilote
     return oracle.Simulated(items, mode=mode, tokens=tokens or CONFIG["estimate_tokens"])
 
@@ -162,13 +261,25 @@ def _rehearsal_authorization(env: dict) -> None:
     Path(env[gate.AUTHORIZATION]).write_text(json.dumps(auth, ensure_ascii=False), encoding="utf-8")
 
 
+def _rehearsal_markers(env: dict) -> Path:
+    """Phases finales : une seule répétition par version du banc. Un banc corrigé après audit se répète donc à nouveau."""
+    return gate.REHEARSALS / f"finale-{corpus.fingerprints()['bench'][:12]}" if env.get(gate.PHASE) in lot.PHASES else gate.REHEARSALS
+
+
 def _campaign(command: str, rest: list, env: dict, *, rehearsal: bool) -> None:
     if rehearsal and command == "authorize":
         return _rehearsal_authorization(env)
     if rehearsal and env.get(gate.KEY) != "repetition-sans-cle":
         raise gate.Blocked(["une répétition ne reçoit jamais de vraie clé"])
+    if rehearsal and command == "annotate":
+        print("Attentes simulées scellées :", annotate(Path(rest[0]))["empreinte"])
+        return None
+    if rehearsal and command == "recover":
+        report = recover(Path(rest[0]), Path(rest[1]), _phase(rest[2:]))["report"]
+        print(f"Relu sans appel : {report['committed_usd']:.4f} $ fictifs ; arrêt : {report['stopped']}")
+        return None
     auth = gate.authorize(env, CONFIG, today=date.today())
-    problems = check()
+    problems = check() + gate.final_reasons(CONFIG, auth["phase"])
     if problems:
         raise gate.Blocked(problems)
     if command == "preflight":
@@ -182,7 +293,7 @@ def _campaign(command: str, rest: list, env: dict, *, rehearsal: bool) -> None:
     folder = Path(rest[0])
     with gate.resume(auth, remote) as book:
         folder.mkdir(parents=True, exist_ok=True)
-        send = _simulated() if rehearsal else gate.real_sender(env)
+        send = _simulated(name=auth["phase"]) if rehearsal else gate.real_sender(env)
         phase = CONFIG["phases"][auth["phase"]]
         result = finish(folder, book, _client(book, send, phase), phase)
     print(f"Dépense retenue : {result['report']['committed_usd']:.4f} $ ; arrêt : {result['report']['stopped']}")
@@ -191,6 +302,13 @@ def _campaign(command: str, rest: list, env: dict, *, rehearsal: bool) -> None:
 
 def measured_estimate(name: str) -> dict | None:
     """Coût attendu d'après les dépenses réelles du pilote, prompt allongé compris."""
+    if name in lot.PHASES:
+        paid, passes = CONFIG["measured_final"], CONFIG["phases"][name]["passes"]
+        (cases, asked), grown = lot.load(), 1 + paid["journey_percent"] / 100
+        lines = {"evaluation": len(cases) * passes * paid["evaluation_per_case"], "classification": len(asked) * passes * paid["classification_per_request"],
+                 "generation": len(lot.replies()) * paid["generation"]} if name == lot.PHASE_A else {
+                     "parcours": 2 * len(lot.draft()["journeys"]) * passes * paid["evaluation_per_case"] * grown}
+        return {**{k: round(v, 2) for k, v in lines.items()}, "total": round(sum(lines.values()), 2)}
     if name != REQUALIFICATION:
         return None
     phase, paid, asked = CONFIG["phases"][name], CONFIG["measured"], len(requalification.requests())
@@ -202,8 +320,11 @@ def measured_estimate(name: str) -> dict | None:
 
 def estimate(folder: Path, name: str = PILOT) -> dict:
     """Coût attendu (hypothèses de tokens) et somme des réservations maximales, sur les vrais prompts."""
-    calls = simulate(folder, cap_usd=10**5, name=name)["export"]["calls"]
-    steps, table = CONFIG["estimate_tokens"], {}
+    if name == lot.PHASE_B:  # sans parcours réels, sur des attentes simulées
+        calls = rehearse_final(folder)[name]["export"]["calls"]
+    else:
+        calls = simulate(folder, cap_usd=10**5, name=name)["export"]["calls"]
+    steps, table = CONFIG["estimate_tokens_final" if name in lot.PHASES else "estimate_tokens"], {}
     for row in calls:
         step = row["label"].split("/")[1]
         line = table.setdefault((step, row["model"]), [0, 0, 0])
@@ -234,6 +355,10 @@ def main(arguments: list, env: dict) -> int:
             freeze()
         elif command == "rehearse":
             Path(rest[0]).mkdir(parents=True, exist_ok=False)
+            if rest[1:] == [FINALE]:
+                for phase, done in rehearse_final(Path(rest[0])).items():
+                    print("SIMULATION", phase, done["report"]["functions"], f"{done['report']['committed_usd']:.2f} $ fictifs")
+                return 0
             result = simulate(Path(rest[0]), name=_phase(rest[1:]))["report"]
             print("SIMULATION :", {f"{part}/{m}": r["overall"] for part in ("evaluation", "personalization")
                                    for m, r in result[part].items()}, f"{result['committed_usd']:.2f} $ fictifs")
@@ -243,34 +368,41 @@ def main(arguments: list, env: dict) -> int:
         elif command == "reading":
             answers, key = (json.loads(Path(p).read_text(encoding="utf-8")) for p in rest)
             print(json.dumps(requalification.read(answers, key), ensure_ascii=False, indent=1))
+        elif command == "reading-finale":
+            export, answers, key = (json.loads(Path(p).read_text(encoding="utf-8")) for p in rest)
+            print(json.dumps(phase_1a.read(answers, key, export["records"]), ensure_ascii=False, indent=1))
+        elif command == "bilan":
+            print(json.dumps(balance(Path(rest[0]), json.loads(Path(rest[1]).read_text(encoding="utf-8")), Path(rest[2])), ensure_ascii=False, indent=1))
         elif command == "agreement":
             answers = json.loads(Path(rest[0]).read_text(encoding="utf-8"))
             print(json.dumps(sheets.agreement(answers["lot"], answers), ensure_ascii=False, indent=1))
         elif command == "template":
+            name = _phase(rest[1:] or [REQUALIFICATION])
             print(json.dumps(gate.template(
-                rest[0], campaign="requalification-1", ledger_path="/home/runner/work/_temp/j4b2/registre.sqlite",
-                phase=REQUALIFICATION, cap_usd=CONFIG["phases"][REQUALIFICATION]["ceiling_usd"]), ensure_ascii=False, indent=1))
+                rest[0], campaign=f"{'finale-' if name in lot.PHASES else ''}{name}-1", ledger_path="/home/runner/work/_temp/j4b2/registre.sqlite",
+                phase=name, cap_usd=CONFIG["phases"][name]["ceiling_usd"]), ensure_ascii=False, indent=1))
         elif command == "recover":
             report = recover(Path(rest[0]), Path(rest[1]), _phase(rest[2:]))["report"]
             print(f"Relu sans appel : {report['committed_usd']:.4f} $ retenus ; arrêt : {report['stopped']}")
         elif command == "environment":
             settings, policies = (json.loads(Path(p).read_text(encoding="utf-8")) for p in rest[:2])
-            reasons = gate.environment_reasons(settings, policies, rest[2])
+            reasons = gate.environment_reasons(settings, policies, *rest[2:4])
             if reasons:
                 raise gate.Blocked(reasons)
             print("Environnement protégé : approbation manuelle et branche unique.")
         elif command in ("preflight", "open", "run"):
             _campaign(command, rest, env, rehearsal=False)
-        elif command == "repetition" and rest and rest[0] in ("authorize", "preflight", "open", "run"):
-            real, gate.CAMPAIGNS = gate.CAMPAIGNS, gate.REHEARSALS
+        elif command == "repetition" and rest and rest[0] in ("authorize", "preflight", "open", "run", "annotate", "recover"):
+            real, gate.CAMPAIGNS = gate.CAMPAIGNS, _rehearsal_markers(env)
             try:
-                _campaign(rest[0], rest[1:], env, rehearsal=True)
+                with _journeys_in(Path(env.get("J4B_LEDGER", "absent")).parent / "parcours"):
+                    _campaign(rest[0], rest[1:], env, rehearsal=True)
             finally:
                 gate.CAMPAIGNS = real
         else:
             print(__doc__)
             return 2
-    except gate.Blocked as exc:
+    except (gate.Blocked, lot.SealError) as exc:
         print(exc)
         return 3
     return 0

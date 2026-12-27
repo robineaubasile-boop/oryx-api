@@ -1,16 +1,16 @@
 # J4-B3-A – Qualification finale des modèles IA : dossier de préparation
 
-26 décembre 2026, version 6 après scellement du corpus du fondateur : voir `docs/j4_b3/arbitrage/CONSOLIDATION.md`. Préparation hors ligne : aucun appel payant, aucun prompt, seuil, cas scellé
+27 décembre 2026, version 7 : le banc est branché, voir `docs/j4_b3_b_bench.md`. Corpus scellé par le fondateur : voir `docs/j4_b3/arbitrage/CONSOLIDATION.md`. Préparation hors ligne : aucun appel payant, aucun prompt, seuil, cas scellé
 ou code applicatif modifié. **Ne pas transmettre ce document à l'annotateur** : voir `docs/j4_b3/PROCEDURE.md`.
 
 ## 1. Conclusion
 
 Validé par le fondateur : les modèles candidats, le principe des parcours complets, et l'annotation à l'aveugle par une IA non candidate suivie d'un
-arbitrage humain. Le lot final est intact et n'a jamais été soumis à un modèle, mais **la qualification ne peut pas encore être lancée** :
+arbitrage humain. Le lot final est intact et n'a jamais été soumis à un modèle, mais **la qualification n'est pas autorisée** :
 
-1. le corpus est validé et scellé : `tests/qualification_j4b/final/scelle_corpus.json`, mais le banc ne le lit pas encore ;
+1. le corpus est validé et scellé : `tests/qualification_j4b/final/scelle_corpus.json`, et le banc de J4-B3-B le lit ;
 2. les attentes des parcours ne peuvent être fixées qu'après les réponses réelles ;
-3. le banc refuse volontairement d'exécuter le lot final : cette phase reste à construire, hors ligne.
+3. il manque l'audit indépendant du banc, la répétition sur GitHub Actions et l'autorisation du fondateur.
 
 Candidats : Sonnet 5.6 pour l'évaluation et les réponses, Haiku 5.5 pour les classificateurs. Plafond envisagé : **10 $** pour la première tranche.
 
@@ -190,7 +190,7 @@ Les quatre surfaces doivent réussir, sans rupture technique. Ces résultats ne 
 
 ## 6. Budget
 
-Tarifs officiels vérifiés le 26 décembre 2026, inchangés, en dollars par million de tokens (entrée / sortie) : Haiku 5.5 0,10 / 0,50 ; Sonnet 5.6 2 / 10 ;
+Tarifs officiels vérifiés le 26, puis le 27 décembre 2026, inchangés, en dollars par million de tokens (entrée / sortie) : Haiku 5.5 0,10 / 0,50 ; Sonnet 5.6 2 / 10 ;
 Opus 5.5 4 / 20. Supplément de 10 % pour le traitement aux États-Unis, inclus ci-dessous.
 
 | | Appels prévus | Maximum sans relance | Coût estimé |
@@ -230,16 +230,16 @@ Déjà dans le banc : coût maximal réservé avant chaque appel, arrêt avant d
 marqueur de campagne publié avant le premier appel, à usage unique ; relance GitHub refusée ; empreintes du corpus, des seuils, du banc et des prompts ;
 autorisation datée hors du dépôt et approbation manuelle ; répétition simulée obligatoire.
 
-À ajouter en J4-B3-B : phases 1A et 1B, chacune avec son budget et son marqueur, 10 $ au plus à elles deux ; 1B impossible sans parcours annotés et scellés ; clé dédiée dans un espace Console limité à 10 $, révoquée ensuite ; refus de démarrer
-si l'arbitrage n'est pas complet et scellé ; tranche 2 impossible sans verdict FAIL de la tranche 1.
+Ajoutées en J4-B3-B : phases 1A et 1B, chacune avec son budget et son marqueur, 10 $ au plus à elles deux ; 1B impossible sans parcours annotés, arbitrés et scellés ; espace Console limité à 10 $ exigé par
+l'autorisation. La tranche 2 n'existe pas dans le banc : elle demanderait un nouveau développement et une nouvelle autorisation.
 
 ## 7. Blocages
 
 | | Blocage | Qui | Avant |
 |---|---|---|---|
-| 1 | Phases 1A et 1B, contrôle des parcours dans le moteur : absents du banc et du workflow | J4-B3-B, hors ligne | Répétition |
-| 2 | Budgets des phases précédentes épuisés : nouvelle clé et nouvelle autorisation | Fondateur | Lancement |
-| 3 | Durée : le job s'arrête à 300 minutes, soit environ 80 secondes par appel d’évaluation en tranche 1A. Durée réelle des évaluateurs non retrouvée | J4-B3-B | Lancement |
+| 1 | Levé hors ligne : phases 1A et 1B, contrôle des parcours dans le moteur. Reste l'audit indépendant | Auditeur | Répétition |
+| 2 | Environnement GitHub `j4b3-finale`, nouvelle clé dans un espace limité à 10 $, nouvelle autorisation | Fondateur | Lancement |
+| 3 | Levé : l'étape payante du n°185 a duré 14 minutes pour 184 appels. Tranche 1A estimée à moins d'une heure, pour 300 minutes | – | – |
 
 Points non bloquants : le diagnostic final de J4-B2 et la fiche de lecture remplie ne sont pas versionnés, et les fichiers du n°189 expirent le 25 mars 2027.
 Les chiffres de qualité du n°185 viennent du rapport versionné.
@@ -248,7 +248,7 @@ Les chiffres de qualité du n°185 viennent du rapport versionné.
 
 1. Fait : annotation par ChatGPT en deux envois scellés, comparaison, arbitrage du fondateur, corpus consolidé.
 2. Fait : validation des réponses et des parcours, scellement définitif du corpus le 27 décembre 2026.
-3. J4-B3-B, hors ligne : phases 1A et 1B, répétition simulée, audit indépendant.
+3. Fait, hors ligne : J4-B3-B, phases 1A et 1B, répétition simulée. Reste l'audit indépendant.
 4. Autorisation distincte du fondateur, puis tranche 1A, annotation des parcours, tranche 1B.
 
-**Arrêt ici**, avant J4-B3-B, soumis à la validation du fondateur. Aucune exécution réelle n'est autorisée par ce dossier.
+**Arrêt ici**, après J4-B3-B, soumis à la validation du fondateur. Aucune exécution réelle n'est autorisée par ce dossier.

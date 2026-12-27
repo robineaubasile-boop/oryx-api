@@ -97,7 +97,7 @@ def jobs(phase: dict) -> list:
 # Mesures du plan, chacune à part
 # --------------------------------------------------------------------------
 
-def _facts(item: dict, record: dict) -> dict:
+def _facts(item: dict, record: dict, plan: dict) -> dict:
     """Constats d'une demande, un passage. Classification refusée : faux partout où la mesure s'applique."""
     score = scoring.score_personalization(item, record)["support"]
     if score is None:
@@ -106,24 +106,24 @@ def _facts(item: dict, record: dict) -> dict:
     plans = json.loads(record["outputs"]["support"])["segments"] if usable else []
     used = accompaniment._scopes(plans, "relevant_safe_assumptions")
     ref = item["reference"]["support"]
-    if name in PLAN["neighbours"]["expected"]:
+    if name in plan["neighbours"]["expected"]:
         facts["neighbours_expected"] = usable and accompaniment._touches(used, ref["assumptions"]["required_any"])
         target = json.loads(record["outputs"]["focus"])["target"] if usable else None
         subject = {t.split("@")[0] for t in target["capability_tokens"]} if target else set()
         facts["through"] = None if not facts["neighbours_expected"] else (
             "subject" if subject & set(ref["assumptions"]["required_any"]) else "neighbour")
-    if name in PLAN["neighbours"]["to_leave"]:
+    if name in plan["neighbours"]["to_leave"]:
         facts["neighbours_left"] = usable and used <= set(ref["assumptions"]["allowed"])
     if item["profile"] != "neutre":
         known = accompaniment.in_application(corpus.profiles()[item["profile"]])
-        twice = {c for plan in plans for c in accompaniment.listed_twice([plan])}
-        kind = "justified" if name in PLAN["duplicates"]["justified"] else (
-            "tolerated" if name in PLAN["duplicates"]["tolerated"] else None)
+        twice = {c for p in plans for c in accompaniment.listed_twice([p])}
+        kind = "justified" if name in plan["duplicates"]["justified"] else (
+            "tolerated" if name in plan["duplicates"]["tolerated"] else None)
         facts["twice"] = {c: kind or ("unjustified" if c in known else "justified") for c in sorted(twice)}
         facts["no_unjustified_duplicate"] = usable and "unjustified" not in facts["twice"].values()
     form = KINDS.get(ref["segments"][0]["forms"][0], "other_forms")
     facts[form] = usable and "unsuited_form" not in score["findings"]
-    if name in PLAN["full_explanation"]:
+    if name in plan["full_explanation"]:
         facts["full_explanation"] = facts[form] and "explanation_missing" not in score["findings"]
     return facts
 
@@ -132,11 +132,11 @@ MEASURES = ("neighbours_expected", "neighbours_left", "no_unjustified_duplicate"
             "full_explanation")
 
 
-def measures(items: list, records: list) -> dict:
-    """{mesure: taux, et réussites par cas}. Les passages d'un même cas ne sont pas indépendants : l'intervalle
+def measures(items: list, records: list, plan: dict = PLAN) -> dict:
+    """plan : cas de chaque mesure. {mesure: taux, et réussites par cas}. Les passages d'un même cas ne sont pas indépendants : l'intervalle
     publié avec plusieurs passages paraît plus étroit qu'il ne l'est."""
     by_id = {i["id"]: i for i in items}
-    rows = [(r, _facts(by_id[r["id"]], r)) for r in records if r["id"] in by_id]
+    rows = [(r, _facts(by_id[r["id"]], r, plan)) for r in records if r["id"] in by_id]
     found = {}
     for name in MEASURES:
         cases = defaultdict(list)
@@ -202,7 +202,7 @@ def costs(calls: list, records: list) -> dict:
 # Rapport
 # --------------------------------------------------------------------------
 
-def _verdicts(found: dict) -> dict:
+def verdicts(found: dict) -> dict:
     limits = PLAN["thresholds"]
     return {k: "INCOMPLETE" if not found[k]["total"] else "PASS" if found[k]["rate"] >= limits[k] else "FAIL"
             for k in MEASURES if k in limits}
@@ -223,7 +223,7 @@ def report(records: list, calls: list, phase: dict) -> dict:
         criteria = scoring.report_personalization(items, mine, passes=passes)
         criteria["overall"] = f"INDICATIF ({criteria['overall']})"
         result[model] = {"passes": passes, "criteria": criteria, "measures": found,
-                         "verdicts": _verdicts(found) if criteria["complete"] else dict.fromkeys(_verdicts(found), "INCOMPLETE"),
+                         "verdicts": verdicts(found) if criteria["complete"] else dict.fromkeys(verdicts(found), "INCOMPLETE"),
                          "same_requests_as_pilot": measures(pilot, mine), "stability": stability(items, mine, passes)}
     replies = [r for r in records if r["kind"] == "generation"]
     return {"personalization": {m: r.pop("criteria") for m, r in result.items()}, "requalification": result,

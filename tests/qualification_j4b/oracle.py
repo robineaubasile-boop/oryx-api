@@ -151,15 +151,16 @@ WRONG = {"competency": "C12", "polarity": "supportive", "local_stage": ["applica
 class Simulated:
     """Fonction d'envoi factice : `send(**kwargs)` comme messages.create."""
 
-    def __init__(self, items: list, *, mode: str = "reference", tokens: dict | None = None):
+    def __init__(self, items: list, *, mode: str = "reference", tokens: dict | None = None, replies: dict | None = None):
+        self._replies = replies or {}  # {cas: réponse simulée}
         self._items, self._mode, self._tokens, self.calls, self.meter = {i["id"]: i for i in items}, mode, tokens, 0, None
 
     def _observations(self, case):
         return {"always_credit": [WRONG], "never_credit": []}.get(self._mode, case["reference"]["preferred"])
 
-    def _answer(self, item, step, user):
+    def _answer(self, item, step, user, case_id):
         if step == "generation":
-            return "Réponse simulée."
+            return self._replies.get(case_id, "Réponse simulée.")
         if self._mode == "not_json":
             return "```json\n{}\n```"
         if step in ("d1b", "d1d"):
@@ -172,6 +173,6 @@ class Simulated:
         self.calls += 1
         case_id, step, _ = self.meter._label.split("/")
         used = (self._tokens or {}).get(step, (1000, 500))
-        text = self._answer(self._items.get(case_id), step, kw["messages"][0]["content"])
+        text = self._answer(self._items.get(case_id), step, kw["messages"][0]["content"], case_id)
         return SimpleNamespace(stop_reason="end_turn", model=kw["model"], content=[SimpleNamespace(type="text", text=text)],
                                usage=SimpleNamespace(input_tokens=used[0], output_tokens=used[1]))

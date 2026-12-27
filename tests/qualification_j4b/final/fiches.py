@@ -215,13 +215,17 @@ def _quoted(text: str) -> str:
     return "> " + text.replace("\n", "\n> ")
 
 
+def _positions(context: dict) -> str:
+    theses = {t["ticker"]: t["text"] for t in context["theses"]}
+    return "\n".join(f"> - {p['name']} ({p['sector']}), {p['value']} {p['currency']}, {p['weight_percent']} % : « {theses.get(p['ticker'], 'sans thèse')} »"
+                     for p in context["positions"])
+
+
 def _evaluation_case(code: str, case: dict) -> str:
     lines, context = [f"## {code}", f"Surface : {SURFACES[case['surface']]}", "**Ce que l'utilisateur voit**", _quoted(case["stimulus"]["visible_content"])], case["stimulus"].get(
         "portfolio_context")
     if context:
-        theses = {t["ticker"]: t["text"] for t in context["theses"]}
-        lines.append("\n".join(f"> - {p['name']} ({p['sector']}), {p['value']} {p['currency']}, {p['weight_percent']} % : « {theses.get(p['ticker'], 'sans thèse')} »"
-                               for p in context["positions"]))
+        lines.append(_positions(context))
     shown = set()
     for n, c in enumerate(case["contributions"], 1):
         for s in c["supports"]:
@@ -278,20 +282,26 @@ def copied_passage(plan: dict, journey: dict, replies: dict) -> tuple | None:
     return None
 
 
-def journey_sheet(replies: dict) -> dict:
+def journey_sheet(replies: dict, *, partial: bool = False) -> dict:
     """Fiche des parcours, une fois les réponses produites et AVANT tout appel d'évaluation. replies : {demande de réponse: texte}.
 
     Deux messages par surface : celui écrit d'avance, après la réponse qui le précède ; et un passage de raisonnement d'une réponse
-    complète, choisi par copied_passage et recopié caractère pour caractère. L'annotateur n'est pas prévenu qu'il s'agit d'une copie."""
+    complète, choisi par copied_passage et recopié caractère pour caractère. L'annotateur n'est pas prévenu qu'il s'agit d'une copie.
+    partial : une réponse manquante rend son message non concluant, au lieu de bloquer les autres surfaces."""
     plan = draft()
     requests = {q["id"]: q for q in corpus.load("personalization", corpus.FINAL, offline_control=True)}
     asked = {g["id"]: requests[g["request"]]["message"] for g in plan["generation"]}
+    facts = next(c for c in corpus.load("evaluation", corpus.FINAL, offline_control=True) if c["id"] == plan["contexts"]["portfolio"])
+    seen = f"**Portefeuille affiché**\n\n{_positions(facts['stimulus']['portfolio_context'])}\n\n"  # l'évaluateur le reçoit aussi
     shown, missing = {}, []
     for p in plan["journeys"]:
         copied = copied_passage(plan, p, replies)
         missing += [] if copied else [f"{p['id']}-copie"]
         for kind, source, passage in (("propre", p["generation"], None), *([("copie", *copied)] if copied else [])):
             reply = replies[source].strip()
+            if not reply and partial:
+                missing.append(f"{p['id']}-{kind}")
+                continue
             if not reply:
                 raise AnswerError(f"{source} : réponse vide, parcours impossible")
             said = p["own_contribution"] if kind == "propre" else passage
@@ -299,7 +309,7 @@ def journey_sheet(replies: dict) -> dict:
     codes = _coded("M", list(shown))
     blocks = [(code, shown[key]) for key, code in sorted(codes.items(), key=lambda kv: kv[1])]
     return {"05_parcours.md": "\n".join([EVALUATION_INTRO, JOURNEY_INTRO, *(
-                f"## {code}\n\nSurface : {SURFACES[surface]}\n\n**Demande**\n\n{_quoted(message)}\n\n**Réponse affichée**\n\n{_quoted(reply)}\n\n"
+                f"## {code}\n\nSurface : {SURFACES[surface]}\n\n{seen if surface == 'portfolio' else ''}**Demande**\n\n{_quoted(message)}\n\n**Réponse affichée**\n\n{_quoted(reply)}\n\n"
                 f"**Message suivant de l'utilisateur**\n\n{_quoted(said)}\n" for code, (surface, message, reply, said) in blocks)]),
             "05_parcours.csv": _csv(EVALUATION, [{"code": c, "lecture": "A", "role": "primary"} for c, _ in blocks]),
             "cle_parcours.json": json.dumps({**{c: k for k, c in codes.items()}, **({"non_concluants": missing} if missing else {})}, ensure_ascii=False, indent=1) + "\n"}

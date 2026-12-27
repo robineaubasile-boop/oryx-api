@@ -123,6 +123,7 @@ class Ledger:
             if row is None or row[:3] != (campaign, nonce, cap) or json.loads(row[3]) != fingerprints:
                 raise LedgerError("registre d'une autre campagne, d'un autre plafond ou d'un autre corpus")
             self.cap, self.max_calls, self.max_attempts = cap, row[4], row[5]
+            self.identity = {"campaign": campaign, "nonce": nonce, "fingerprints": fingerprints}
             # Verrou tenu : une réservation encore ouverte vient d'un processus mort. Comptée au maximum.
             self._db.execute("UPDATE calls SET status='lost', detail='interrompu' WHERE status='reserved'")
         except BaseException as exc:
@@ -152,6 +153,15 @@ class Ledger:
     def lost(self, key: str) -> list:
         """Motifs des essais perdus de cet appel, dans l'ordre."""
         return [d for d, in self._db.execute("SELECT detail FROM calls WHERE key=? AND status='lost' ORDER BY id", (key,))]
+
+    def halted(self) -> str | None:
+        """Motif d'arrêt définitif, s'il y en a un."""
+        row = self._db.execute("SELECT reason FROM halts ORDER BY id LIMIT 1").fetchone()
+        return None if row is None else row[0]
+
+    def unanswered(self) -> int:
+        """Appels perdus qu'aucun essai suivant n'a réglés."""
+        return self._db.execute("SELECT COUNT(DISTINCT key) FROM calls WHERE key NOT IN (SELECT key FROM calls WHERE status='settled')").fetchone()[0]
 
     def reserve(self, *, key: str, label: str, model: str, amount: int) -> int:
         if type(amount) is not int or amount <= 0:

@@ -66,7 +66,7 @@ def run_evaluation(case: dict, model: str, meter, *, passage: int = 1) -> dict:
         record["observations"] = build_final_result(candidates, mappings)["observations"]
     except EvaluationOutputInvalid:
         record["status"] = f"invalid_{step}"
-    except (ProviderError, ProviderTimeout, AttemptsSpent):
+    except (ProviderError, ProviderTimeout, AttemptsSpent, ConnectionError):  # ConnectionError : perte relue par recover
         record["status"] = f"provider_{step}"
     return record
 
@@ -144,16 +144,16 @@ def run_personalization(item: dict, model: str, meter, *, passage: int = 1, prof
 # Génération (pilote) : consignes issues des ANNOTATIONS, pour juger la seule réponse
 # --------------------------------------------------------------------------
 
-def generation_prompt(item: dict, request: dict, guidance) -> tuple:
-    """(système, message) d'une surface. Sans protocole de tâche (capture inactive en production)."""
+def generation_prompt(item: dict, request: dict, guidance, *, data: dict | None = None, facts: dict | None = None) -> tuple:
+    """(système, message) d'une surface. data, facts : entreprise ou portefeuille affiché ; à défaut, ceux du lot de réglage. Sans protocole de tâche (capture inactive en production)."""
     message, surface = request["message"], item["surface"]
     if surface == "decryptage":
-        data = {"name": "Marvane", "sector": "Location d'équipement", "currency": "EUR", "operating_margin": 11.0,
-                "revenue_growth": 4.0}
+        data = data or {"name": "Marvane", "sector": "Location d'équipement", "currency": "EUR", "operating_margin": 11.0,
+                        "revenue_growth": 4.0}
         return dguid.guided_prompt(build_system_prompt(data, None), guidance), build_user_message(message, "")
     if surface == "portfolio":
         chosen = portfolio_surface()
-        facts = next(c for c in corpus.load("evaluation", corpus.TUNING) if c["surface"] == surface)["stimulus"][
+        facts = facts or next(c for c in corpus.load("evaluation", corpus.TUNING) if c["surface"] == surface)["stimulus"][
             "portfolio_context"]
         facts = {**facts, "read_at": datetime(2026, 12, 24, 9, 0, tzinfo=timezone.utc).isoformat()}
         user = chosen.build_user(message, "", json.dumps(facts, ensure_ascii=False))
@@ -163,15 +163,16 @@ def generation_prompt(item: dict, request: dict, guidance) -> tuple:
     return dguid.guided_prompt(chosen.build_system(None, "debutant"), guidance, chosen.articulation), user
 
 
-def run_generation(item: dict, request: dict, guidance, model: str, meter, *, arm: str | None = None) -> dict:
+def run_generation(item: dict, request: dict, guidance, model: str, meter, *, arm: str | None = None, draft: int = 1,
+                   data: dict | None = None, facts: dict | None = None) -> dict:
     """arm : provenance des consignes (requalification). Dans l'étiquette, donc dans l'identité de l'appel : deux
-    consignes identiques donnent bien deux réponses."""
-    record = {"kind": "generation", "id": item["id"], "model": model, "pass": 1, "status": "ok", "text": None}
+    consignes identiques donnent bien deux réponses. draft : numéro de la réponse à une même demande (lot final)."""
+    record = {"kind": "generation", "id": item["id"], "model": model, "pass": draft, "status": "ok", "text": None}
     if arm is not None:
         record.update(arm=arm, guided=guidance is not None)
     limit = meter._limits["generation"]
-    system, user = generation_prompt(item, request, guidance)
-    meter.at(f"{item['id'] if arm is None else item['id'] + '-' + arm}/generation/1", "generation")
+    system, user = generation_prompt(item, request, guidance, data=data, facts=facts)
+    meter.at(f"{item['id'] if arm is None else item['id'] + '-' + arm}/generation/{draft}", "generation")
     try:
         reply = _transport(meter).create_message(model=model, system=system, user=user, max_tokens=limit["max_tokens"],
                                                  timeout_s=limit["timeout_s"])
