@@ -1,6 +1,6 @@
 # Consolidation du corpus final après arbitrage
 
-27 décembre 2026, version 3 après arbitrage des deux cas neufs. **Projet : ni scellé, ni exécuté.** Aucun appel payant. Le corpus initial, les prompts, les seuils, le référentiel et le moteur n'ont pas changé.
+27 décembre 2026, version 4. **Corpus scellé, jamais exécuté** (partie 6). Aucun appel payant. Le corpus initial, les prompts, les seuils, le référentiel et le moteur n'ont pas changé.
 
 **Réserve maintenue.** GPT-6.3 Astra Moyen a fourni une **seconde lecture à l'isolement non établi**. La relecture et la validation par le fondateur, assisté de ChatGPT,
 ne constituent pas une double annotation humaine indépendante. Texte complet : `../reponses/RESERVES.md`.
@@ -10,7 +10,7 @@ ne constituent pas une double annotation humaine indépendante. Texte complet : 
 - Les 16 questions sont traitées : sur 120 lignes de désaccord, 19 élargissent le corpus, 1 le corrige et 100 le maintiennent. Les 28 accords sensibles sont validés sans changement.
 - 32 champs changent, sur 19 cas initiaux : 7 d'évaluation et 12 demandes. Deux demandes neuves s'ajoutent, `F-Q-49` et `F-Q-50` : le lot compte 40 cas et 50 demandes. Aucun texte, profil ou étiquette ne change.
 - P1 à P6 sont décidés et appliqués (partie 3).
-- **Restent à valider avant le scellement : les cas de réponses et de parcours.**
+- Les cas de réponses et de parcours sont validés, avec les messages rédigés par le fondateur.
 
 ## 2. Annotations modifiées
 
@@ -121,26 +121,30 @@ Aucun modèle n'a jamais été évalué sur ce lot : les campagnes passées util
 | Cas neufs : contrats, absence de reprise des lots et des prompts | Conforme |
 | Écart de deux stades sur la compétence secondaire | Toujours éliminatoire |
 
-## 6. Empreintes
+## 6. Scellement définitif
 
-SHA-256 des fichiers de `tests/qualification_j4b/final/consolide/`. Les deux cas neufs y sont intégrés.
+**Corpus scellé le 27 décembre 2026 à 08:31:54 UTC**, après validation du fondateur. Manifeste : `tests/qualification_j4b/final/scelle_corpus.json`.
+Empreinte d'ensemble : `8f66dc7bf78c6cf982921babc05b0594884c935c068f7a0325c1b1165e4ed70d`.
 
-| Version | Fichier | SHA-256 |
-|---|---|---|
-| Initiale | `evaluation_final.json` | `5badd9dbc8d2a5e577a7b58f17e37dd79a5ae15b2608c6edf930eade2e113894` |
-| Initiale | `personalization_final.json` | `e2a482c9cfcbadf331cfca389b57898bb3167cb66caed4b0028020402a20c3fd` |
-| Consolidée | `evaluation_final.json` | `969859adcc8226ba50ba571f538a48ad353f110af9b31187a62dff5978c4a827` |
-| Consolidée | `personalization_final.json` | `90f7838975fa6596005ccc39d74fcfe97249e0632134af5a991280fa5d435cf5` |
-| Consolidée | `modifications.json` | `d96de173e8ef0b41394971c5d0a4474f8a7c3a73613dcf6b7a09639414c1a9bb` |
-| Annotation proposée | `../cas_neutres.json` | `31a7cc23e1d7195aff992f525a1992df31992ebd608c20683bf1b09ec9d4168c` |
-| Projet | `../projet_cas.json` | `0c83f5989c7d912ca6823847bc8d4cf9154798d6a46774fc93478bdc08422c73` |
+| Fichier scellé | SHA-256 |
+|---|---|
+| `final/consolide/evaluation_final.json` | `969859adcc8226ba50ba571f538a48ad353f110af9b31187a62dff5978c4a827` |
+| `final/consolide/personalization_final.json` | `90f7838975fa6596005ccc39d74fcfe97249e0632134af5a991280fa5d435cf5` |
+| `final/cas_reponses_parcours.json` | `9c3eb30fd7629affaa10cf64e0114d9a1b3893543bb2b5a4c4a8975df55afffa` |
+| `corpus/profiles.json` | `21659a57da90a8350ca6ae7e45b20c052306ab179fd1838fe73cf03eea51d919` |
+| `criteria.json` | `d10ec848dda654f138f9cc13f518579f00b6da614b888e0351cf6317f1d3bc80` |
 
-Le corpus scellé de référence du banc reste l'initial. Le banc n'utilisera la version consolidée qu'après votre validation et le scellement définitif.
+Le manifeste fige aussi les preuves : arbitrages, annotations proposées, scellés des réponses, attestations et réserves. Contrôle :
+
+```bash
+python -m tests.qualification_j4b.final.scellement verifier
+```
+
+Le corpus initial et son manifeste restent en place et intacts. Le banc ne lit pas encore la version scellée : ce branchement relève de J4-B3-B.
 
 ## 7. Avant la qualification réelle
 
-1. Fait : seconde annotation, comparaison et arbitrage des deux cas neufs.
-2. Relecture des cas de réponses et de parcours : `docs/j4_b3/relecture/CAS_REPONSES_PARCOURS.md`.
-3. Validation d'ensemble, puis scellement définitif. Plus aucune modification ensuite.
-4. J4-B3-B, hors ligne : phases 1A et 1B dans le banc, lecture du corpus consolidé, budgets, répétition simulée, audit indépendant.
-5. Clé dédiée et autorisation distincte du fondateur, plafond de 10 $ ; puis tranche 1A, annotation des parcours et tranche 1B.
+1. Fait : annotations, arbitrages, validation des réponses et des parcours, scellement.
+2. Accord du fondateur pour J4-B3-B.
+3. J4-B3-B, hors ligne : phases 1A et 1B dans le banc, lecture du corpus consolidé, budgets, répétition simulée, audit indépendant.
+4. Clé dédiée et autorisation distincte du fondateur, plafond de 10 $ ; puis tranche 1A, annotation des parcours et tranche 1B.

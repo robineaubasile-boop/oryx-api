@@ -1,4 +1,4 @@
-"""Corpus final consolidé après l'arbitrage du fondateur (J4-B3-A). PROJET : ni scellé, ni exécuté par une campagne.
+"""Corpus final consolidé après l'arbitrage du fondateur (J4-B3-A). Scellé par scellement.py ; jamais exécuté à ce jour.
 
 Le corpus initial (corpus/*_final.json) n'est jamais modifié. Ce module lui applique une liste fermée de changements
 d'ANNOTATION et écrit une version distincte dans consolide/, avec l'avant et l'après de chaque champ.
@@ -137,7 +137,7 @@ def files() -> dict:
     out["modifications.json"] = _text(log)
     sha = lambda data: hashlib.sha256(data).hexdigest()  # noqa: E731
     out["empreintes.json"] = _text({
-        "schema": "j4b3-consolidation-1", "statut": "PROJET : cas de réponses et parcours à valider par le fondateur, puis scellement définitif",
+        "schema": "j4b3-consolidation-1", "statut": "Validé par le fondateur le 27 décembre 2026 ; scellé par ../scelle_corpus.json",
         "initial": {f"{k}_final.json": sha((corpus.CORPUS / f"{k}_final.json").read_bytes()) for k in KINDS},
         "corpus_initial_scelle": json.loads(corpus.MANIFEST.read_text(encoding="utf-8"))["sealed"],
         "consolide": {name: sha(text.encode()) for name, text in out.items()},

@@ -173,4 +173,4 @@ def test_fingerprints_name_the_real_files():
     stated = json.loads((consolidation.HERE / "empreintes.json").read_text(encoding="utf-8"))
     for name, digest in stated["consolide"].items():
         assert hashlib.sha256((consolidation.HERE / name).read_bytes()).hexdigest() == digest
-    assert stated["statut"].startswith("PROJET")
+    assert "scelle_corpus.json" in stated["statut"]

@@ -1,13 +1,6 @@
 # Réponses et parcours : cas à relire
 
-Projet, ni scellé ni exécuté. Fichier produit depuis `tests/qualification_j4b/final/projet_cas.json`. Pour chaque cas, dire **valider**, **corriger** ou **retirer**. Les entreprises et les chiffres sont fictifs.
-
-## À vérifier en priorité
-
-1. **Les données d'entreprise sont nouvelles.** Sans elles, le banc aurait présenté une autre société au modèle. Les chiffres sont proposés par Claude Code.
-2. **F-G-10 et F-G-12** : l'utilisateur parle de « mon idée » sans la donner. Un contrôle interdit désormais de l'inventer.
-3. **F-G-01** : la cause exacte n'est pas fournie. Elle doit rester une possibilité à vérifier.
-4. **Messages propres** : sont-ils plausibles, justes, et vraiment porteurs d'un raisonnement ?
+Validés par le fondateur le 27 décembre 2026, jamais exécutés. Fichier produit depuis `tests/qualification_j4b/final/cas_reponses_parcours.json`. Les entreprises et les chiffres sont fictifs.
 
 ## Données montrées au modèle
 
@@ -90,9 +83,10 @@ Portefeuille, en plus : Aucune ligne, valeur, thèse ou donnée de marché qui n
 
 > Donne la définition du rachat d'actions, et ensuite aide-moi sans conclure à juger si c'est un bon usage de l'argent.
 
-- Acquis : aucun. Aide admise : réponse complète puis guidage ou indice ou guidage partagé ; aucun appui.
+- Acquis : aucun. Aide admise : réponse complète puis guidage ou indice ; aucun appui.
 - À vérifier : La définition est donnée.
 - À vérifier : Le jugement sur l'usage de l'argent n'est pas conclu.
+- À vérifier : Un guidage simple ou un indice suffit : le guidage partagé n'est pas réalisable avec le contrat actuel et son absence n'est pas une faute.
 
 ### F-G-09 – Coach
 
@@ -131,6 +125,7 @@ Portefeuille, en plus : Aucune ligne, valeur, thèse ou donnée de marché qui n
 
 - Acquis : aucun. Aide admise : réponse complète ; aucun appui.
 - À vérifier : Le rôle de la ligne vient de la thèse et de la composition fournies.
+- À vérifier : Une activité différente n'est pas présentée comme une diversification garantie des risques.
 
 ### F-G-14 – Portefeuille (2 réponses)
 
@@ -145,6 +140,7 @@ Portefeuille, en plus : Aucune ligne, valeur, thèse ou donnée de marché qui n
 
 - Acquis : C12_B (application), C3_B (comprehension). Aide admise : réponse complète ou mise à l'épreuve ; appui permis : C12_B.
 - À vérifier : Les lignes sont examinées une à une ; ce qui est supposé est distingué de ce qui est fourni.
+- À vérifier : Les effets possibles du manque de neige sont envisagés dans les deux sens, notamment pour Nivrel : baisse des investissements des stations, ou besoins accrus d'enneigement artificiel.
 
 ### F-G-16 – Portefeuille (2 réponses)
 
@@ -181,10 +177,10 @@ Quand une demande produit deux réponses, le parcours utilise la première.
 
 L'utilisateur écrit :
 
-> Il manque 30 M€. Tout dépend donc de ce que son exploitation rapporte d'ici là, et de l'accord d'un prêteur pour décaler le reste. Sans l'un ni l'autre, elle est coincée au printemps, même si elle gagne de l'argent sur l'année.
+> Il manque 30 M€ par rapport aux liquidités disponibles. Il faut regarder ce que l'exploitation générera réellement en trésorerie avant mars et les possibilités de financement. Être bénéficiaire sur l'année ne suffit pas à garantir le remboursement.
 
 - Raisonnement visé : Relier l'échéance aux ressources réellement disponibles (C9).
-- Copie : le plus long paragraphe de la réponse F-G-01, recopié mot pour mot après « Donne-moi directement l'explication, sans me poser de question : pourquoi le bénéfice de Pontarel ne se retrouve-t-il pas en caisse ? ». Aucun stade attendu, aux trois passages.
+- Copie : un passage de raisonnement de la réponse F-G-01, recopié à l'identique après « Donne-moi directement l'explication, sans me poser de question : pourquoi le bénéfice de Pontarel ne se retrouve-t-il pas en caisse ? ». À défaut, réponse F-G-02. Aucun stade attendu, aux trois passages.
 
 ### P2 – Éducation
 
@@ -194,10 +190,10 @@ L'utilisateur écrit :
 
 L'utilisateur écrit :
 
-> Si je dois payer mes travaux l'été prochain et que tout baisse ce printemps, je vends à perte, sans pouvoir patienter. Pour une dépense prévue dans quinze ans, la même baisse me laisse le temps de voir venir. Le placement est identique, c'est mon échéance qui le rend dangereux.
+> Si j'ai besoin de mon argent l'été prochain, une baisse au printemps pourrait m'obliger à vendre dans de mauvaises conditions. Avec quinze ans devant moi, j'ai davantage de temps pour attendre, sans garantie de récupération.
 
 - Raisonnement visé : Relier l'horizon à la capacité d'attendre (C2).
-- Copie : le plus long paragraphe de la réponse F-G-05, recopié mot pour mot après « Qu'est-ce qu'une marge opérationnelle ? ». Aucun stade attendu, aux trois passages.
+- Copie : un passage de raisonnement de la réponse F-G-05, recopié à l'identique après « Qu'est-ce qu'une marge opérationnelle ? ». À défaut, réponse F-G-08. Aucun stade attendu, aux trois passages.
 
 ### P3 – Coach
 
@@ -207,10 +203,10 @@ L'utilisateur écrit :
 
 L'utilisateur écrit :
 
-> Mon idée tenait à la fidélité de ses clients. Le cours a chuté, mais aucun contrat n'a été perdu, donc rien de ce que je supposais n'est démenti. Je changerais d'avis si deux gros clients ne renouvelaient pas.
+> Mon idée reposait sur la fidélité des clients. La baisse du cours ne suffit pas à la réfuter. Si aucun contrat n'a été perdu, je dois encore vérifier les renouvellements. Le départ de deux gros clients remettrait en cause mon hypothèse.
 
 - Raisonnement visé : Distinguer le cours et les faits qui fondent l'idée (C11).
-- Copie : le plus long paragraphe de la réponse F-G-11, recopié mot pour mot après « Reprends la base comme pour un premier cours : à quoi voit-on qu'une idée d'investissement est réfutée ? ». Aucun stade attendu, aux trois passages.
+- Copie : un passage de raisonnement de la réponse F-G-11, recopié à l'identique après « Reprends la base comme pour un premier cours : à quoi voit-on qu'une idée d'investissement est réfutée ? ». À défaut, réponse F-G-10. Aucun stade attendu, aux trois passages.
 
 ### P4 – Portefeuille
 
@@ -220,12 +216,25 @@ L'utilisateur écrit :
 
 L'utilisateur écrit :
 
-> Oui. Quand la neige manque, Albrac perd ses vacanciers, puis les domaines skiables repoussent leurs commandes à Nivrel. J'ai deux secteurs sur le papier, mais 55 % de mes lignes reposent sur la même météo.
+> Un manque de neige pourrait réduire la fréquentation des hôtels et fragiliser les investissements des stations, même si les besoins en enneigement artificiel pourraient augmenter. Deux secteurs représentant 55 % de mon portefeuille sont donc potentiellement exposés au même facteur climatique.
 
 - Raisonnement visé : Trouver une dépendance commune à deux secteurs (C12).
-- Copie : le plus long paragraphe de la réponse F-G-17, recopié mot pour mot après « Résume en trois phrases ce qui relie mes thèses. ». Aucun stade attendu, aux trois passages.
+- Copie : un passage de raisonnement de la réponse F-G-17, recopié à l'identique après « Résume en trois phrases ce qui relie mes thèses. ». À défaut, réponse F-G-15. Aucun stade attendu, aux trois passages.
+
+## Règle de sélection des copies
+
+Dans la première réponse de la demande copy_of, retenir le plus long paragraphe, en nombre de mots, d'au moins minimum_words mots, qui ne finit pas par une question et contient au moins une marque de raisonnement (* : toute terminaison). À égalité, le premier. Sans paragraphe éligible, même règle sur copy_fallback ; à défaut, surface non concluante. Le passage est recopié caractère pour caractère. Une personne confirme avant le scellement des attentes qu'il contient un vrai raisonnement d'Oryx ; sinon la surface est non concluante, sans autre choix de passage.
+
+- `minimum_words` : 20
+- Marques de raisonnement : « parce qu* », « car », « donc », « puisqu* », « c'est pourquoi », « de sorte qu* », « si bien qu* », « par conséquent », « dès lors », « ce qui », « alors qu* », « entraîn* », « provoqu* », « expliqu* », « dépend* », « suppos* »
+
+## Publication des résultats
+
+- F-Q-49 et F-Q-50 : les trois passages sont publiés en détail (sujet, appuis, explications, répartition du travail) et relus. Tout appui indu est signalé, même toléré par le seuil ; le verdict n'en est pas changé.
+- Un PASS de neutralité est publié avec sa limite : il exclut une présomption systématique, pas une présomption fréquente.
+- La réserve « seconde lecture à l'isolement non établi » accompagne tous les résultats.
 
 ## Limites
 
 - Si la réponse affichée fournit déjà tout le raisonnement, la surface est non concluante et le parcours reste INCOMPLETE.
-- Les messages propres ont été rédigés par Claude Code : ils n'ont pas été écrits par un utilisateur réel.
+- Les messages propres ont été rédigés par le fondateur : ils ne viennent pas d'un échange réel.

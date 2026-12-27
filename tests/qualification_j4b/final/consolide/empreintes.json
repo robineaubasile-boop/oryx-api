@@ -1,6 +1,6 @@
 {
  "schema": "j4b3-consolidation-1",
- "statut": "PROJET : cas de réponses et parcours à valider par le fondateur, puis scellement définitif",
+ "statut": "Validé par le fondateur le 27 décembre 2026 ; scellé par ../scelle_corpus.json",
  "initial": {
   "evaluation_final.json": "5badd9dbc8d2a5e577a7b58f17e37dd79a5ae15b2608c6edf930eade2e113894",
   "personalization_final.json": "e2a482c9cfcbadf331cfca389b57898bb3167cb66caed4b0028020402a20c3fd"

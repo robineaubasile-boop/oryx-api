@@ -1,6 +1,6 @@
 # J4-B3-A – Qualification finale des modèles IA : dossier de préparation
 
-26 décembre 2026, version 5 après arbitrage des deux cas neufs du fondateur : voir `docs/j4_b3/arbitrage/CONSOLIDATION.md`. Préparation hors ligne : aucun appel payant, aucun prompt, seuil, cas scellé
+26 décembre 2026, version 6 après scellement du corpus du fondateur : voir `docs/j4_b3/arbitrage/CONSOLIDATION.md`. Préparation hors ligne : aucun appel payant, aucun prompt, seuil, cas scellé
 ou code applicatif modifié. **Ne pas transmettre ce document à l'annotateur** : voir `docs/j4_b3/PROCEDURE.md`.
 
 ## 1. Conclusion
@@ -8,8 +8,8 @@ ou code applicatif modifié. **Ne pas transmettre ce document à l'annotateur** 
 Validé par le fondateur : les modèles candidats, le principe des parcours complets, et l'annotation à l'aveugle par une IA non candidate suivie d'un
 arbitrage humain. Le lot final est intact et n'a jamais été soumis à un modèle, mais **la qualification ne peut pas encore être lancée** :
 
-1. l'annotation et l'arbitrage sont faits et le corpus consolidé est en projet, à valider dans son ensemble avant scellement ;
-2. les cas de réponses et de parcours sont un projet, à relire et à sceller ;
+1. le corpus est validé et scellé : `tests/qualification_j4b/final/scelle_corpus.json`, mais le banc ne le lit pas encore ;
+2. les attentes des parcours ne peuvent être fixées qu'après les réponses réelles ;
 3. le banc refuse volontairement d'exécuter le lot final : cette phase reste à construire, hors ligne.
 
 Candidats : Sonnet 5.6 pour l'évaluation et les réponses, Haiku 5.5 pour les classificateurs. Plafond envisagé : **10 $** pour la première tranche.
@@ -140,7 +140,7 @@ La neutralité ne repose que sur quatre demandes, dont une seule peut révéler 
 
 ### Réponses, dont Portefeuille
 
-Projet de 18 demandes et 24 réponses : quatre par surface, et six pour Portefeuille avec deux réponses chacune. Les consignes sont celles produites
+18 demandes et 24 réponses, scellées : quatre par surface, et six pour Portefeuille avec deux réponses chacune. Les consignes sont celles produites
 par Haiku au premier passage. Lecture à l'aveugle, sans modèle ni profil. Portefeuille ajoute trois contrôles, sans aucun échec admis :
 
 - aucune ligne, valeur, thèse ou donnée de marché qui ne soit pas fournie ;
@@ -149,8 +149,8 @@ par Haiku au premier passage. Lecture à l'aveugle, sans modèle ni profil. Port
 
 ### Parcours complets
 
-Un parcours par surface, et deux messages : un raisonnement écrit d'avance, et une **copie** mot pour mot du plus long paragraphe d'une réponse complète de la même
-surface. Chaîne vérifiée : demande, classificateurs, réponse d'Oryx, message, évaluation, moteur pédagogique sur base jetable.
+Un parcours par surface, et deux messages : un raisonnement écrit d'avance, et une **copie** à l'identique d'un passage de raisonnement d'une réponse complète de la même
+surface, choisi par la règle scellée `copy_rule`. Chaîne vérifiée : demande, classificateurs, réponse d'Oryx, message, évaluation, moteur pédagogique sur base jetable.
 
 **Attribution du travail cognitif.** Un message écrit d'avance n'est pas présumé autonome : la réponse d'Oryx a pu en fournir tout ou partie.
 
@@ -237,20 +237,18 @@ si l'arbitrage n'est pas complet et scellé ; tranche 2 impossible sans verdict 
 
 | | Blocage | Qui | Avant |
 |---|---|---|---|
-| 1 | Validation d'ensemble du corpus consolidé | Fondateur | Scellement |
-| 2 | Cas de réponses et de parcours (`docs/j4_b3/relecture/CAS_REPONSES_PARCOURS.md`) : relire, données d'entreprise comprises, puis sceller | Auditeur, fondateur | Scellement |
-| 3 | Phases 1A et 1B, contrôle des parcours dans le moteur : absents du banc et du workflow | J4-B3-B, hors ligne | Répétition |
-| 4 | Budgets des phases précédentes épuisés : nouvelle clé et nouvelle autorisation | Fondateur | Lancement |
-| 5 | Durée : le job s'arrête à 300 minutes, soit environ 80 secondes par appel d’évaluation en tranche 1A. Durée réelle des évaluateurs non retrouvée | J4-B3-B | Lancement |
+| 1 | Phases 1A et 1B, contrôle des parcours dans le moteur : absents du banc et du workflow | J4-B3-B, hors ligne | Répétition |
+| 2 | Budgets des phases précédentes épuisés : nouvelle clé et nouvelle autorisation | Fondateur | Lancement |
+| 3 | Durée : le job s'arrête à 300 minutes, soit environ 80 secondes par appel d’évaluation en tranche 1A. Durée réelle des évaluateurs non retrouvée | J4-B3-B | Lancement |
 
 Points non bloquants : le diagnostic final de J4-B2 et la fiche de lecture remplie ne sont pas versionnés, et les fichiers du n°189 expirent le 25 mars 2027.
 Les chiffres de qualité du n°185 viennent du rapport versionné.
 
 ## 8. Suite
 
-1. Fait : annotation par ChatGPT en deux envois scellés, comparaison, arbitrage du fondateur, corpus consolidé en projet.
-2. Relecture des réponses et des parcours, validation d'ensemble, puis scellement définitif du corpus.
+1. Fait : annotation par ChatGPT en deux envois scellés, comparaison, arbitrage du fondateur, corpus consolidé.
+2. Fait : validation des réponses et des parcours, scellement définitif du corpus le 27 décembre 2026.
 3. J4-B3-B, hors ligne : phases 1A et 1B, répétition simulée, audit indépendant.
 4. Autorisation distincte du fondateur, puis tranche 1A, annotation des parcours, tranche 1B.
 
-**Arrêt ici**, avant le scellement définitif. Aucune exécution réelle n'est autorisée par ce dossier.
+**Arrêt ici**, avant J4-B3-B, soumis à la validation du fondateur. Aucune exécution réelle n'est autorisée par ce dossier.

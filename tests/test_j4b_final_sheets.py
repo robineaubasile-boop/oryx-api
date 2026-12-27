@@ -191,17 +191,36 @@ def test_answers_are_sealed_in_order_before_any_comparison(known, tmp_path, caps
 
 def test_journeys_are_annotated_from_the_reply_really_displayed(tmp_path):
     draft = fiches.draft()
-    replies = {g["id"]: f"Court.\n\nRéponse affichée {g['id']}, assez longue pour être recopiée." for g in draft["generation"]}
+    replies = {g["id"]: f"Court.\n\nRéponse affichée {g['id']} : " + "un fait en entraîne un autre, donc le résultat change ; " * 3 for g in draft["generation"]}
     sheets = fiches.journey_sheet(replies)
     text, key = sheets["05_parcours.md"], json.loads(sheets["cle_parcours.json"])
     assert sorted(key.values()) == sorted(f"{p['id']}-{k}" for p in draft["journeys"] for k in ("propre", "copie"))
     blocks = text[text.index("\n## M01"):]
     assert "copie" not in blocks and "propre" not in blocks and "Règles propres à Portefeuille" in text
     for p in draft["journeys"]:
-        assert replies[p["generation"]].splitlines()[-1] in text and p["own_contribution"] in text
-        assert text.count(replies[p["copy_of"]].splitlines()[-1]) == 2  # affiché, puis recopié par l'utilisateur
+        assert replies[p["generation"]].splitlines()[-1].strip() in text and p["own_contribution"] in text
+        assert text.count(replies[p["copy_of"]].splitlines()[-1].strip()) == 2  # affiché, puis recopié par l'utilisateur
     with pytest.raises(fiches.AnswerError):
         fiches.journey_sheet({**replies, "F-G-03": " "})
+
+
+def test_a_copied_passage_is_real_reasoning_chosen_by_the_rule():
+    plan = fiches.draft()
+    journey = plan["journeys"][0]
+    long = "Une description assez longue de la carte et du reste, " * 6
+    reasoning = "**Les ventes** comptent dès la facture, alors que la caisse attend le paiement ; l’écart grandit donc avec chaque délai accordé aux clients."
+    asked = reasoning[:-1] + ", et que se passerait-il si ce délai doublait encore l’an prochain ?"
+    blank = {g["id"]: long for g in plan["generation"]}
+    pick = lambda **r: fiches.copied_passage(plan, journey, {**blank, **{k.replace("_", "-"): v for k, v in r.items()}})  # noqa: E731
+    source, passage = pick(F_G_01=f"# Titre\n\n{long}\n\n{reasoning}\n\n{asked}")
+    assert (source, passage) == ("F-G-01", reasoning)  # ni la plus longue description, ni la question
+    assert pick(F_G_02=reasoning) == ("F-G-02", reasoning) and pick() is None and pick(F_G_01="Donc oui.") is None
+    good = {g["id"]: reasoning for g in plan["generation"]}
+    sheets = fiches.journey_sheet({**good, "F-G-01": long, "F-G-02": long})
+    key = json.loads(sheets["cle_parcours.json"])
+    assert key.pop("non_concluants") == ["P1-copie"] and len(key) == 7
+    surfaces = {g["id"]: g["surface"] for g in plan["generation"]}
+    assert all(surfaces[p["copy_fallback"]] == p["surface"] != "" and p["copy_fallback"] != p["copy_of"] for p in plan["journeys"])
 
 
 def test_draft_cases_stay_out_of_the_sealed_corpus_and_apart_from_tuning(known):

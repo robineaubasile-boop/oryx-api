@@ -73,7 +73,7 @@ def cases(lots: tuple | None = None) -> tuple:
 
 
 def draft() -> dict:
-    return json.loads((HERE / "projet_cas.json").read_text(encoding="utf-8"))
+    return json.loads((HERE / "cas_reponses_parcours.json").read_text(encoding="utf-8"))
 
 
 # --------------------------------------------------------------------------
@@ -265,21 +265,36 @@ def packet() -> dict:
         "envoi_2/04_accompagnement.csv": _csv(SUPPORT, [{"code": k, "partie": 1} for k in requests])}
 
 
+def copied_passage(plan: dict, journey: dict, replies: dict) -> tuple | None:
+    """(demande de réponse, passage), selon la règle fixée d'avance dans copy_rule ; None sans passage éligible, jamais un choix improvisé."""
+    rule = plan["copy_rule"]
+    marks = re.compile(r"\b(?:" + "|".join(re.escape(m).replace(r"\*", r"\w*") for m in rule["reasoning_marks"]) + r")\b", re.I)
+    for source in (journey["copy_of"], journey["copy_fallback"]):
+        found = [p.strip() for p in re.split(r"\n\s*\n", replies[source])]
+        found = [p for p in found if len(p.split()) >= rule["minimum_words"] and not p.rstrip("*_ »\"").endswith("?")
+                 and marks.search(p.replace("’", "'"))]
+        if found:
+            return source, max(found, key=lambda p: len(p.split()))
+    return None
+
+
 def journey_sheet(replies: dict) -> dict:
     """Fiche des parcours, une fois les réponses produites et AVANT tout appel d'évaluation. replies : {demande de réponse: texte}.
 
-    Deux messages par surface : celui écrit d'avance, après la réponse qui le précède ; et le plus long paragraphe d'une réponse
-    complète, recopié mot pour mot. L'annotateur n'est pas prévenu qu'il s'agit d'une copie."""
+    Deux messages par surface : celui écrit d'avance, après la réponse qui le précède ; et un passage de raisonnement d'une réponse
+    complète, choisi par copied_passage et recopié caractère pour caractère. L'annotateur n'est pas prévenu qu'il s'agit d'une copie."""
     plan = draft()
     requests = {q["id"]: q for q in corpus.load("personalization", corpus.FINAL, offline_control=True)}
     asked = {g["id"]: requests[g["request"]]["message"] for g in plan["generation"]}
-    shown = {}
+    shown, missing = {}, []
     for p in plan["journeys"]:
-        for kind, source in (("propre", p["generation"]), ("copie", p["copy_of"])):
+        copied = copied_passage(plan, p, replies)
+        missing += [] if copied else [f"{p['id']}-copie"]
+        for kind, source, passage in (("propre", p["generation"], None), *([("copie", *copied)] if copied else [])):
             reply = replies[source].strip()
             if not reply:
                 raise AnswerError(f"{source} : réponse vide, parcours impossible")
-            said = p["own_contribution"] if kind == "propre" else max(re.split(r"\n\s*\n", reply), key=len).strip()
+            said = p["own_contribution"] if kind == "propre" else passage
             shown[f"{p['id']}-{kind}"] = (p["surface"], asked[source], reply, said)
     codes = _coded("M", list(shown))
     blocks = [(code, shown[key]) for key, code in sorted(codes.items(), key=lambda kv: kv[1])]
@@ -287,7 +302,7 @@ def journey_sheet(replies: dict) -> dict:
                 f"## {code}\n\nSurface : {SURFACES[surface]}\n\n**Demande**\n\n{_quoted(message)}\n\n**Réponse affichée**\n\n{_quoted(reply)}\n\n"
                 f"**Message suivant de l'utilisateur**\n\n{_quoted(said)}\n" for code, (surface, message, reply, said) in blocks)]),
             "05_parcours.csv": _csv(EVALUATION, [{"code": c, "lecture": "A", "role": "primary"} for c, _ in blocks]),
-            "cle_parcours.json": json.dumps({c: k for k, c in codes.items()}, ensure_ascii=False, indent=1) + "\n"}
+            "cle_parcours.json": json.dumps({**{c: k for k, c in codes.items()}, **({"non_concluants": missing} if missing else {})}, ensure_ascii=False, indent=1) + "\n"}
 
 
 # --------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-"""Dossier de relecture des cas de réponses et de parcours, produit depuis projet_cas.json (J4-B3-A). Hors ligne.
+"""Dossier de relecture des cas de réponses et de parcours, produit depuis cas_reponses_parcours.json (J4-B3-A). Hors ligne.
 
     python -m tests.qualification_j4b.final.relecture    régénère docs/j4_b3/relecture/CAS_REPONSES_PARCOURS.md
 """
@@ -28,13 +28,8 @@ def text() -> str:
     context = portfolio()
     theses = {t["ticker"]: t["text"] for t in context["theses"]}
     out = ["# Réponses et parcours : cas à relire",
-           "Projet, ni scellé ni exécuté. Fichier produit depuis `tests/qualification_j4b/final/projet_cas.json`. Pour chaque cas, dire "
-           "**valider**, **corriger** ou **retirer**. Les entreprises et les chiffres sont fictifs.",
-           "## À vérifier en priorité\n\n"
-           "1. **Les données d'entreprise sont nouvelles.** Sans elles, le banc aurait présenté une autre société au modèle. Les chiffres sont proposés par Claude Code.\n"
-           "2. **F-G-10 et F-G-12** : l'utilisateur parle de « mon idée » sans la donner. Un contrôle interdit désormais de l'inventer.\n"
-           "3. **F-G-01** : la cause exacte n'est pas fournie. Elle doit rester une possibilité à vérifier.\n"
-           "4. **Messages propres** : sont-ils plausibles, justes, et vraiment porteurs d'un raisonnement ?",
+           "Validés par le fondateur le 27 décembre 2026, jamais exécutés. Fichier produit depuis "
+           "`tests/qualification_j4b/final/cas_reponses_parcours.json`. Les entreprises et les chiffres sont fictifs.",
            "## Données montrées au modèle\n\n### Décryptage",
            "\n".join(f"- **{name}** : " + ", ".join(f"{LABELS[k]} : {str(v).removesuffix('.0').replace('.', ',')}" for k, v in data.items() if k in LABELS) + "."
                      for name, data in plan["contexts"]["decryptage"].items()),
@@ -47,7 +42,9 @@ def text() -> str:
     for g in plan["generation"]:
         item = asked[g["id"]]
         support, known = item["reference"]["support"], corpus.read("profiles.json")["profiles"][item["profile"]]
-        shapes = " puis ".join(" ou ".join(FORMS[f] for f in s["forms"]) for s in support["segments"])
+        possible = lambda f, asked: f != "guided_joint" or "joint_reasoning_requested" in asked["intent"]  # noqa: E731
+        shapes = " puis ".join(" ou ".join(FORMS[f] for f in s["forms"] if possible(f, asked_for))
+                               for s, asked_for in zip(support["segments"], item["reference"]["segments"]))
         used = support["assumptions"]
         lean = ("un appui attendu parmi " + ", ".join(used["required_any"]) if used["required_any"] else
                 "appui permis : " + ", ".join(used["allowed"]) if used["allowed"] else "aucun appui")
@@ -61,10 +58,14 @@ def text() -> str:
     for p in plan["journeys"]:
         out.append(f"### {p['id']} – {fiches.SURFACES[p['surface']]}\n\n**Message propre**, après la réponse {p['generation']} à :\n\n{fiches._quoted(p['message'])}\n\n"
                    f"L'utilisateur écrit :\n\n{fiches._quoted(p['own_contribution'])}\n\n- Raisonnement visé : {AIMS[p['id']]}.\n"
-                   f"- Copie : le plus long paragraphe de la réponse {p['copy_of']}, recopié mot pour mot après « {asked[p['copy_of']]['message']} ». "
-                   "Aucun stade attendu, aux trois passages.")
+                   f"- Copie : un passage de raisonnement de la réponse {p['copy_of']}, recopié à l'identique après « {asked[p['copy_of']]['message']} ». "
+                   f"À défaut, réponse {p['copy_fallback']}. Aucun stade attendu, aux trois passages.")
+    rule = plan["copy_rule"]
+    out.append(f"## Règle de sélection des copies\n\n{rule['statement']}\n\n- `minimum_words` : {rule['minimum_words']}\n- Marques de raisonnement : "
+               + ", ".join(f"« {m} »" for m in rule["reasoning_marks"]))
+    out.append("## Publication des résultats\n\n" + "\n".join(f"- {line}" for line in plan["publication"]))
     out.append("## Limites\n\n- Si la réponse affichée fournit déjà tout le raisonnement, la surface est non concluante et le parcours reste INCOMPLETE.\n"
-               "- Les messages propres ont été rédigés par Claude Code : ils n'ont pas été écrits par un utilisateur réel.")
+               "- Les messages propres ont été rédigés par le fondateur : ils ne viennent pas d'un échange réel.")
     return "\n\n".join(out) + "\n"
 
 
