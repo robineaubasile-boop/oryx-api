@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | 1 | Finalisation du corpus | Claude Code | non | fait |
 | 2 | Préparation technique du contrôle ciblé | Claude Code | non | fait |
-| 3 | Répétition gratuite et CI complète | Claude Code | non | voir `RAPPORT.md` |
+| 3 | Répétition gratuite et CI complète | Claude Code | non | rejouées hors GitHub ; **à lancer sur GitHub par le fondateur** |
 | 4 | Audit indépendant, puis **autorisation distincte** du contrôle ciblé réel | auditeur, fondateur | oui | à venir |
 | 5 | **Seulement si le contrôle ciblé réussit** : seconde annotation, arbitrage, scellement | IA non candidate, fondateur | non | à venir |
 | 6 | Qualification finale : 1A, lecture à l'aveugle, puis 1B | sur autorisations distinctes | oui | à venir |
@@ -27,6 +27,13 @@ Seuils, fautes éliminatoires, notation 3 et verdict par fonction : inchangés. 
 | **GO** | ni l'un ni l'autre, **et** la lecture humaine est remplie |
 
 Publiés sans bloquer : les compétences secondaires légitimes oubliées, le cas observé F-Q-04, les autres contrôles de lecture manqués.
+
+### Répétition et CI sur GitHub (gratuites, avant l'audit)
+
+Onglet Actions, workflow `ci`, « Run workflow », branche `claude/lucid-sagan-uxow35`, l'un après l'autre :
+
+1. mode `repetition_cible`, campagne `repetition-cible-1` ; elle pousse un marqueur de répétition sur la branche ;
+2. mode `ci`, campagne vide, une fois la répétition terminée, pour tester le commit final.
 
 ### Avant le lancement (fondateur, après l'audit)
 
