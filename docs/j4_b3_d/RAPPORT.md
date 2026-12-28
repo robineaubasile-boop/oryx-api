@@ -122,4 +122,6 @@ le générateur, qui lit le message, qui applique la condition. Non mesuré sur 
 gardée sur Beta, deux objets sans conclusion répartie, trois parties, F-Q-43 coupée en deux. 15 cas échouent sur `55a0b84`, tous passent
 maintenant. Relecture des plans réels : aucun écart.
 
-**Suite complète** : en cours au moment de ce commit.
+**Suite complète**, sur le code du commit `8a44fdd` : 17 329 réussis, 1 échec, 7 ignorés (les mêmes). L'échec est le test de concurrence
+instable de la section 5, `test_f04c_lifecycle.py::test_q1_03…`, variante `True-before_check`. Rejoué seul : 1 échec sur 12. Il échouait déjà
+parfois sur `c0ec749`, et le code qu'il teste n'a pas changé depuis. L'instabilité reste à traiter à part.
