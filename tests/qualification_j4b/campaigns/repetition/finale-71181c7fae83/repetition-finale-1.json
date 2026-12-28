@@ -1,0 +1,14 @@
+{
+ "schema": "j4b-campaign-1",
+ "campaign_id": "repetition-finale-1",
+ "phase": "1A",
+ "cap_usd": 8.5,
+ "nonce": "03ae5429c6c3453fab8d4e3a4568f686",
+ "fingerprints": {
+  "corpus": "c0ef9070a3a21e8408bbbc5ea51950c54861f411fff1595daa77e8f413854f92",
+  "criteria": "b94c734084d2fb529fdb348c155df9b89e899347d8aa73593ae98736be8cbb71",
+  "bench": "71181c7fae8325583fd6697fc88571c70347625f2d31a19a46de96d11907a7ea",
+  "pipeline": "7b1ab8932d0bb839d72e587aa5ddd156fca0fbbdd41941f2627132522ab8369f",
+  "final": "8f66dc7bf78c6cf982921babc05b0594884c935c068f7a0325c1b1165e4ed70d"
+ }
+}
