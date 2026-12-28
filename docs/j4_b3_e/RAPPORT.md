@@ -105,6 +105,8 @@ Hors GitHub, sur le code du commit `204a98e` ; seuls ces documents ont changé e
 | Quatre parcours, vrai moteur et base jetable | PASS |
 | Étapes du mode `repetition_cible`, rejouées sur une copie du dépôt | toutes conformes, refus attendus compris ; recalcul sans écart |
 
+Les 7 tests ignorés tenaient à l'environnement : 4 à l'historique git tronqué et 2 au tri de la base, tous rejoués et réussis à part ; 1 exige Python 3.11.9.
+
 **Pas encore fait : la répétition et la CI sur GitHub.** L'accès de Claude Code ne permet pas de les lancer (refus 403) ; la marche à suivre est dans
 `PROTOCOLE.md`. Restent donc non vérifiés : PostgreSQL 18, Python 3.11.9 (3.13 ici), l'envoi des artefacts et le marqueur poussé sur le vrai dépôt.
 
