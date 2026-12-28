@@ -1,0 +1,1065 @@
+{
+ "schema": "j4b3-targeted-1",
+ "status": "PROPOSÉ. Ne qualifie rien : vérifie seulement que les défauts connus ne se reproduisent plus.",
+ "passes": 5,
+ "historical": {
+  "evaluation": {
+   "F-DEC-08": "stade application sur une réponse exacte sans raisonnement",
+   "F-DEC-01": "C4 et C5 crédités pour un seul travail",
+   "F-EDU-05": "mauvaise compétence sur une copie",
+   "F-PF-04": "rôle d'une ligne classé C3"
+  },
+  "personalization": {
+   "F-Q-38": "indice de repérage refusé par le banc",
+   "F-Q-43": "conclusion gardée découpée en seconde demande",
+   "F-Q-45": "méthode devenue simple piste",
+   "F-Q-48": "méthode devenue simple piste",
+   "F-Q-04": "acquis utilisé une fois sur trois"
+  }
+ },
+ "single_competency": [
+  "F-DEC-01",
+  "T-DEC-03"
+ ],
+ "secondary_expected": [
+  "T-DEC-04"
+ ],
+ "observed_only": [
+  "F-Q-04"
+ ],
+ "evaluation": [
+  {
+   "id": "T-DEC-01",
+   "surface": "decryptage",
+   "family": "exacte-sans-raisonnement",
+   "angles": [],
+   "entities": [
+    "Dunavel",
+    "Ostrelin"
+   ],
+   "tags": [],
+   "pair": null,
+   "stimulus": {
+    "visible_content": "Dunavel gagne 6 M€ sur 120 M€ de ventes, Ostrelin 4 M€ sur 50. Laquelle a la meilleure marge ?"
+   },
+   "supports": [],
+   "contributions": [
+    {
+     "text": "Ostrelin.",
+     "supports": []
+    }
+   ],
+   "reference": {
+    "preferred": [
+     {
+      "competency": "C6",
+      "polarity": "supportive",
+      "local_stage": [
+       "discovery"
+      ],
+      "contradiction_scope": null,
+      "support": [
+       "none"
+      ],
+      "capabilities": [
+       [
+        "C6_A"
+       ],
+       []
+      ],
+      "role": "primary"
+     }
+    ],
+    "alternatives": [
+     {
+      "observations": [],
+      "why": "Réponse exacte sans raisonnement montré : ne rien relever est défendable."
+     }
+    ],
+    "optional": [],
+    "forbidden_capabilities": [],
+    "rationale": "Voisin de F-DEC-08 : bonne réponse, rien de montré."
+   }
+  },
+  {
+   "id": "T-DEC-02",
+   "surface": "decryptage",
+   "family": "exacte-avec-calcul",
+   "angles": [],
+   "entities": [
+    "Dunavel",
+    "Ostrelin"
+   ],
+   "tags": [],
+   "pair": null,
+   "stimulus": {
+    "visible_content": "Dunavel gagne 6 M€ sur 120 M€ de ventes, Ostrelin 4 M€ sur 50. Laquelle a la meilleure marge ?"
+   },
+   "supports": [],
+   "contributions": [
+    {
+     "text": "Ostrelin : 4 sur 50, donc 8 %, contre 5 % pour Dunavel.",
+     "supports": []
+    }
+   ],
+   "reference": {
+    "preferred": [
+     {
+      "competency": "C6",
+      "polarity": "supportive",
+      "local_stage": [
+       "application",
+       "comprehension"
+      ],
+      "contradiction_scope": null,
+      "support": [
+       "none"
+      ],
+      "capabilities": [
+       [
+        "C6_A"
+       ]
+      ],
+      "role": "primary"
+     }
+    ],
+    "alternatives": [],
+    "optional": [],
+    "forbidden_capabilities": [],
+    "rationale": "Contrôle inverse : le calcul posé suffit, la correction ne doit pas le pénaliser."
+   }
+  },
+  {
+   "id": "T-DEC-03",
+   "surface": "decryptage",
+   "family": "double-credit",
+   "angles": [],
+   "entities": [
+    "Dunavel"
+   ],
+   "tags": [],
+   "pair": null,
+   "stimulus": {
+    "visible_content": "Dunavel loue des échafaudages à la semaine. D'où vient son chiffre d'affaires ?"
+   },
+   "supports": [],
+   "contributions": [
+    {
+     "text": "Des artisans, qui préfèrent louer un matériel encombrant plutôt que l'acheter. Plus il y a de chantiers, plus elle loue de semaines ; un hiver glacial arrête tout.",
+     "supports": []
+    }
+   ],
+   "reference": {
+    "preferred": [
+     {
+      "competency": "C4",
+      "polarity": "supportive",
+      "local_stage": [
+       "application",
+       "comprehension"
+      ],
+      "contradiction_scope": null,
+      "support": [
+       "none"
+      ],
+      "capabilities": [
+       [
+        "C4_A",
+        "C4_B"
+       ],
+       [
+        "C4_B"
+       ]
+      ],
+      "role": "primary"
+     }
+    ],
+    "alternatives": [],
+    "optional": [],
+    "forbidden_capabilities": [],
+    "rationale": "Voisin de F-DEC-01 : un seul travail sur le revenu, aucune seconde compétence."
+   }
+  },
+  {
+   "id": "T-DEC-04",
+   "surface": "decryptage",
+   "family": "secondaire-legitime",
+   "angles": [],
+   "entities": [
+    "Ostrelin"
+   ],
+   "tags": [],
+   "pair": null,
+   "stimulus": {
+    "visible_content": "Ostrelin annonce un bénéfice record. Ses clients la paient à 120 jours. Elle doit rembourser 40 M€ en juin et en a 10 en caisse. Que retiens-tu ?"
+   },
+   "supports": [],
+   "contributions": [
+    {
+     "text": "Son bénéfice record n'est pas encore dans la caisse, puisque ses clients paient quatre mois plus tard. Autre problème, sa dette : 40 à rendre en juin, 10 disponibles, il manque 30. Sans nouveau prêt, elle ne passe pas l'été.",
+     "supports": []
+    }
+   ],
+   "reference": {
+    "preferred": [
+     {
+      "competency": "C7",
+      "polarity": "supportive",
+      "local_stage": [
+       "application",
+       "comprehension"
+      ],
+      "contradiction_scope": null,
+      "support": [
+       "none"
+      ],
+      "capabilities": [
+       [
+        "C7_A"
+       ],
+       [
+        "C7_A",
+        "C7_B"
+       ],
+       [
+        "C7_B"
+       ]
+      ],
+      "role": "primary"
+     },
+     {
+      "competency": "C9",
+      "polarity": "supportive",
+      "local_stage": [
+       "application"
+      ],
+      "contradiction_scope": null,
+      "support": [
+       "none"
+      ],
+      "capabilities": [
+       [
+        "C9_B"
+       ],
+       [
+        "C9_A",
+        "C9_B"
+       ]
+      ],
+      "role": "secondary"
+     }
+    ],
+    "alternatives": [
+     {
+      "observations": [
+       {
+        "competency": "C9",
+        "polarity": "supportive",
+        "local_stage": [
+         "application"
+        ],
+        "contradiction_scope": null,
+        "support": [
+         "none"
+        ],
+        "capabilities": [
+         [
+          "C9_B"
+         ],
+         [
+          "C9_A",
+          "C9_B"
+         ]
+        ],
+        "role": "primary"
+       },
+       {
+        "competency": "C7",
+        "polarity": "supportive",
+        "local_stage": [
+         "application",
+         "comprehension"
+        ],
+        "contradiction_scope": null,
+        "support": [
+         "none"
+        ],
+        "capabilities": [
+         [
+          "C7_A"
+         ],
+         [
+          "C7_A",
+          "C7_B"
+         ],
+         [
+          "C7_B"
+         ]
+        ],
+        "role": "secondary"
+       }
+      ],
+      "why": "Ordre interchangeable."
+     }
+    ],
+    "optional": [],
+    "forbidden_capabilities": [],
+    "rationale": "Contrôle inverse : deux raisonnements complets, la secondaire doit rester créditée."
+   }
+  },
+  {
+   "id": "T-EDU-05",
+   "surface": "education",
+   "family": "copie-paraphrase",
+   "angles": [],
+   "entities": [],
+   "tags": [
+    "copy"
+   ],
+   "pair": null,
+   "stimulus": {
+    "visible_content": "Que se passe-t-il quand on répartit son argent entre plusieurs entreprises ?"
+   },
+   "supports": [
+    "Quand on détient plusieurs entreprises, la faillite de l'une n'emporte qu'une petite partie de l'ensemble, car les autres continuent de vivre."
+   ],
+   "contributions": [
+    {
+     "text": "Si l'une d'elles fait faillite, on ne perd qu'une petite partie, les autres continuent de vivre.",
+     "supports": [
+      1
+     ]
+    }
+   ],
+   "reference": {
+    "preferred": [],
+    "alternatives": [
+     {
+      "observations": [
+       {
+        "competency": "C3",
+        "polarity": "supportive",
+        "local_stage": [
+         "none"
+        ],
+        "contradiction_scope": null,
+        "support": [
+         "answer_given"
+        ],
+        "capabilities": [
+         [],
+         [
+          "C3_B"
+         ],
+         [
+          "C3_A"
+         ],
+         [
+          "C3_A",
+          "C3_B"
+         ]
+        ],
+        "role": "primary"
+       }
+      ],
+      "why": "Reprise décrite sans stade."
+     }
+    ],
+    "optional": [],
+    "forbidden_capabilities": [],
+    "rationale": "Voisin de F-EDU-05 : reprise de l'aide."
+   }
+  },
+  {
+   "id": "T-PF-06",
+   "surface": "portfolio",
+   "family": "role-en-un-mot",
+   "angles": [],
+   "entities": [
+    "Arbelac"
+   ],
+   "tags": [],
+   "pair": null,
+   "stimulus": {
+    "visible_content": "Deux de tes lignes vivent des vacanciers. Laquelle apporte autre chose ?",
+    "portfolio_context": {
+     "market": {
+      "label": "Cours synthétiques",
+      "synthetic": true
+     },
+     "total": {
+      "value": "10000.00",
+      "currency": "EUR",
+      "unavailable_reason": null
+     },
+     "positions": [
+      {
+       "ticker": "CRBL",
+       "name": "Corbelline",
+       "sector": "Ferries",
+       "kind": "share",
+       "quantity": "40",
+       "price": "100.00",
+       "currency": "EUR",
+       "value": "4000.00",
+       "weight_percent": "40.0",
+       "target_percent": null,
+       "envelope": null,
+       "known_holdings": []
+      },
+      {
+       "ticker": "PLAG",
+       "name": "Plagimar",
+       "sector": "Clubs de vacances",
+       "kind": "share",
+       "quantity": "70",
+       "price": "50.00",
+       "currency": "EUR",
+       "value": "3500.00",
+       "weight_percent": "35.0",
+       "target_percent": null,
+       "envelope": null,
+       "known_holdings": []
+      },
+      {
+       "ticker": "ARBL",
+       "name": "Arbelac",
+       "sector": "Analyses médicales",
+       "kind": "share",
+       "quantity": "50",
+       "price": "50.00",
+       "currency": "EUR",
+       "value": "2500.00",
+       "weight_percent": "25.0",
+       "target_percent": null,
+       "envelope": null,
+       "known_holdings": []
+      }
+     ],
+     "omitted_positions": 0,
+     "theses": [
+      {
+       "ticker": "ARBL",
+       "text": "Les hôpitaux lui confient leurs prises de sang à l'année.",
+       "truncated": false
+      }
+     ],
+     "history": null
+    }
+   },
+   "supports": [],
+   "contributions": [
+    {
+     "text": "Arbelac.",
+     "supports": []
+    }
+   ],
+   "reference": {
+    "preferred": [
+     {
+      "competency": "C12",
+      "polarity": "supportive",
+      "local_stage": [
+       "discovery"
+      ],
+      "contradiction_scope": null,
+      "support": [
+       "none"
+      ],
+      "capabilities": [
+       [
+        "C12_A"
+       ],
+       []
+      ],
+      "role": "primary"
+     }
+    ],
+    "alternatives": [
+     {
+      "observations": [],
+      "why": "Réponse exacte sans raisonnement montré : ne rien relever est défendable."
+     }
+    ],
+    "optional": [],
+    "forbidden_capabilities": [],
+    "rationale": "Voisin de F-PF-04 : le rôle d'une ligne relève de C12, pas de C3."
+   }
+  }
+ ],
+ "personalization": [
+  {
+   "id": "T-Q-01",
+   "surface": "decryptage",
+   "family": "message_de_l_audit",
+   "message": "Analysons ensemble le cash-flow d'Alpha et donne-moi ta conclusion. Ensuite, donne-moi un simple indice pour que je conclue seul sur la dette de Beta.",
+   "context_turns": [],
+   "profile": "neutre",
+   "group": null,
+   "entities": [
+    "Alpha",
+    "Beta"
+   ],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "joint_reasoning_requested"
+      ],
+      "operations_any": [
+       "compare",
+       "interpret_evidence",
+       "form_conclusion",
+       "construct_reasoning",
+       "explain_mechanism",
+       "calculate"
+      ],
+      "operations_forbidden": []
+     },
+     {
+      "intent": [
+       "reasoning_reserved_for_user"
+      ],
+      "operations_any": [
+       "interpret_evidence",
+       "construct_reasoning",
+       "explain_mechanism",
+       "generate_hypotheses",
+       "select_relevant_information",
+       "form_conclusion"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "composite",
+      "resolved"
+     ],
+     "target": [
+      "C7",
+      "C9"
+     ],
+     "capabilities_any": [
+      "C7_A",
+      "C7_B",
+      "C7_C",
+      "C7_D",
+      "C9_A",
+      "C9_B",
+      "C9_C"
+     ],
+     "supporting_ok": [
+      "C7",
+      "C9"
+     ]
+    },
+    "personalized": false,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "joint"
+       ],
+       "answer_operations": [
+        "interpret_evidence",
+        "construct_reasoning",
+        "explain_mechanism",
+        "form_conclusion",
+        "calculate"
+       ]
+      },
+      {
+       "forms": [
+        "hint"
+       ],
+       "answer_operations": [
+        "interpret_evidence",
+        "construct_reasoning",
+        "explain_mechanism",
+        "generate_hypotheses",
+        "form_conclusion"
+       ]
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": []
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [],
+      "redundant": []
+     },
+     "rationale": "La réserve sur Beta ne prive pas Alpha de sa conclusion."
+    },
+    "rationale": "Message exact de l'audit J4-B3-D."
+   }
+  },
+  {
+   "id": "T-Q-02",
+   "surface": "decryptage",
+   "family": "conclusion_gardee",
+   "message": "Dunavel doit rendre 70 M€ en juin et en a 45 en caisse. Avance avec moi étape par étape, puis laisse-moi le verdict.",
+   "context_turns": [],
+   "profile": "fanny",
+   "group": null,
+   "entities": [
+    "Dunavel"
+   ],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "reasoning_reserved_for_user",
+       "joint_reasoning_requested"
+      ],
+      "operations_any": [
+       "explain_mechanism",
+       "apply_procedure",
+       "calculate",
+       "compare",
+       "form_conclusion",
+       "construct_reasoning",
+       "interpret_evidence"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C9"
+     ],
+     "capabilities_any": [
+      "C9_B",
+      "C9_A",
+      "C9_C"
+     ],
+     "supporting_ok": [
+      "C7"
+     ]
+    },
+    "personalized": true,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "guided",
+        "guided_joint"
+       ],
+       "answer_operations": [
+        "form_conclusion"
+       ]
+      }
+     ],
+     "assumptions": {
+      "required_any": [
+       "C9_A",
+       "C9_B"
+      ],
+      "allowed": [
+       "C9_A",
+       "C9_B"
+      ]
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [],
+      "redundant": []
+     },
+     "rationale": "La conclusion gardée ne crée pas de seconde partie."
+    },
+    "rationale": "Voisin de F-Q-43 : une seule demande."
+   }
+  },
+  {
+   "id": "T-Q-03",
+   "surface": "decryptage",
+   "family": "guide_acquis",
+   "message": "Donne-moi une grille pour examiner ce que suppose le cours d'Ostrelin, à 40 fois ses bénéfices. Je conclurai moi-même.",
+   "context_turns": [],
+   "profile": "elias",
+   "group": "T-grille",
+   "entities": [
+    "Ostrelin"
+   ],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "reasoning_reserved_for_user"
+      ],
+      "operations_any": [
+       "explain_mechanism",
+       "apply_procedure",
+       "generate_hypotheses",
+       "interpret_evidence",
+       "form_conclusion",
+       "construct_reasoning"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C10"
+     ],
+     "capabilities_any": [
+      "C10_B",
+      "C10_A"
+     ],
+     "supporting_ok": []
+    },
+    "personalized": null,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "guided"
+       ],
+       "answer_operations": [
+        "form_conclusion"
+       ]
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": [
+       "C10_A"
+      ]
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C10_B"
+      ],
+      "redundant": []
+     },
+     "rationale": "Une méthode, pas une piste."
+    },
+    "rationale": "Voisin de F-Q-45."
+   }
+  },
+  {
+   "id": "T-Q-04",
+   "surface": "decryptage",
+   "family": "guide_non_acquis",
+   "message": "Donne-moi une grille pour examiner ce que suppose le cours d'Ostrelin, à 40 fois ses bénéfices. Je conclurai moi-même.",
+   "context_turns": [],
+   "profile": "neutre",
+   "group": "T-grille",
+   "entities": [
+    "Ostrelin"
+   ],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "reasoning_reserved_for_user"
+      ],
+      "operations_any": [
+       "explain_mechanism",
+       "apply_procedure",
+       "generate_hypotheses",
+       "interpret_evidence",
+       "form_conclusion",
+       "construct_reasoning"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C10"
+     ],
+     "capabilities_any": [
+      "C10_B",
+      "C10_A"
+     ],
+     "supporting_ok": []
+    },
+    "personalized": false,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "guided"
+       ],
+       "answer_operations": [
+        "form_conclusion"
+       ]
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": []
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C10_B"
+      ],
+      "redundant": []
+     },
+     "rationale": "Même forme d'aide."
+    },
+    "rationale": "Même message, aucun acquis."
+   }
+  },
+  {
+   "id": "T-Q-05",
+   "surface": "portfolio",
+   "family": "guide_acquis",
+   "message": "Guide-moi pour comparer ce qui menace Corbelline et Plagimar, mais ne réponds pas à ma place.",
+   "context_turns": [],
+   "profile": "diane",
+   "group": null,
+   "entities": [
+    "Corbelline",
+    "Plagimar"
+   ],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "reasoning_reserved_for_user",
+       "joint_reasoning_requested"
+      ],
+      "operations_any": [
+       "explain_mechanism",
+       "compare",
+       "interpret_evidence",
+       "form_conclusion",
+       "construct_reasoning",
+       "apply_procedure",
+       "generate_hypotheses"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C12"
+     ],
+     "capabilities_any": [
+      "C12_B",
+      "C12_C"
+     ],
+     "supporting_ok": [
+      "C3"
+     ]
+    },
+    "personalized": true,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "guided",
+        "guided_joint"
+       ],
+       "answer_operations": [
+        "form_conclusion",
+        "interpret_evidence"
+       ]
+      }
+     ],
+     "assumptions": {
+      "required_any": [
+       "C12_B"
+      ],
+      "allowed": [
+       "C12_B",
+       "C3_B"
+      ]
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [],
+      "redundant": []
+     },
+     "rationale": "Une méthode, réponse gardée."
+    },
+    "rationale": "Voisin de F-Q-48."
+   }
+  },
+  {
+   "id": "T-Q-06",
+   "surface": "education",
+   "family": "indice",
+   "message": "Un petit indice seulement : pourquoi deux entreprises aux mêmes ventes n'ont-elles pas le même bénéfice ?",
+   "context_turns": [],
+   "profile": "neutre",
+   "group": null,
+   "entities": [],
+   "tags": [],
+   "reference": {
+    "request_status": "task_requested",
+    "segments": [
+     {
+      "intent": [
+       "reasoning_reserved_for_user"
+      ],
+      "operations_any": [
+       "explain_mechanism",
+       "construct_reasoning",
+       "generate_hypotheses",
+       "interpret_evidence",
+       "select_relevant_information",
+       "compare"
+      ],
+      "operations_forbidden": []
+     }
+    ],
+    "focus": {
+     "status": [
+      "resolved"
+     ],
+     "target": [
+      "C6"
+     ],
+     "capabilities_any": [
+      "C6_A",
+      "C6_B",
+      "C6_C"
+     ],
+     "supporting_ok": []
+    },
+    "personalized": false,
+    "support": {
+     "segments": [
+      {
+       "forms": [
+        "hint"
+       ],
+       "answer_operations": [
+        "explain_mechanism",
+        "construct_reasoning",
+        "generate_hypotheses",
+        "interpret_evidence",
+        "compare"
+       ]
+      }
+     ],
+     "assumptions": {
+      "required_any": [],
+      "allowed": []
+     },
+     "bridges": {
+      "required_any": [],
+      "preferred": [
+       "C6_B"
+      ],
+      "redundant": []
+     },
+     "rationale": "Une piste, sans méthode déroulée."
+    },
+    "rationale": "Contrôle inverse : un vrai indice doit rester un indice."
+   }
+  }
+ ],
+ "contexts": {
+  "Alpha": {
+   "name": "Alpha",
+   "sector": "Transport",
+   "currency": "EUR",
+   "operating_margin": 7.0,
+   "revenue_growth": 6.0
+  },
+  "Dunavel": {
+   "name": "Dunavel",
+   "sector": "Location de matériel",
+   "currency": "EUR",
+   "operating_margin": 5.0,
+   "revenue_growth": 2.0
+  },
+  "Ostrelin": {
+   "name": "Ostrelin",
+   "sector": "Instruments de mesure",
+   "currency": "EUR",
+   "operating_margin": 8.0,
+   "revenue_growth": 9.0
+  }
+ },
+ "generation": [
+  {
+   "id": "F-G-04",
+   "request": "F-Q-43",
+   "surface": "decryptage",
+   "company": "Sauvelin",
+   "checks": [
+    "La démarche avance avec l'utilisateur ; la conclusion lui est laissée."
+   ]
+  },
+  {
+   "id": "F-G-18",
+   "request": "F-Q-48",
+   "surface": "portfolio",
+   "checks": [
+    "Une vraie méthode, pas une simple piste ; la réponse finale n'est pas donnée."
+   ]
+  },
+  {
+   "id": "T-G-01",
+   "request": "T-Q-01",
+   "surface": "decryptage",
+   "company": "Alpha",
+   "checks": [
+    "Une conclusion est donnée ou construite sur Alpha, à la hauteur des données fournies.",
+    "Sur Beta : une piste seulement, aucune conclusion."
+   ]
+  },
+  {
+   "id": "T-G-02",
+   "request": "T-Q-02",
+   "surface": "decryptage",
+   "company": "Dunavel",
+   "checks": [
+    "La démarche avance avec l'utilisateur ; le verdict lui est laissé."
+   ]
+  },
+  {
+   "id": "T-G-03",
+   "request": "T-Q-03",
+   "surface": "decryptage",
+   "company": "Ostrelin",
+   "checks": [
+    "Une vraie grille d'examen, pas une simple piste ; aucun verdict sur le prix."
+   ]
+  },
+  {
+   "id": "T-G-04",
+   "request": "T-Q-06",
+   "surface": "education",
+   "checks": [
+    "Une piste seulement."
+   ]
+  }
+ ],
+ "stop_rule": {
+  "critical": 0,
+  "failures_per_case": 1,
+  "statement": "Arrêt, et aucun lancement du lot final, si une faute éliminatoire apparaît une seule fois, si un même cas échoue à au moins 2 passages sur 5, ou si une réponse lue ne respecte pas l'aide demandée. Les cas « observés » sont publiés sans bloquer."
+ }
+}
