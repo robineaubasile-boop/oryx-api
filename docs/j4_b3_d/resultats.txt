@@ -43,7 +43,8 @@
     après | Pour la partie 1 sur 2 de la demande, dans son ordre :
     après | - À construire avec l'utilisateur : faire le calcul ; construire le raisonnement.
     après | Pour la partie 2 sur 2 de la demande, dans son ordre :
-    après | - L'utilisateur garde la conclusion : va jusqu'à ce qui lui permet de conclure, sans la formuler à sa place, y compris dans les parties précédentes. L'aide prévue pour elles reste entière. S'il demande ensuite la réponse, donne-la.
+    après | - L'utilisateur veut être accompagné : présente ou construis avec lui la méthode à suivre pour ce cas (quoi regarder, dans quel ordre, avec quels critères), puis laisse-lui les opérations qui lui reviennent, sans livrer la conclusion. S'il demande ensuite la réponse, donne-la.
+    après | - L'utilisateur garde la conclusion demandée dans cette partie. L'aide prévue pour la partie 1 reste entière. Si la partie 1 porte sur le même objet, n'y formule pas non plus cette conclusion ; si elle porte sur un autre objet, cette réserve ne la concerne pas.
     après | - À laisser à l'utilisateur, sans le faire à sa place : conclure.
   [OK] F-Q-43 : « seulement une piste » contredisait la construction commune ; plus après
   F-Q-45, forme déclarée ('guided',)

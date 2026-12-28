@@ -28,8 +28,8 @@ un accompagnement où tout restait à l'utilisateur, donc surtout sur une notion
   Dans le doute : `guided`. Un plan qui l'omet est refusé.
 - **Méthode sur une notion acquise** (F-Q-45, F-Q-48). Un accompagnement donne toujours la démarche du cas, même sans notion à expliquer.
 - **Indice.** Il oriente sans expliquer. Un indice qui livre une opération de fond est refusé.
-- **Conclusion gardée** (F-Q-43). Le classificateur ne doit plus en faire une seconde demande. S'il le fait encore, elle est rendue comme une
-  réserve et ne contredit plus la première partie.
+- **Conclusion gardée** (F-Q-43). Le classificateur ne doit plus en faire une seconde demande. S'il le fait encore, chaque partie garde sa
+  forme d'aide, et une ligne limite la réserve au même objet. Corrigé après audit, voir la section 7.
 - **Contradiction supprimée.** Une conclusion confiée à Oryx n'est plus interdite dans la même consigne.
 
 Réponse directe et neutralité : consignes inchangées.
@@ -56,7 +56,7 @@ Script : `contre_epreuves.py` ; sortie complète : `resultats.txt`.
 | Rapport de la campagne, recalculé en notation 2 | FAIL évaluation, FAIL classification | identique, bloc par bloc |
 | 120 réponses d'évaluation réelles, anciens et nouveaux validateurs | | aucune différence de stade ni de refus |
 | Consigne F-Q-45 et F-Q-48, forme due déclarée | « seulement une piste » | « la méthode à suivre pour ce cas » |
-| Consigne F-Q-43, même découpage | « construire ensemble » puis « seulement une piste » | « construire ensemble » puis « garde la conclusion » |
+| Consigne F-Q-43, même découpage | « construire ensemble » puis « seulement une piste » | « construire ensemble » puis accompagnement, conclusion gardée |
 | Les mêmes plans, demande respectée | 24/36 | 27/36 |
 | Indices | 9/12 | 12/12 |
 | Acquis voisins attendus | 6/9 | 9/9 |
@@ -100,3 +100,26 @@ Suite complète, quatre parts parallèles, une base PostgreSQL jetable par part.
 6. Le corpus final a servi au diagnostic : il ne peut plus prouver la correction. Un nouveau corpus est nécessaire.
 7. Les erreurs F-EDU-05 et F-PF-04 portent sur la compétence choisie. Une règle générale les vise (la question centrale décide), sans preuve.
 8. Libellés financiers : voir `LIBELLES_FINANCIERS.md`. Rien n'y est corrigé.
+
+## 7. Correction après audit indépendant
+
+**Défaut.** Une conclusion gardée qui suivait une partie accompagnée interdisait la conclusion dans toutes les parties précédentes. Elle
+remplaçait aussi la forme d'aide demandée. « Analysons ensemble le cash-flow d'Alpha et donne-moi ta conclusion. Ensuite, donne-moi un simple
+indice pour que je conclue seul sur la dette de Beta » perdait la conclusion sur Alpha et l'indice sur Beta.
+
+**Correction**, dans le seul rendu (`core/pedagogical_guidance.py`) :
+
+- chaque partie garde toujours sa forme déclarée, indice ou accompagnement ;
+- si le plan a déjà réparti la conclusion de la partie précédente, rien n'est dit d'elle ;
+- sinon, une ligne donne la portée de la réserve : même objet, conclusion gardée ; autre objet, aucune réserve ;
+- seule la partie juste avant est nommée.
+
+**Limite.** Le plan ne dit pas si deux parties portent sur le même objet. Quand il ne dit pas non plus qui conclut sur la première, c'est
+le générateur, qui lit le message, qui applique la condition. Non mesuré sur un modèle réel. Si F-Q-43 était à la fois coupée et déclarée « indice »
+à tort, l'indice serait rendu : le rendu ne peut pas distinguer cette erreur d'une vraie demande.
+
+**Contre-épreuves** (`tests/test_guidance_accompaniment.py`) : message exact de l'audit par toute la chaîne, conclusion donnée sur Alpha et
+gardée sur Beta, deux objets sans conclusion répartie, trois parties, F-Q-43 coupée en deux. 15 cas échouent sur `55a0b84`, tous passent
+maintenant. Relecture des plans réels : aucun écart.
+
+**Suite complète** : en cours au moment de ce commit.

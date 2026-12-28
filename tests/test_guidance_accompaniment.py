@@ -374,19 +374,91 @@ def _parts(*parts):
             for i, (posture, form, who) in enumerate(parts))))
 
 
+KEPT = {"form_conclusion": "user_reserved"}
+SCOPE = "L'utilisateur garde la conclusion demandée dans cette partie."
+OPENINGS = {"hint": HINT, "guided": METHOD}
+
+
+def _split(text):
+    return text.split("Pour la partie ")[1:]
+
+
+@pytest.mark.parametrize("first", [("co_reason", None, {"calculate": "joint", "construct_reasoning": "joint"}),
+                                   ("guide", "guided", {"apply_procedure": "oryx", "calculate": "user_reserved"})])
+def test_a_reserved_conclusion_split_from_its_task_still_applies_to_the_same_object(first):
+    """F-Q-43 : même coupée en deux, la démarche reste due, sans « seulement une piste », et la conclusion reste à l'utilisateur."""
+    text = _parts(first, ("guide", "guided", KEPT))
+    before, last = _split(text)
+    assert before == _split(_parts(first, ("explain", None, {})))[0]  # l'aide de la première partie n'est pas touchée
+    assert SCOPE in last and "L'aide prévue pour la partie 1 reste entière" in last and HINT not in text
+    assert "Si la partie 1 porte sur le même objet, n'y formule pas non plus cette conclusion" in last
+    assert "À laisser à l'utilisateur, sans le faire à sa place : conclure." in last
+
+
 @pytest.mark.parametrize("form", ["hint", "guided"])
-@pytest.mark.parametrize("first", [("co_reason", None, {"calculate": "joint"}), ("guide", "guided", {"apply_procedure": "oryx", "calculate": "user_reserved"})])
-def test_a_reserved_conclusion_after_guided_work_is_a_reserve_not_a_second_kind_of_help(first, form):
-    """F-Q-43 : même si la demande est encore coupée en deux, les consignes ne se contredisent plus."""
-    text = _parts(first, ("guide", form, {"form_conclusion": "user_reserved"}))
-    last = text.split("Pour la partie 2 sur 2")[1]
-    assert "L'utilisateur garde la conclusion" in last and "L'aide prévue pour elles reste entière" in last
-    assert HINT not in last and METHOD not in last and "À laisser à l'utilisateur, sans le faire à sa place : conclure." in last
+@pytest.mark.parametrize("posture, who", [("co_reason", {"interpret_evidence": "joint", "form_conclusion": "oryx"}),
+                                         ("co_reason", {"form_conclusion": "joint"}),
+                                         ("guide", {"interpret_evidence": "user_reserved", "form_conclusion": "oryx"})])
+def test_a_conclusion_given_on_alpha_survives_the_one_kept_on_beta(posture, who, form):
+    """Contre-épreuve de l'audit : conclusion demandée sur Alpha, aide pour conclure seul sur Beta."""
+    alpha, beta = _split(_parts((posture, "guided" if posture == "guide" else None, who), ("guide", form, KEPT)))
+    assert "dégager ce que l'analyse établit" in alpha and "sans livrer la conclusion" not in alpha
+    assert OPENINGS[form] in beta and SCOPE not in beta and "partie 1" not in beta and "parties précédentes" not in beta
 
 
-def test_a_real_hint_after_a_direct_answer_stays_a_hint():
-    text = _parts(("explain", None, {"explain_mechanism": "oryx"}), ("guide", "hint", {"form_conclusion": "user_reserved"}))
-    assert HINT in text and "L'utilisateur garde la conclusion" not in text
+@pytest.mark.parametrize("form", ["hint", "guided"])
+@pytest.mark.parametrize("first", [("co_reason", None, {"interpret_evidence": "joint"}), ("guide", "guided", {"interpret_evidence": "user_reserved"})])
+def test_two_objects_keep_their_own_help_even_when_nobody_was_told_to_conclude_on_the_first(first, form):
+    """Le plan ne dit pas si l'objet est le même : la forme demandée reste, et la réserve exclut elle-même un autre objet."""
+    _, beta = _split(_parts(first, ("guide", form, KEPT)))
+    assert OPENINGS[form] in beta and OPENINGS["guided" if form == "hint" else "hint"] not in beta
+    assert "si elle porte sur un autre objet, cette réserve ne la concerne pas" in beta
+
+
+def _two_requests(*segments):
+    """Consignes de deux demandes, toute la chaîne comprise : (extrait, intention, posture, forme, répartition)."""
+    def backend(answer):
+        return type("Backend", (), {"complete": staticmethod(lambda **_: json.dumps(answer, ensure_ascii=False))})()
+
+    result = prepare_guidance_from(Reads(), user_id="u", message=" ".join(s[0] for s in segments), backends=GuidanceBackends(
+        task=backend({"schema_version": "interaction-task-profile-v1", "policy_version": "task-policy-1", "request_status": "task_requested",
+                      "segments": [{"source_excerpt": excerpt, "explicit_intent": intent, "cognitive_operations": list(who),
+                                    "task_characteristics": []} for excerpt, intent, _, who in segments]}),
+        focus=backend({"schema_version": "interaction-focus-v1", "policy_version": "focus-policy-1", "resolution_status": "resolved",
+                       "target": reference("C8_C")[0], "supporting": []}),
+        support=backend({"schema_version": "interaction-support-plan-v2", "policy_version": "support-policy-3",
+                         "segments": [{"segment_index": i, "help_form": form, "relevant_safe_assumptions": [], "conceptual_bridges": [],
+                                       "operation_allocations": [{"operation": o, "allocation": a} for o, a in who.items()]}
+                                      for i, (_, _, form, who) in enumerate(segments)]})))
+    return _split(result.instructions)
+
+
+def test_the_audit_message_through_the_whole_chain():
+    alpha, beta = _two_requests(
+        ("Analysons ensemble le cash-flow d'Alpha et donne-moi ta conclusion.", "joint_reasoning_requested", None,
+         {"interpret_evidence": "joint", "form_conclusion": "oryx"}),
+        ("Ensuite, donne-moi un simple indice pour que je conclue seul sur la dette de Beta.", "reasoning_reserved_for_user", "hint", KEPT))
+    assert "dégager ce que l'analyse établit" in alpha and "À laisser à l'utilisateur" not in alpha
+    assert HINT in beta and "À laisser à l'utilisateur, sans le faire à sa place : conclure." in beta
+    assert SCOPE not in beta and "partie 1" not in beta
+
+
+def test_the_scope_names_only_the_part_just_before():
+    """Alpha conclue par Oryx, puis Beta construite ensemble, puis la conclusion sur Beta gardée."""
+    alpha, beta, last = _split(_parts(("co_reason", None, {"compare": "joint", "form_conclusion": "oryx"}), ("co_reason", None, {"calculate": "joint"}),
+                                      ("guide", "guided", KEPT)))
+    assert "partie 2" in last and "partie 1" not in last and SCOPE not in alpha + beta
+
+
+@pytest.mark.parametrize("first", [("explain", None, {"explain_mechanism": "oryx"}), ("challenge", None, {"stress_test": "oryx"}),
+                                   ("guide", "hint", KEPT)])
+def test_no_scope_after_a_direct_answer_a_challenge_or_another_kept_conclusion(first):
+    text = _parts(first, ("guide", "hint", KEPT))
+    assert HINT in _split(text)[1] and SCOPE not in text
+
+
+def test_a_reserve_never_reaches_the_part_that_follows():
+    assert SCOPE not in _parts(("guide", "hint", KEPT), ("co_reason", None, {"calculate": "joint", "form_conclusion": "joint"}))
 
 
 # --------------------------------------------------------------------------

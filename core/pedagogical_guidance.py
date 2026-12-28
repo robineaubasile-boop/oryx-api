@@ -42,10 +42,13 @@ taxonomie ne sont alors lus que par la frontière F2.
   accompagnement apporte la méthode, même quand la notion est acquise et que
   toutes les opérations reviennent à l'utilisateur.
 
-- Conclusion gardée. Quand elle forme à elle seule la suite d'une partie
-  accompagnée ou construite ensemble, elle s'énonce comme une réserve, jamais
-  comme une seconde forme d'aide qui contredirait la première. Et une
-  conclusion confiée à Oryx n'est pas interdite deux lignes plus haut.
+- Conclusion gardée. Chaque partie garde sa forme d'aide et sa répartition.
+  Quand la conclusion gardée forme à elle seule la suite d'une partie
+  accompagnée ou construite ensemble, une ligne dit sa portée : le même objet,
+  jamais un autre. Le plan ne nomme pas les objets : le générateur, qui lit le
+  message, les distingue. Aucune portée n'est énoncée si le plan a déjà
+  réparti la conclusion de la partie précédente. Et une conclusion confiée à
+  Oryx n'est pas interdite deux lignes plus haut.
 
 - Minimisation. L'état n'est lu qu'une fois le focus connu, pour ses seules
   compétences ; rien n'est lu sans tâche ni focus résolu. Le générateur ne
@@ -185,11 +188,11 @@ _POSTURES = {
     CO_REASON: "Construis l'analyse avec l'utilisateur, en y contribuant réellement.",
     CHALLENGE: "Mets à l'épreuve le raisonnement (hypothèses, mécanismes, données), jamais la personne.",
 }
-# Posture guide, forme HINT, ou simple réserve à la suite d'une partie accompagnée : distinctions de rendu, jamais
-# des postures.
-_RESERVED = ("L'utilisateur garde la conclusion : va jusqu'à ce qui lui permet de conclure, sans la formuler à sa place, y "
-             "compris dans les parties précédentes. L'aide prévue pour elles reste entière. S'il demande ensuite la "
-             "réponse, donne-la.")
+# Portée d'une conclusion gardée qui suit une partie accompagnée, dont le plan ne dit pas qui conclut.
+_SCOPE = ("L'utilisateur garde la conclusion demandée dans cette partie. L'aide prévue pour la partie {part} reste entière. "
+          "Si la partie {part} porte sur le même objet, n'y formule pas non plus cette conclusion ; si elle porte sur un autre "
+          "objet, cette réserve ne la concerne pas.")
+# Posture guide, forme HINT : distinction de rendu, jamais une posture.
 _HINT = ("L'utilisateur veut seulement une piste : donne un indice bref (quoi regarder, ou quelle question se poser), "
          "sans dérouler la méthode, sans résoudre et sans livrer la conclusion. S'il demande ensuite plus d'aide ou la "
          "réponse, donne-la.")
@@ -241,16 +244,22 @@ def _scope(competency_label: str, capability) -> str:
     return competency_label if capability is None else f"{capability.label} — {capability.definition}"
 
 
-def _opening(segment, of: dict, previous) -> str:
-    """Ce qu'Oryx apporte, sans contredire la répartition ni la partie précédente."""
+def _opening(segment, of: dict) -> str:
+    """Ce qu'Oryx apporte, sans contredire la répartition."""
     if segment.posture != GUIDE:
         return _POSTURES[segment.posture]
-    if previous is not None and previous.posture in (GUIDE, CO_REASON) and of == {_CONCLUDE: USER_RESERVED}:
-        return _RESERVED
     if segment.help_form == HINT:
         return _HINT
     given = of.get(_CONCLUDE, USER_RESERVED) != USER_RESERVED
     return _POSTURES[GUIDE].replace(_WITHHELD, "") if given else _POSTURES[GUIDE]
+
+
+def _reserve_scope(of: dict, previous) -> list[str]:
+    """Une conclusion gardée ne vaut jamais, d'office, pour la partie précédente."""
+    if previous is None or previous.posture not in (GUIDE, CO_REASON) or of != {_CONCLUDE: USER_RESERVED} or any(
+            a.operation == _CONCLUDE for a in previous.operation_allocations):
+        return []
+    return [_SCOPE.format(part=previous.segment_index + 1)]
 
 
 def _segment_lines(segment, previous=None) -> list[str]:
@@ -270,7 +279,7 @@ def _segment_lines(segment, previous=None) -> list[str]:
     of = {a.operation: a.allocation for a in segment.operation_allocations}
     # Expliquer le mécanisme revient à l'utilisateur, ou il ne veut qu'une piste.
     kept = of.get(_EXPLAIN) == USER_RESERVED or segment.help_form == HINT
-    lines = [_opening(segment, of, previous)]
+    lines = [_opening(segment, of), *_reserve_scope(of, previous)]
     for title, assumptions in (
             ("Points d'appui, à mobiliser sans les réexpliquer, sauf si l'utilisateur le demande :", applied),
             (_NEIGHBOUR_TITLE, neighbours)):
