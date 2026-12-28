@@ -93,7 +93,22 @@ Réponses simulées. Sur le contrôle ciblé, le recalcul indépendant concorde 
 
 « GO » s'entend toujours sous réserve de la lecture humaine.
 
-## 5. Limites
+## 5. Vérifications exécutées
+
+Hors GitHub, sur le code du commit `204a98e` ; seuls ces documents ont changé ensuite.
+
+| Contrôle | Résultat |
+|---|---|
+| Suite Python complète, PostgreSQL 16.16 | **17 362 réussis, 7 ignorés, 0 échec** (4 parts, un serveur jetable chacune) |
+| Migrations, PostgreSQL 16.16 | conformes |
+| Suite web | 95 réussis |
+| Quatre parcours, vrai moteur et base jetable | PASS |
+| Étapes du mode `repetition_cible`, rejouées sur une copie du dépôt | toutes conformes, refus attendus compris ; recalcul sans écart |
+
+**Pas encore fait : la répétition et la CI sur GitHub.** L'accès de Claude Code ne permet pas de les lancer (refus 403) ; la marche à suivre est dans
+`PROTOCOLE.md`. Restent donc non vérifiés : PostgreSQL 18, Python 3.11.9 (3.13 ici), l'envoi des artefacts et le marqueur poussé sur le vrai dépôt.
+
+## 6. Limites
 
 1. Le contrôle ciblé porte sur la forme de l'aide et le crédit. Il ne voit pas une réexplication inutile ; le lot final, si.
 2. J'ai rédigé le lot en connaissant les défauts. Il est neuf pour les modèles, mais pas rédigé à l'aveugle. L'audit et l'annotation servent à compenser.
