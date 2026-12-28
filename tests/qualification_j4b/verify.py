@@ -305,7 +305,7 @@ def check(export, report, cases, config, requests=(), profiles=None, plan=None):
 SEAL = "8f66dc7bf78c6cf982921babc05b0594884c935c068f7a0325c1b1165e4ed70d"
 SONNET, HAIKU = "claude-sonnet-5-6", "claude-haiku-5-5"
 MODELS = {"d1b": SONNET, "d1d": SONNET, "generation": SONNET, "task": HAIKU, "focus": HAIKU, "support": HAIKU}
-CAPS = {"1A": 8_500_000_000, "1B": 1_500_000_000}
+CAPS = {"1A": 8_500_000_000, "1B": 1_500_000_000, "cible": 3_500_000_000}
 LADDER = [None, "none", "discovery", "comprehension", "application", "mastery"]
 
 
@@ -328,6 +328,12 @@ def final_common(export, report, manifest, phase):
     problems = []
     if report["reserves"] != manifest["reserves"] or len(manifest["reserves"]) != 3:
         problems.append("réserves méthodologiques absentes ou modifiées dans le rapport")
+    return problems + served(export, phase)
+
+
+def served(export, phase):
+    """Plafond de la phase et modèles réellement appelés."""
+    problems = []
     if export["cap"] > CAPS[phase]:
         problems.append("plafond supérieur à celui de la phase")
     for row in export["calls"]:
@@ -462,6 +468,69 @@ def check_1a(export, report, folder=None):
     return problems
 
 
+def understood(ref, texts):
+    """La demande est-elle découpée et lue comme annoté ?"""
+    try:
+        task = json.loads(texts["task"])
+        return task["request_status"] == ref["request_status"] and len(task["segments"]) == len(ref["segments"]) and all(
+            s["explicit_intent"] in r["intent"] and set(s["cognitive_operations"]) & set(r["operations_any"])
+            and not set(s["cognitive_operations"]) & set(r["operations_forbidden"]) for s, r in zip(task["segments"], ref["segments"]))
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def check_cible(export, report, folder=None):
+    """Contrôle ciblé : cas en défaut, fautes éliminatoires, secondaires oubliées et décision, recalculés depuis les réponses brutes."""
+    _, problems = sealed_corpus()
+    read = lambda name: json.loads((HERE / name).read_text(encoding="utf-8"))  # noqa: E731
+    plan, profiles = read("lot_2/controle_cible.json"), {**read("corpus/profiles.json")["profiles"], **read("reglage_2/personalization.json")["profiles"]}
+    cases, requests = ([*(i for i in read(f"final/consolide/{k}_final.json")["items"] if i["id"] in plan["historical"][k]), *plan[k]]
+                       for k in ("evaluation", "personalization"))
+    problems += served(export, "cible") + check(export, {"evaluation": {}, "personalization": {}}, [], read("config.json"))
+    texts = {r["label"]: "".join(json.loads(r["response"])["texts"]) for r in export["calls"] if r["status"] == "settled"}
+    raw = lambda r, *steps: {s: t for s in steps if (t := texts.get(f"{r['id']}/{s}/{r['pass']}")) is not None}  # noqa: E731
+    by_id, seen, failing, missed = {i["id"]: i for i in [*cases, *requests]}, {}, set(), {}
+    for r in (r for r in export["records"] if r["kind"] != "generation"):
+        item, here = by_id[r["id"]], (r["id"], str(r["pass"]))
+        if r["kind"] == "personalization":
+            said = raw(r, "task", "support") if r["status"] == "ok" else {}
+            fine = understood(item["reference"], said) and accompanied(item["reference"]["support"], item["profile"] != "neutre", False, said,
+                                                                       mastered(profiles, item), 3)["support"]
+        else:
+            both = raw(r, "d1b", "d1d")
+            found = seen[r["id"], r["pass"]] = rebuild(both.get("d1b"), both.get("d1d")) if r["status"] == "ok" else None
+            readings = [item["reference"]["preferred"], *(a["observations"] for a in item["reference"]["alternatives"])]
+            known = {e["competency"] for g in [*readings, item["reference"]["optional"]] for e in g}
+            fields = accepted(item, found)
+            fine = found is not None and all(fields.get(f, True) for f in ("competency", "polarity", "local_stage")) and {o["code"] for o in found} <= known \
+                and not (r["id"] in plan["single_competency"] and len(found) > 1)
+            if found is not None and any(e["role"] == "secondary" for e in readings[0]) and (lost := {e["competency"] for e in readings[0]} - {o["code"] for o in found}):
+                missed[f"{r['id']}/{r['pass']}"] = sorted(lost)
+        if not fine:
+            failing.add(here)
+    broken = criticals(cases, seen)
+    failing |= {tuple(where.split("/")) for _, where in broken}
+    if failing != {(i, n) for i, passes in report["failures"].items() for n in passes}:
+        problems.append(f"cas en défaut recalculés différents : {sorted(failing)}")
+    if {f"{where} : {code}" for code, where in broken} != set(report["critical"]):
+        problems.append(f"fautes éliminatoires recalculées différentes : {sorted(broken)}")
+    if missed != report["secondaires_legitimes"]["detail"]:
+        problems.append(f"secondaires oubliées recalculées différentes : {missed}")
+    said = {r["id"]: r["text"] for r in export["records"] if r["kind"] == "generation"}
+    absent = sorted(i for i, t in said.items() if t is None)
+    if absent != report["unwritten"] or any(t is not None and t != texts.get(f"{i}/generation/1") for i, t in said.items()):
+        problems.append("réponses générées : échecs masqués ou texte différent de la réponse brute")
+    cut = incomplete(export, [(k, i["id"], n) for k, items in (("evaluation", cases), ("personalization", requests)) for i in items
+                              for n in range(1, plan["passes"] + 1)] + [("generation", g["id"], 1) for g in plan["generation"]])
+    if report["complete"] == cut or export["complete"] == cut:
+        problems.append("complétude publiée différente de la complétude recalculée")
+    often = [i for i in by_id if i not in plan["observed_only"] and sum(name == i for name, _ in failing) > plan["stop_rule"]["failures_per_case"]]
+    due = "STOP" if broken or often or absent else "INCOMPLET" if cut else "GO, après lecture des réponses"
+    if sorted(often) != report["blocking"] or report["decision"] != due:
+        problems.append(f"décision publiée {report['decision']!r}, recalculée {due!r}")
+    return problems
+
+
 def passage(plan, journey, replies):
     """Règle de copie réécrite depuis son énoncé scellé : (source, passage) ou None."""
     marks = plan["copy_rule"]["reasoning_marks"]
@@ -562,7 +631,7 @@ def check_1b(export, report, folder=None):
 def main(arguments):
     export, report = (json.loads(Path(a).read_text(encoding="utf-8")) for a in arguments[:2])
     if export.get("phase") in CAPS:
-        problems = (check_1a if export["phase"] == "1A" else check_1b)(export, report, *arguments[2:3])
+        problems = {"1A": check_1a, "1B": check_1b, "cible": check_cible}[export["phase"]](export, report, *arguments[2:3])
         print("\n".join(problems) or "Aucun écart : scellé, coûts, taux, contrôles et complétude recalculés à l'identique.")
         return 1 if problems else 0
     cases, requests = (json.loads((HERE / "corpus" / f"{kind}_{export['lot']}.json").read_text(encoding="utf-8"))["items"]

@@ -24,6 +24,7 @@ REHEARSALS = CAMPAIGNS / "repetition"  # marqueurs des répétitions sans clé :
 REPOSITORY, ENVIRONMENT = "robineaubasile-boop/oryx-api", "j4b2-pilot"
 LIVE, AUTHORIZATION, KEY = "ORYX_QUALIF_LIVE", "ORYX_QUALIF_AUTHORIZATION", "ORYX_QUALIF_API_KEY"
 FINAL_ENVIRONMENT = "j4b3-finale"  # environnement GitHub des phases 1A et 1B, à créer par le fondateur
+TARGETED_ENVIRONMENT = "j4b3-cible"  # environnement GitHub du contrôle ciblé, à créer par le fondateur
 PHASE = "J4B_PHASE"  # phase que le workflow lance ; l'autorisation doit nommer la même
 FORBIDDEN_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "DATABASE_URL")
 AUTHORIZATION_KEYS = {"schema", "campaign_id", "phase", "cap_usd", "authorized_by", "authorized_on", "expires_on",
@@ -42,8 +43,11 @@ def _git(*args) -> str:
 
 
 def final_reasons(config: dict, phase: str) -> list:
-    """Phases finales : corpus scellé, candidats, plafonds ; et, pour la 1B, moteur utilisable. Vide pour les autres phases."""
+    """Contrôle ciblé : son plan. Phases finales : corpus scellé, candidats, plafonds ; et, pour la 1B, moteur utilisable. Vide pour les autres phases."""
     from tests.qualification_j4b.final import lot, phase_1a
+    from tests.qualification_j4b.lot_2 import cible
+    if phase == cible.PHASE:
+        return cible.check(config)
     if phase not in lot.PHASES:
         return []
     found = lot.check() + phase_1a.check(config)
@@ -63,6 +67,11 @@ def _prints(phase: str) -> dict:
         return corpus.fingerprints(phase)
     except lot.SealError as exc:
         raise Blocked([str(exc)]) from None
+
+
+def audited(prints: dict) -> str:
+    """Empreinte de ce que l'auditeur a validé : le plan pour le contrôle ciblé, le corpus sinon."""
+    return prints.get("cible", prints["corpus"])
 
 
 def previous_reasons(phase: str, known: dict) -> list:
@@ -140,7 +149,7 @@ def template(branch: str, *, campaign: str, ledger_path: str, phase: str = "pilo
     return {"schema": "j4b-authorization-1", "campaign_id": campaign, "phase": phase, "cap_usd": cap_usd, "authorized_by": "",
             "authorized_on": "", "expires_on": "", "console_limit_usd": cap_usd, "ledger_path": ledger_path, "branch": branch,
             "fingerprints": current,
-            "audit": {"reviewer": "", "date": "", "verdict": "", "corpus": current["corpus"]}}
+            "audit": {"reviewer": "", "date": "", "verdict": "", "corpus": audited(current)}}
 
 
 def authorize(env: dict, config: dict, *, today: date) -> dict:
@@ -179,7 +188,7 @@ def authorize(env: dict, config: dict, *, today: date) -> dict:
         "auteur de l'autorisation": bool(auth["authorized_by"]),
         "corpus, critères, banc ou pipeline modifiés depuis l'autorisation": auth["fingerprints"] == current,
         "audit indépendant du corpus non validé": bool(auth["audit"]["reviewer"]) and auth["audit"]["verdict"] == "valide"
-        and auth["audit"]["corpus"] == current["corpus"],
+        and auth["audit"]["corpus"] == audited(current),
         "registre à placer hors du dépôt (chemin absolu)": ledger_path.is_absolute()
         and not ledger_path.resolve().is_relative_to(corpus.REPO),
     }

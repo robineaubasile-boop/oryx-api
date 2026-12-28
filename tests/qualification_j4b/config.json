@@ -45,6 +45,17 @@
    "classifiers": ["claude-haiku-5-5", "claude-sonnet-5-6"],
    "generators": ["claude-sonnet-5-6"]
   },
+  "cible": {
+   "ceiling_usd": 3.5,
+   "max_calls": 305,
+   "max_attempts_per_call": 2,
+   "max_consecutive_failures": 3,
+   "lot": "tuning",
+   "passes": 5,
+   "evaluators": ["claude-sonnet-5-6"],
+   "classifiers": ["claude-haiku-5-5"],
+   "generators": ["claude-sonnet-5-6"]
+  },
   "1A": {
    "final": true,
    "ceiling_usd": 8.5,

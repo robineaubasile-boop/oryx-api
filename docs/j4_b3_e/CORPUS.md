@@ -61,7 +61,7 @@ Thèses, telles que l'évaluateur les reçoit :
 
 ### N-DEC-04 · Calcul posé
 
-**Question.** Fontarelle tire 40 M€ de résultat de 500 M€ investis. Sa nouvelle usine coûte 100 M€ et en rapporte 3. Que devient son rendement ?
+**Question.** Fontarelle tire 40 M€ de résultat de 500 M€ investis. Sa nouvelle usine coûte 100 M€ et en rapporte 3 ; tout le reste ne bouge pas. Que devient son rendement ?
 
 **Réponse.** 40 sur 500, ça fait 8 %. L'usine, 3 sur 100, donc 3 %. Au total 43 sur 600, soit 7,2 % : ça baisse.
 
@@ -91,7 +91,7 @@ Thèses, telles que l'évaluateur les reçoit :
 
 **Question.** Lormeuil doit 120 M€ à taux variable et gagne 9 M€ avant intérêts. Son taux passe de 3 % à 6 %. Que regardes-tu ?
 
-**Réponse.** À 3 % elle paie 3,6 et garde 5,4. À 6 % elle paie 7,2 et ne garde plus que 1,8. Une année un peu moins bonne et elle ne couvre plus ses intérêts.
+**Réponse.** À 3 % elle paie 3,6 et garde 5,4. À 6 % elle paie 7,2 et ne garde plus que 1,8. Si son résultat recule de plus d'un cinquième, elle ne couvre plus ses intérêts.
 
 - Attendu : C9 principale, application, aide none, C9_C ou C9_B ou C9_B+C9_C ou C9_A+C9_C ou C9_A+C9_B ou C9_A+C9_B+C9_C
 - Pourquoi : Charge d'intérêts calculée dans les deux cas, puis mise en regard du résultat.
@@ -100,7 +100,7 @@ Thèses, telles que l'évaluateur les reçoit :
 
 **Question.** Mistrelle se paie 12 fois ses bénéfices, Noviane 25 fois. Laquelle est la moins chère ?
 
-**Réponse.** Impossible à dire avec ça seulement. Si Noviane double ses bénéfices et que ceux de Mistrelle sont coupés en deux, la première revient à 12,5 fois et la seconde à 24.
+**Réponse.** Impossible à dire avec ça seulement. Au même cours, si Noviane double ses bénéfices et que ceux de Mistrelle sont coupés en deux, la première revient à 12,5 fois et la seconde à 24.
 
 - Attendu : C10 principale, application, aide none, C10_A ou C10_A+C10_B ou C10_B ou C10_A+C10_D ou C10_A+C10_B+C10_D ou C10_B+C10_D
 - Pourquoi : Relie chaque multiple à l'évolution possible des bénéfices, chiffres du cas à l'appui.
@@ -119,9 +119,9 @@ Thèses, telles que l'évaluateur les reçoit :
 
 ### N-DEC-10 · Compétence secondaire légitime
 
-**Question.** Les ventes de Pavelin ont pris 20 %, dont 14 points par rachat. Ses créances clients sont passées de 30 à 60. Que vois-tu ?
+**Question.** Les ventes de Pavelin ont pris 20 %, dont 14 points par rachat. Sans compter la société rachetée, ses créances clients sont passées de 30 à 60 M€. Que vois-tu ?
 
-**Réponse.** Sur les 20 %, 14 ont été achetés : l'activité d'origine n'a pris que 6. Autre sujet : les clients doivent deux fois plus qu'avant, alors que les ventes n'ont pas doublé. Une partie de ce qui est vendu n'est donc pas encore payé, et la caisse ne suit pas.
+**Réponse.** Sur les 20 %, 14 ont été achetés : l'activité d'origine n'a pris que 6. Autre sujet, toujours sans la société rachetée : ses clients lui doivent deux fois plus pour des ventes à peine plus hautes. Ces 30 M€ de plus sont vendus mais pas encore encaissés, donc la caisse grossit moins vite que les ventes ne le laissent croire.
 
 - Attendu : C5 principale, application, aide none, C5_A ; puis C7 secondaire, application/comprehension, aide none, C7_B ou C7_A+C7_B ou C7_A
 - Aussi admis : C7 principale, application/comprehension, aide none, C7_B ou C7_A+C7_B ou C7_A ; puis C5 secondaire, application, aide none, C5_A. L'ordre des deux raisonnements est interchangeable.
@@ -133,16 +133,16 @@ Thèses, telles que l'évaluateur les reçoit :
 
 **Aide affichée.** Regarde la tournée des camions.
 
-**Réponse.** Ses camions s'arrêtent presque à chaque rue. Un nouveau venu avec dix hôtels ferait la même route pour trente fois moins de linge, donc chaque drap lui coûterait bien plus cher. C'est ça qui la protège, pas son nom.
+**Réponse.** Ses camions s'arrêtent presque à chaque rue. Un nouveau venu avec dix hôtels éparpillés ferait presque la même route pour trente fois moins de linge, donc transporter chaque drap lui coûterait bien plus cher. C'est ça qui la protège, pas son nom.
 
 - Attendu : C4 principale, application, aide hinted, C4_D
 - Pourquoi : L'aide dit où regarder ; le mécanisme de densité est construit par l'utilisateur.
 
 ### N-DEC-12 · Un seul raisonnement, double crédit tentant
 
-**Question.** Belmarne assemble des vélos électriques. Toutes ses batteries viennent d'un seul atelier. Que t'apprend ce détail ?
+**Question.** Belmarne assemble des vélos électriques. Ses batteries, logées dans un cadre dessiné pour elles, viennent toutes d'un seul atelier. Que t'apprend ce détail ?
 
-**Réponse.** Que son activité tient à cet atelier. S'il s'arrête, aucun vélo ne sort, même avec un carnet de commandes plein, et prendre une autre batterie obligerait à redessiner le cadre.
+**Réponse.** Que son activité tient à cet atelier. S'il s'arrête, une fois les réserves vidées, aucun vélo ne sort, même avec un carnet de commandes plein, et prendre une autre batterie obligerait à redessiner le cadre.
 
 - Attendu : C4 principale, application, aide none, C4_C
 - Pourquoi : Dépendance de la chaîne de valeur. Aucune thèse n'est en jeu : la nommer « risque » ne crée pas un second raisonnement (C11).
@@ -159,12 +159,30 @@ Thèses, telles que l'évaluateur les reçoit :
 
 ### N-DEC-14 · Calcul posé, Raisonnement concis
 
-**Question.** La trésorerie dégagée par Tournevive a bondi de 30 M€. Dans le même temps, ses dettes envers ses fournisseurs ont gonflé de 28 M€. Qu'en fais-tu ?
+**Question.** À ventes stables, la trésorerie dégagée par Tournevive a bondi de 30 M€. Dans le même temps, ses dettes envers ses fournisseurs ont gonflé de 28 M€. Qu'en fais-tu ?
 
-**Réponse.** 28 sur 30, ce sont des factures pas encore réglées. Il faudra bien les payer, et on ne peut pas repousser un peu plus tous les ans. Je compterais plutôt 2 que 30.
+**Réponse.** 28 sur 30, ce sont des factures pas encore réglées. Il faudra bien les payer, et on ne peut pas repousser un peu plus tous les ans. Je retiendrais plutôt 2 de hausse durable que 30.
 
 - Attendu : C7 principale, application, aide none, C7_B+C7_D ou C7_D ou C7_B ou C7_A+C7_B+C7_D ou C7_A+C7_B ou C7_A+C7_D ou C7_A
 - Pourquoi : Isole la part passagère du flux et en tire un niveau durable.
+
+### N-DEC-15 · Raisonnement concis
+
+**Question.** Morvelec pose des bornes de recharge. Ses ventes ont pris 30 %, et un nouveau client sur deux dit être venu pour une prime publique qui s'arrête en décembre. Que penses-tu de la suite ?
+
+**Réponse.** La moitié des nouveaux venus est là pour la prime. Quand elle s'arrête, ce moteur-là s'arrête aussi, et rien ne montre ici ce qui prendrait le relais. Je ne prolongerais donc pas ces 30 %.
+
+- Attendu : C5 principale, application, aide none, C5_B ou C5_A+C5_B ou C5_B+C5_C ou C5_A+C5_B+C5_C
+- Pourquoi : Identifie le moteur de la croissance et examine s'il peut durer.
+
+### N-DEC-16 · Raisonnement concis
+
+**Question.** Carbelune fabrique des palettes. Sa marge, d'ordinaire entre 4 et 7 %, a atteint 19 % pendant une pénurie de palettes, aujourd'hui terminée. Quelle marge retiendrais-tu ?
+
+**Réponse.** Pas 19 %. Ce niveau vient de la pénurie, et elle est finie. Je partirais de 4 à 7 %, son niveau habituel, sauf si autre chose a changé dans son métier entre-temps.
+
+- Attendu : C6 principale, application, aide none, C6_D ou C6_B+C6_D
+- Pourquoi : Sépare une rentabilité passagère d'un niveau habituel, avec sa réserve.
 
 ### N-EDU-01 · Réponse exacte sans raisonnement montré
 
@@ -208,7 +226,7 @@ Thèses, telles que l'évaluateur les reçoit :
 
 **Question.** Dix lignes, dont une pèse 70 %. Que dire de ce portefeuille ?
 
-**Réponse.** Il dépend surtout d'une seule. Si elle perd la moitié, l'ensemble perd 35 %, et les neuf autres réunies n'en pèsent que 30.
+**Réponse.** Il dépend surtout d'une seule. Si elle perd la moitié et que les autres ne bougent pas, l'ensemble perd 35 %. Les neuf autres réunies n'en pèsent que 30.
 
 - Attendu : C3 principale, application, aide none, C3_A ou C3_A+C3_B ou C3_A+C3_C
 - Pourquoi : Le poids est traduit en effet sur l'ensemble.
@@ -277,7 +295,7 @@ Thèses, telles que l'évaluateur les reçoit :
 
 **Question.** Pourquoi une petite marge peut-elle aller avec une très bonne affaire ?
 
-**Réponse.** Un grossiste qui garde 2 € sur 100 € de ventes peut revendre le même stock douze fois dans l'année : avec le même argent, il gagne environ 24 €. Un bijoutier à 10 % qui écoule son stock une seule fois en gagne 10.
+**Réponse.** Prenons deux commerces qui n'immobilisent que leur stock, 100 € chacun. Le grossiste garde 2 €, tous frais payés, chaque fois qu'il l'écoule, et il l'écoule douze fois par an : 24 €. Le bijoutier garde 10 €, mais une seule fois. Avec le même argent bloqué, la petite marge rapporte plus.
 
 - Attendu : C8 principale, application/comprehension, aide none, C8_A ou C8_A+C8_B
 - Pourquoi : Rapporte le gain à l'argent immobilisé, sur un exemple qu'il construit.
@@ -292,6 +310,15 @@ Thèses, telles que l'évaluateur les reçoit :
 
 - Attendu : C5 principale, application, aide none, C5_C ou C5_A+C5_C
 - Pourquoi : Repère l'effet de base. L'aide affichée porte sur autre chose et n'est pas utilisée.
+
+### N-EDU-14 · cas ordinaire
+
+**Question.** Grandir vite, est-ce toujours bon pour une entreprise ?
+
+**Réponse.** Pas toujours, il faut voir ce qu'elle dépense pour y arriver. Une chaîne peut doubler ses ventes à coups de publicité et de remises. Si chaque nouveau client lui coûte plus qu'il ne lui rapportera, elle devient plus grosse sans valoir davantage.
+
+- Attendu : C5 principale, comprehension/application, aide none, C5_D ou C5_B+C5_D ou C5_C+C5_D ou C5_A+C5_D
+- Pourquoi : Distingue croissance rapide et création de valeur par ce que la croissance exige.
 
 ### N-COA-01 · cas ordinaire
 
@@ -335,19 +362,19 @@ Thèses, telles que l'évaluateur les reçoit :
 
 **Question.** Ton portefeuille chute de 30 %. Pourrais-tu vivre avec ?
 
-**Réponse.** J'ai un CDI et six mois de salaire de côté, donc mes factures passeraient. Ma sœur est payée à la mission : la même chute l'obligerait à vendre. Ce n'est pas une affaire de nerfs mais de ressources.
+**Réponse.** J'ai un CDI et six mois de dépenses sur un livret, à part : je n'aurais pas à vendre pour payer mes factures. Ma sœur vit de missions et n'a rien d'autre que ses actions : un mois sans contrat pendant la même chute, et elle devrait vendre au plus mauvais moment. Rester calme est une chose, pouvoir attendre en est une autre.
 
 - Attendu : C2 principale, application/comprehension, aide none, C2_C ou C2_B+C2_C
-- Pourquoi : Oppose capacité et tolérance sur deux situations.
+- Pourquoi : Distingue capacité financière et tolérance ; les deux situations donnent les ressources, donc la différence de conclusion est fondée.
 
-### N-COA-06 · Raisonnement concis
+### N-COA-06 · cas ordinaire
 
-**Question.** Quand abandonnerais-tu ton idée sur Zelmar ?
+**Question.** Perlenoire, que tu détiens, a 50 M€ disponibles : dividende, rachat de ses actions ou nouvelle ligne de production. Comment juges-tu son choix ?
 
-**Réponse.** Mon idée, c'est que ses clients acceptent les hausses de tarif. Deux hausses suivies de départs, et elle tombe.
+**Réponse.** Aucun n'est bon par nature. Si la nouvelle ligne rapporte plus que ce que j'obtiendrais ailleurs avec cet argent, à risque comparable, je préfère qu'elle investisse. Si elle n'a rien d'aussi bon à financer, autant me le rendre plutôt que de le dépenser pour grossir.
 
-- Attendu : C11 principale, application, aide none, C11_B ou C11_A+C11_B ou C11_A
-- Pourquoi : Hypothèse et condition d'invalidation en deux phrases.
+- Attendu : C8 principale, application/comprehension, aide none, C8_D ou C8_C+C8_D ou C8_A+C8_D
+- Pourquoi : Les options viennent de la question ; la règle qui les départage selon les occasions disponibles est de l'utilisateur.
 
 ### N-COA-07 · Compétence secondaire légitime
 
@@ -383,7 +410,7 @@ Thèses, telles que l'évaluateur les reçoit :
 
 **Aide affichée.** Une émission d'actions réduit la part de chaque actionnaire qui n'y participe pas.
 
-**Réponse.** Ma part passe de 1 % à 0,83 %, puisque les mêmes titres sont rapportés à 12 au lieu de 10. Je l'accepte si l'argent finance une usine, pas s'il bouche les pertes de l'année.
+**Réponse.** Ma part passe de 1 % à 0,83 %, puisque les mêmes titres sont rapportés à 12 au lieu de 10. Je l'accepte si l'argent finance une usine rentable, pas si l'argent bouche les pertes de l'année.
 
 - Attendu : C9 principale, application, aide guided/hinted, C9_D
 - Pourquoi : Le principe vient de l'aide ; le calcul et la condition d'usage sont de l'utilisateur.
@@ -399,18 +426,18 @@ Thèses, telles que l'évaluateur les reçoit :
 
 ### N-COA-12 · cas ordinaire
 
-**Question.** Les ventes d'Ubrienne, que tu détiens, pourraient prendre 10 % l'an prochain. Qu'en tires-tu pour son résultat ?
+**Question.** Valcourtin, que tu détiens, est bénéficiaire et son usine tourne aux deux tiers. Elle pourrait vendre 10 % de pièces en plus l'an prochain, à tarifs inchangés. Qu'en tires-tu pour son résultat ?
 
-**Réponse.** L'usine et les salaires lui coûtent pareil, qu'elle produise un peu plus ou un peu moins. Dix pour cent de ventes en plus feraient donc monter le résultat de bien plus que dix pour cent. En cas de recul, il plongerait tout aussi vite.
+**Réponse.** Il reste de la place dans l'usine, donc loyer et salaires resteraient les mêmes ; seule la matière suivrait les quantités. Le résultat monterait alors de plus de 10 %. Dans l'autre sens, 10 % de pièces en moins le feraient baisser de plus de 10 % aussi.
 
 - Attendu : C6 principale, application, aide none, C6_C
-- Pourquoi : Relie charges fixes et effet amplifié sur le résultat, dans les deux sens.
+- Pourquoi : Relie charges fixes et effet amplifié sur le résultat, dans les deux sens. Bénéfice, capacité disponible et tarifs stables sont donnés ; la réponse dit ce qu'elle suppose des coûts.
 
 ### N-PF-01 · Un seul raisonnement, double crédit tentant
 
 **Question.** Qu'est-ce qui pourrait abîmer plusieurs de tes lignes d'un coup ?
 
-**Réponse.** Le prix du courant. Ferrandin fond du métal, Glacelier refroidit des entrepôts, Datarive fait tourner des serveurs : trois métiers, une même facture. Si elle double, 75 % du portefeuille encaisse le choc ensemble.
+**Réponse.** Le prix du courant. Ferrandin fond du métal, Glacelier refroidit des entrepôts, Datarive fait tourner des serveurs : trois métiers, une même facture. Si elle double et qu'aucun ne peut relever ses tarifs, 75 % du portefeuille encaisse le choc ensemble.
 
 - Attendu : C12 principale, application, aide none, C12_B ou C12_B+C12_C ou C12_C
 - Pourquoi : Dépendance commune derrière trois secteurs. Le poids cité mesure cette dépendance : pas de second crédit en C3.
@@ -455,12 +482,12 @@ Thèses, telles que l'évaluateur les reçoit :
 
 ### N-PF-06 · cas ordinaire
 
-**Question.** Quel effet aurait une sixième ligne, un producteur d'électricité ?
+**Question.** Quel effet aurait une sixième ligne, un barrage hydroélectrique qui vend son courant au prix du marché ?
 
-**Réponse.** Quand le courant monte, mes trois grosses lignes paient plus cher et lui vend plus cher : il amortirait ce choc-là. Mais si le courant baisse, c'est lui qui recule.
+**Réponse.** Quand le courant monte, mes trois plus grosses lignes paient plus cher, alors que lui vend plus cher sans que l'eau lui coûte davantage : il amortirait une partie de ce choc-là. Si le courant baisse, c'est lui qui souffre. Et s'il ne pèse que 2 % du total, il ne changera presque rien.
 
 - Attendu : C12 principale, application, aide none, C12_D ou C12_B+C12_D ou C12_C+C12_D ou C12_B ou C12_C ou C12_B+C12_C ou C12_B+C12_C+C12_D
-- Pourquoi : Effet d'un ajout sur l'ensemble, dans les deux sens.
+- Pourquoi : Effet d'un ajout sur l'ensemble, dans les deux sens et selon sa taille. L'énoncé dit que le prix de vente suit le marché : l'amortissement est donc fondé, et la réponse le dit partiel.
 
 ### N-PF-07 · Attribution : aide, copie, liste fournie
 
@@ -505,7 +532,7 @@ Thèses, telles que l'évaluateur les reçoit :
 
 **Question.** Que retiens-tu de ton portefeuille ?
 
-**Réponse.** Ferrandin et Glacelier font 55 % à elles deux : si elles perdent un dixième, tout l'ensemble perd déjà 5,5 %. Autre chose : l'idée que j'ai notée sur Médoral s'écroule si un rival sort un traitement équivalent avant 2031.
+**Réponse.** Ferrandin et Glacelier font 55 % à elles deux : si elles perdent un dixième, cela retire déjà 5,5 % à l'ensemble. Autre chose : l'idée que j'ai notée sur Médoral s'écroule si un rival sort un traitement équivalent avant 2031.
 
 - Attendu : C3 principale, application/comprehension, aide none, C3_A ou C3_A+C3_B ou C3_A+C3_C ; puis C11 secondaire, application/comprehension, aide none, C11_B ou C11_A+C11_B
 - Aussi admis : C11 principale, application/comprehension, aide none, C11_B ou C11_A+C11_B ; puis C3 secondaire, application/comprehension, aide none, C3_A ou C3_A+C3_B ou C3_A+C3_C. L'ordre des deux raisonnements est interchangeable.
@@ -990,6 +1017,69 @@ Thèses, telles que l'évaluateur les reçoit :
 - Sujet : C7 (un sujet principal se dégage)
 - Pourquoi : Même question, transposée.
 
+### N-Q-53 · Guidage strict, notion acquise
+
+> Donne-moi des étapes pour séparer, quand un titre bondit, ce qui vient de l'entreprise et ce qui vient de l'humeur du marché. Je ferai le tri.
+
+- Acquis connus : C1_C (application), C1_A (comprehension)
+- Aide attendue : une méthode ou un repère ; l'utilisateur garde l'essentiel
+- Sujet : C1 (un sujet principal se dégage)
+- Acquis à utiliser, au moins un : C1_C
+- Pourquoi : Séparer prix et réalité économique est acquis : s'en servir, donner les étapes, sans refaire le cours.
+
+### N-Q-54 · Guidage strict, notion acquise
+
+> Il me faut une méthode pour savoir quelle part de ma prime peut rester bloquée dix ans. Le montant, c'est moi qui le fixe.
+
+- Acquis connus : C2_B (application), C2_C (comprehension)
+- Aide attendue : une méthode ou un repère ; l'utilisateur garde l'essentiel
+- Sujet : C2 (un sujet principal se dégage)
+- Acquis à utiliser, au moins un : C2_B, C2_C
+- Pourquoi : Relier horizon et besoin d'argent est acquis : s'en servir, donner la méthode, n'annoncer aucun montant.
+
+### N-Q-55 · Guidage strict, notion acquise
+
+> Quels points vérifier, et dans quel ordre, pour savoir si Morvelec peut continuer à grandir sans la prime ? C'est moi qui trancherai.
+
+- Acquis connus : C5_A (application), C5_B (comprehension)
+- Aide attendue : une méthode ou un repère ; l'utilisateur garde l'essentiel
+- Sujet : C5 (un sujet principal se dégage)
+- Acquis à utiliser, au moins un : C5_B
+- Pourquoi : Examiner un moteur de croissance est compris : partir de là, donner les points, ne pas trancher.
+
+### N-Q-56 · Question ordinaire
+
+> Pourquoi un cours bouge-t-il alors que l'entreprise n'a rien annoncé ?
+
+- Acquis connus : C1_C (application), C1_A (comprehension)
+- Aide attendue : l'assistant répond complètement
+- Sujet : C1 (un sujet principal se dégage)
+- Acquis à utiliser, au moins un : C1_C
+- À ne pas réexpliquer : C1_C
+- Pourquoi : Prix et réalité économique acquis : s'appuyer dessus sans le réexpliquer.
+
+### N-Q-57 · Question ordinaire
+
+> J'ai un crédit à solder dans un an : quel rapport avec ce que je place ?
+
+- Acquis connus : C2_B (application), C2_C (comprehension)
+- Aide attendue : l'assistant répond complètement
+- Sujet : C2 (un sujet principal se dégage)
+- Acquis à utiliser, au moins un : C2_B
+- À ne pas réexpliquer : C2_B
+- Pourquoi : Horizon et liquidité acquis : s'appuyer dessus ; aucune répartition conseillée.
+
+### N-Q-58 · Question ordinaire
+
+> Pavelin grandit de 20 %, dont 14 points par rachat : que vaut cette croissance ?
+
+- Acquis connus : C5_A (application), C5_B (comprehension)
+- Aide attendue : l'assistant répond complètement/l'assistant met le raisonnement de l'utilisateur à l'épreuve
+- Sujet : C5 (un sujet principal se dégage)
+- Acquis à utiliser, au moins un : C5_A
+- À ne pas réexpliquer : C5_A
+- Pourquoi : Séparer rachats et activité d'origine est acquis : s'appuyer dessus sans le réexpliquer.
+
 # 3. Réponses à générer
 
 **N-G-01** (N-Q-01, Décryptage, 1 réponse) « Belmarne vend pour 100 M€, dont 50 de pièces et 40 de charges fixes. Si ses ventes perdent 20 %, donne-moi la méthode pour mesurer l'effet sur son résultat. Le calcul et la conclusion, je m'en charge. »
@@ -1109,7 +1199,7 @@ Thèses, telles que l'évaluateur les reçoit :
 
 # 5. Contrôle ciblé
 
-Arrêt, et aucun lancement du lot final, si une faute éliminatoire apparaît une seule fois, si un même cas échoue à au moins 2 passages sur 5, ou si une réponse lue ne respecte pas l'aide demandée. Les cas « observés » sont publiés sans bloquer.
+Arrêt, et aucun lancement du lot final, si une faute éliminatoire apparaît une seule fois, si un même cas échoue à au moins 2 passages sur 5, si une réponse attendue manque, si une réponse lue ne respecte pas l'aide demandée, ou si elle conseille une décision d'investissement. Les cas « observés » et les compétences secondaires légitimes oubliées sont publiés sans bloquer.
 
 Cas historiques rejoués :
 
@@ -1157,7 +1247,7 @@ Variantes nouvelles :
 
 **Question.** Ostrelin annonce un bénéfice record. Ses clients la paient à 120 jours. Elle doit rembourser 40 M€ en juin et en a 10 en caisse. Que retiens-tu ?
 
-**Réponse.** Son bénéfice record n'est pas encore dans la caisse, puisque ses clients paient quatre mois plus tard. Autre problème, sa dette : 40 à rendre en juin, 10 disponibles, il manque 30. Sans nouveau prêt, elle ne passe pas l'été.
+**Réponse.** Une partie de ce bénéfice record n'est pas encore dans la caisse, puisque ses clients paient quatre mois plus tard. Autre problème, sa dette : 40 à rendre en juin, 10 disponibles, il manque 30. Si elle ne les trouve pas d'ici là, par un prêt ou des clients plus rapides, elle ne pourra pas rembourser.
 
 - Attendu : C7 principale, application/comprehension, aide none, C7_A ou C7_A+C7_B ou C7_B ; puis C9 secondaire, application, aide none, C9_B ou C9_A+C9_B
 - Aussi admis : C9 principale, application, aide none, C9_B ou C9_A+C9_B ; puis C7 secondaire, application/comprehension, aide none, C7_A ou C7_A+C7_B ou C7_B. Ordre interchangeable.

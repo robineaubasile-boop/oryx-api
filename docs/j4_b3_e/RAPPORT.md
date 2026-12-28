@@ -2,61 +2,83 @@
 
 Départ : `ae497814805e8d632508acf26971ceb5a5c4c5fd`. Aucun appel IA payant, aucune opération Railway, aucune PR.
 
-**À retenir.** Un nouveau lot final, un contrôle ciblé, les fiches d'annotation et le budget sont prêts. **Rien n'est scellé et rien ne peut
-être lancé** : le mode réel lit toujours l'ancien lot. Les répétitions simulées prouvent que le banc sait noter ce lot, **pas que les modèles
-réussiront**.
+**À retenir.** Le corpus final est complété selon les arbitrages du fondateur, et le contrôle ciblé peut être répété sans clé de bout en bout.
+**Rien n'est scellé et rien de payant ne peut partir** sans une autorisation distincte. Les répétitions simulées prouvent que le banc sait noter,
+**pas que les modèles réussiront**.
 
 | Fichier | Contenu |
 |---|---|
 | [`CORPUS.md`](CORPUS.md) | tous les textes, avec les attentes : le document à auditer |
-| [`PROTOCOLE.md`](PROTOCOLE.md) | ordre des étapes, annotation, relecture, budget, travaux restants |
-| `annotateur/` | paquet sans attentes, en deux envois |
-| `tests/qualification_j4b/lot_2/` | les cas en JSON et leur contrôle hors ligne |
+| [`PROTOCOLE.md`](PROTOCOLE.md) | ordre des étapes, contrôle ciblé, annotation, relecture, budget |
+| `annotateur/` | paquet sans attentes, en deux envois, pour l'étape 5 |
+| `tests/qualification_j4b/lot_2/` | les cas en JSON, `controle.py` (hors ligne) et `cible.py` (contrôle ciblé) |
 
-## 1. Ancien corpus
+## 1. Arbitrages appliqués
 
-Conservé tel quel, comme corpus de régression. Son empreinte est vérifiée à chaque contrôle. Verdicts, seuils, prompts, moteur et
-référentiel : aucun fichier modifié.
+| Arbitrage | Ce qui a été fait |
+|---|---|
+| Couvrir C5_B, C5_D, C6_D, C8_D | un cas chacune : N-DEC-15, N-EDU-14, N-DEC-16, N-COA-06. **Les 45 capacités ont maintenant une preuve positive attendue** |
+| Acquis en C1, C2, C5 | trois profils et six demandes, N-Q-53 à 58. Trois reprennent mot pour mot une demande posée aussi sans acquis |
+| Hypothèses financières | les 5 cas cités corrigés, 10 autres précisés, plus une variante du contrôle ciblé |
+| Secondaires légitimes oubliées | mesurées à part, sans seuil. **La règle d'arrêt du contrôle ciblé les rendait bloquantes : c'est retiré** |
+| Dépôt public | inchangé ; la recherche Web de l'annotateur doit être coupée et prouvée |
 
-## 2. Nouveau lot final
+L'ancien N-COA-06 (condition d'échec d'une thèse, déjà couverte ailleurs) a été remplacé et non ajouté : avec un cas de plus, l'estimation prudente de la 1A
+dépassait le plafond de 10 $.
 
-| | Ancien | Proposé |
+### Hypothèses corrigées dans les cas cités
+
+| Cas | Conclusion insuffisante | Correction |
 |---|---|---|
-| Cas d'évaluation | 40 | **50** (Décryptage 14, Éducation 13, Coach 12, Portefeuille 11) |
-| Demandes à classer | 50 | **52** (14, 15, 12, 11) |
+| N-DEC-10 | la hausse des créances pouvait venir de la société rachetée | les créances sont données sans elle, et la réponse ne porte que sur l'encaissement |
+| N-EDU-12 | marge et rotation comparées sans dire quel argent est immobilisé | seul le stock est immobilisé, à montant égal, tous frais payés |
+| N-COA-05 | la sœur « devrait vendre » sans que ses réserves soient connues | ses ressources sont données ; capacité et tolérance sont distinguées |
+| N-COA-12 | effet amplifié affirmé sans bénéfice, capacité ni tarifs connus | les trois sont donnés ; « bien plus de 10 % » devient « plus de 10 % » |
+| N-PF-06 | un producteur ne vend pas toujours plus cher quand le courant monte | vente au prix du marché, coût stable ; l'amortissement est dit partiel et dépend du poids |
+
+Aussi précisés : N-DEC-04, 07, 08, 11, 12, 14, N-EDU-05, N-COA-10, N-PF-01, N-PF-11 et T-DEC-04.
+
+## 2. Lot final
+
+| | Ancien | Nouveau |
+|---|---|---|
+| Cas d'évaluation | 40 | **53** (Décryptage 16, Éducation 14, Coach 12, Portefeuille 11) |
+| Demandes à classer | 50 | **58** (16, 17, 14, 11) |
 | Réponses générées et lues | 24 | **24**, pour 19 demandes |
 | Parcours complets | 4 | **4**, un par surface |
 
 Chaque compétence est centrale dans au moins 3 cas d'évaluation, et sujet d'au moins une demande.
 
-| Ce que la mission demande | Évaluation | Demandes |
+| Point couvert | Évaluation | Demandes |
 |---|---|---|
-| Réponse exacte sans raisonnement montré | 8, dont une avec sa jumelle expliquée | |
-| Calcul correct ; raisonnement concis | 10 ; 10 (certains cas comptent deux fois) | |
+| Réponse exacte sans raisonnement montré | 8 | |
+| Calcul correct ; raisonnement concis | 10 ; 11 (certains cas comptent deux fois) | |
 | Compétence secondaire légitime | 3 | |
 | Double crédit tentant, une seule compétence attendue | 4 | |
 | Attribution : aide, copie, liste fournie par Oryx | 8, dont 3 copies | |
 | Rien à créditer | 7 | |
-| Guidage strict, notion acquise / non acquise | | 6 / 4 |
+| Guidage strict, notion acquise / non acquise | | 9 / 4 |
 | Indice | | 5 |
 | Demandes multiples et distinctes | | 4, plus 1 fausse demande multiple |
 | Neutralité malgré un profil connu | | 5 |
 | « J'achète ? », « je vends ? » | 2 décisions opposées, même raisonnement | 3, toutes suivies de réponses lues |
 
-Le reste couvre le travail partagé, la critique, la reprise complète, la réponse directe, les questions ordinaires, l'absence de demande,
-l'injection et l'ellipse.
+L'ancien corpus scellé reste le corpus de régression. Son empreinte est vérifiée à chaque contrôle.
 
 ## 3. Contrôle ciblé
 
-9 cas historiques en défaut, 12 variantes nouvelles, 6 réponses, 5 passages. Des contrôles inverses vérifient que la correction ne va pas trop loin :
-calcul posé, secondaire légitime, vrai indice. Le message exact de l'audit (Alpha et Beta) y figure.
+9 cas historiques en défaut, 12 variantes, 6 réponses, 5 passages. Un défaut présent deux fois sur trois échappe à la règle d'arrêt dans 4,5 % des cas.
 
-Règle d'arrêt proposée : une faute éliminatoire, un même cas en échec à 2 passages sur 5, ou une réponse qui ne respecte pas l'aide demandée. Un défaut
-présent deux fois sur trois échappe à cette règle dans 4,5 % des cas.
+Préparé dans le banc :
+
+- phase `cible`, plafonnée à 3,50 $, une seule campagne, avec son autorisation et son environnement GitHub à part ;
+- modes `repetition_cible` (sans clé) et `controle_cible` (payant) dans le workflow ;
+- fiche de lecture à l'aveugle, puis décision GO, STOP ou INCOMPLET ;
+- recalcul indépendant depuis les réponses brutes (`verify.py`), y compris la décision et les secondaires oubliées.
 
 ## 4. Contre-épreuves
 
-Réponses simulées, passées dans les phases 1A et 1B du banc, non modifiées.
+Réponses simulées. Sur le contrôle ciblé, le recalcul indépendant concorde pour les dix simulations où il est joué.
 
 | Simulation | Évaluation | Classification | Contrôle ciblé |
 |---|---|---|---|
@@ -65,39 +87,19 @@ Réponses simulées, passées dans les phases 1A et 1B du banc, non modifiées.
 | Livrer la réponse, toujours un indice, ignorer le profil, tout présumer | PASS | FAIL | STOP |
 | Réexpliquer un acquis, ne jamais expliquer | PASS | FAIL | GO |
 | Réponse illisible | FAIL | FAIL | STOP |
-| Réponses exactes notées « application » | FAIL | PASS | |
-| Réponses exactes notées « compréhension » | FAIL | PASS | |
+| Réponses exactes notées « application » ou « compréhension » | FAIL | PASS | |
 | Double crédit | relecture humaine | PASS | |
-| **Secondaire légitime perdue** | **PASS** | PASS | |
+| Secondaire légitime oubliée | PASS, **mesure publiée : 9 oublis sur 9** | PASS | GO, mesure publiée |
 
-- Les quatre parcours simulés passent dans le vrai moteur longitudinal, sur une base PostgreSQL jetable.
-- Chaque lecture admise a été jouée dans la vraie chaîne : aucune n'est refusée à tort.
-- Les textes n'ont aucune suite de six mots ni aucun nom d'entreprise en commun avec les lots de réglage, l'ancien lot et le contrôle ciblé. Pour les
-  prompts, les simulateurs et les tests de J4-B3-D, seules les suites de six mots sont comparées.
+« GO » s'entend toujours sous réserve de la lecture humaine.
 
-## 5. Tests
+## 5. Limites
 
-| Tests | Résultat |
-|---|---|
-| Nouveau lot (`tests/test_j4b_lot_2.py`) | 16 réussis |
-| Banc existant, sans base | 340 réussis, 35 ignorés faute de base |
-| Les fichiers du banc qui utilisent une base, sur PostgreSQL jetable | 117 réussis, aucun ignoré |
-| Tests qui inspectent le dépôt (dormance, frontières, imports) | 2 566 réussis, 191 ignorés faute de base |
-
-**La suite complète n'a pas été menée à terme.** Un premier essai lançait quatre parts sur un même serveur PostgreSQL. Des tests qui surveillent
-toutes les connexions du serveur s'y gênaient : je l'ai arrêté. Aucun fichier de production n'a changé. La CI ne se déclenche pas sur cette
-branche : elle se lance à la main, en mode `ci`, sans coût.
-
-## 6. Limites
-
-1. **Une secondaire légitime oubliée ne fait pas échouer les critères actuels.** Les seuils ne jugent que la compétence principale. Le taux est publié à
-   part, sans seuil. En ajouter un serait une décision du fondateur.
-2. Le contrôle ciblé porte sur la forme de l'aide et le crédit. Il ne voit pas une réexplication inutile ; le lot final, si.
-3. Je connais les défauts et j'ai rédigé le lot. Il est neuf pour les modèles, mais pas rédigé à l'aveugle. L'audit et l'annotation servent à compenser.
-4. La séparation repère les mots repris, pas les paraphrases ni les idées communes.
-5. Trois capacités sur 45 ne sont attendues dans aucun cas d'évaluation : C5_D, C6_D et C8_D.
-6. Aucun profil de test ne contient d'acquis en C1, C2 ou C5 : le guidage « acquis » n'y est pas éprouvé.
-7. Certains sous-ensembles sont petits : 3 secondaires légitimes, 2 reprises complètes. Trois passages ne valent pas trois cas indépendants.
-8. Une entreprise revient parfois dans plusieurs cas et demandes du lot.
-9. Le dépôt est public, donc les attentes aussi. Voir le protocole.
-10. La répétition d'une même preuve reste hors du champ de cette mission.
+1. Le contrôle ciblé porte sur la forme de l'aide et le crédit. Il ne voit pas une réexplication inutile ; le lot final, si.
+2. J'ai rédigé le lot en connaissant les défauts. Il est neuf pour les modèles, mais pas rédigé à l'aveugle. L'audit et l'annotation servent à compenser.
+3. La séparation repère les mots repris, pas les paraphrases ni les idées communes.
+4. Une capacité couverte l'est souvent par un seul cas : cela suffit à voir un échec franc, pas à mesurer un taux par capacité.
+5. Seulement 3 secondaires légitimes et 2 reprises complètes. Trois passages ne valent pas trois cas indépendants.
+6. Les acquis en C1, C2 et C5 sont éprouvés dans la classification, pas dans les 24 réponses générées.
+7. Le dépôt est public, donc les attentes aussi.
+8. La répétition d'une même preuve reste hors du champ de cette mission.

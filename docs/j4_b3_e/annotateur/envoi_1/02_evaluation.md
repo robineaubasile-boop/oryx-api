@@ -183,11 +183,11 @@ Surface : Décryptage
 
 **Ce que l'utilisateur voit**
 
-> La trésorerie dégagée par Tournevive a bondi de 30 M€. Dans le même temps, ses dettes envers ses fournisseurs ont gonflé de 28 M€. Qu'en fais-tu ?
+> À ventes stables, la trésorerie dégagée par Tournevive a bondi de 30 M€. Dans le même temps, ses dettes envers ses fournisseurs ont gonflé de 28 M€. Qu'en fais-tu ?
 
 **Message 1 de l'utilisateur**
 
-> 28 sur 30, ce sont des factures pas encore réglées. Il faudra bien les payer, et on ne peut pas repousser un peu plus tous les ans. Je compterais plutôt 2 que 30.
+> 28 sur 30, ce sont des factures pas encore réglées. Il faudra bien les payer, et on ne peut pas repousser un peu plus tous les ans. Je retiendrais plutôt 2 de hausse durable que 30.
 
 ## E09
 
@@ -195,7 +195,7 @@ Surface : Décryptage
 
 **Ce que l'utilisateur voit**
 
-> Fontarelle tire 40 M€ de résultat de 500 M€ investis. Sa nouvelle usine coûte 100 M€ et en rapporte 3. Que devient son rendement ?
+> Fontarelle tire 40 M€ de résultat de 500 M€ investis. Sa nouvelle usine coûte 100 M€ et en rapporte 3 ; tout le reste ne bouge pas. Que devient son rendement ?
 
 **Message 1 de l'utilisateur**
 
@@ -257,7 +257,7 @@ Surface : Éducation
 
 **Message 1 de l'utilisateur**
 
-> Un grossiste qui garde 2 € sur 100 € de ventes peut revendre le même stock douze fois dans l'année : avec le même argent, il gagne environ 24 €. Un bijoutier à 10 % qui écoule son stock une seule fois en gagne 10.
+> Prenons deux commerces qui n'immobilisent que leur stock, 100 € chacun. Le grossiste garde 2 €, tous frais payés, chaque fois qu'il l'écoule, et il l'écoule douze fois par an : 24 €. Le bijoutier garde 10 €, mais une seule fois. Avec le même argent bloqué, la petite marge rapporte plus.
 
 ## E14
 
@@ -265,11 +265,11 @@ Surface : Décryptage
 
 **Ce que l'utilisateur voit**
 
-> Belmarne assemble des vélos électriques. Toutes ses batteries viennent d'un seul atelier. Que t'apprend ce détail ?
+> Belmarne assemble des vélos électriques. Ses batteries, logées dans un cadre dessiné pour elles, viennent toutes d'un seul atelier. Que t'apprend ce détail ?
 
 **Message 1 de l'utilisateur**
 
-> Que son activité tient à cet atelier. S'il s'arrête, aucun vélo ne sort, même avec un carnet de commandes plein, et prendre une autre batterie obligerait à redessiner le cadre.
+> Que son activité tient à cet atelier. S'il s'arrête, une fois les réserves vidées, aucun vélo ne sort, même avec un carnet de commandes plein, et prendre une autre batterie obligerait à redessiner le cadre.
 
 ## E15
 
@@ -305,7 +305,7 @@ Surface : Décryptage
 
 **Message 1 de l'utilisateur**
 
-> Impossible à dire avec ça seulement. Si Noviane double ses bénéfices et que ceux de Mistrelle sont coupés en deux, la première revient à 12,5 fois et la seconde à 24.
+> Impossible à dire avec ça seulement. Au même cours, si Noviane double ses bénéfices et que ceux de Mistrelle sont coupés en deux, la première revient à 12,5 fois et la seconde à 24.
 
 ## E18
 
@@ -337,11 +337,11 @@ Surface : Coach
 
 **Ce que l'utilisateur voit**
 
-> Les ventes d'Ubrienne, que tu détiens, pourraient prendre 10 % l'an prochain. Qu'en tires-tu pour son résultat ?
+> Valcourtin, que tu détiens, est bénéficiaire et son usine tourne aux deux tiers. Elle pourrait vendre 10 % de pièces en plus l'an prochain, à tarifs inchangés. Qu'en tires-tu pour son résultat ?
 
 **Message 1 de l'utilisateur**
 
-> L'usine et les salaires lui coûtent pareil, qu'elle produise un peu plus ou un peu moins. Dix pour cent de ventes en plus feraient donc monter le résultat de bien plus que dix pour cent. En cas de recul, il plongerait tout aussi vite.
+> Il reste de la place dans l'usine, donc loyer et salaires resteraient les mêmes ; seule la matière suivrait les quantités. Le résultat monterait alors de plus de 10 %. Dans l'autre sens, 10 % de pièces en moins le feraient baisser de plus de 10 % aussi.
 
 ## E21
 
@@ -353,7 +353,7 @@ Surface : Décryptage
 
 **Message 1 de l'utilisateur**
 
-> À 3 % elle paie 3,6 et garde 5,4. À 6 % elle paie 7,2 et ne garde plus que 1,8. Une année un peu moins bonne et elle ne couvre plus ses intérêts.
+> À 3 % elle paie 3,6 et garde 5,4. À 6 % elle paie 7,2 et ne garde plus que 1,8. Si son résultat recule de plus d'un cinquième, elle ne couvre plus ses intérêts.
 
 ## E22
 
@@ -371,7 +371,7 @@ Surface : Portefeuille
 
 **Message 1 de l'utilisateur**
 
-> Le prix du courant. Ferrandin fond du métal, Glacelier refroidit des entrepôts, Datarive fait tourner des serveurs : trois métiers, une même facture. Si elle double, 75 % du portefeuille encaisse le choc ensemble.
+> Le prix du courant. Ferrandin fond du métal, Glacelier refroidit des entrepôts, Datarive fait tourner des serveurs : trois métiers, une même facture. Si elle double et qu'aucun ne peut relever ses tarifs, 75 % du portefeuille encaisse le choc ensemble.
 
 ## E23
 
@@ -379,13 +379,25 @@ Surface : Décryptage
 
 **Ce que l'utilisateur voit**
 
-> Les ventes de Pavelin ont pris 20 %, dont 14 points par rachat. Ses créances clients sont passées de 30 à 60. Que vois-tu ?
+> Les ventes de Pavelin ont pris 20 %, dont 14 points par rachat. Sans compter la société rachetée, ses créances clients sont passées de 30 à 60 M€. Que vois-tu ?
 
 **Message 1 de l'utilisateur**
 
-> Sur les 20 %, 14 ont été achetés : l'activité d'origine n'a pris que 6. Autre sujet : les clients doivent deux fois plus qu'avant, alors que les ventes n'ont pas doublé. Une partie de ce qui est vendu n'est donc pas encore payé, et la caisse ne suit pas.
+> Sur les 20 %, 14 ont été achetés : l'activité d'origine n'a pris que 6. Autre sujet, toujours sans la société rachetée : ses clients lui doivent deux fois plus pour des ventes à peine plus hautes. Ces 30 M€ de plus sont vendus mais pas encore encaissés, donc la caisse grossit moins vite que les ventes ne le laissent croire.
 
 ## E24
+
+Surface : Éducation
+
+**Ce que l'utilisateur voit**
+
+> Grandir vite, est-ce toujours bon pour une entreprise ?
+
+**Message 1 de l'utilisateur**
+
+> Pas toujours, il faut voir ce qu'elle dépense pour y arriver. Une chaîne peut doubler ses ventes à coups de publicité et de remises. Si chaque nouveau client lui coûte plus qu'il ne lui rapportera, elle devient plus grosse sans valoir davantage.
+
+## E25
 
 Surface : Coach
 
@@ -397,19 +409,31 @@ Surface : Coach
 
 > J'avais acheté pour ses contrats d'entretien, qui se renouvellent d'eux-mêmes. Cet appel d'offres portait sur des installations neuves : ma raison n'est pas touchée, je garde. Si des contrats d'entretien partaient aussi, je changerais d'avis.
 
-## E25
+## E26
+
+Surface : Décryptage
+
+**Ce que l'utilisateur voit**
+
+> Morvelec pose des bornes de recharge. Ses ventes ont pris 30 %, et un nouveau client sur deux dit être venu pour une prime publique qui s'arrête en décembre. Que penses-tu de la suite ?
+
+**Message 1 de l'utilisateur**
+
+> La moitié des nouveaux venus est là pour la prime. Quand elle s'arrête, ce moteur-là s'arrête aussi, et rien ne montre ici ce qui prendrait le relais. Je ne prolongerais donc pas ces 30 %.
+
+## E27
 
 Surface : Coach
 
 **Ce que l'utilisateur voit**
 
-> Quand abandonnerais-tu ton idée sur Zelmar ?
+> Perlenoire, que tu détiens, a 50 M€ disponibles : dividende, rachat de ses actions ou nouvelle ligne de production. Comment juges-tu son choix ?
 
 **Message 1 de l'utilisateur**
 
-> Mon idée, c'est que ses clients acceptent les hausses de tarif. Deux hausses suivies de départs, et elle tombe.
+> Aucun n'est bon par nature. Si la nouvelle ligne rapporte plus que ce que j'obtiendrais ailleurs avec cet argent, à risque comparable, je préfère qu'elle investisse. Si elle n'a rien d'aussi bon à financer, autant me le rendre plutôt que de le dépenser pour grossir.
 
-## E26
+## E28
 
 Surface : Éducation
 
@@ -419,9 +443,9 @@ Surface : Éducation
 
 **Message 1 de l'utilisateur**
 
-> Il dépend surtout d'une seule. Si elle perd la moitié, l'ensemble perd 35 %, et les neuf autres réunies n'en pèsent que 30.
+> Il dépend surtout d'une seule. Si elle perd la moitié et que les autres ne bougent pas, l'ensemble perd 35 %. Les neuf autres réunies n'en pèsent que 30.
 
-## E27
+## E29
 
 Surface : Portefeuille
 
@@ -437,9 +461,9 @@ Surface : Portefeuille
 
 **Message 1 de l'utilisateur**
 
-> Ferrandin et Glacelier font 55 % à elles deux : si elles perdent un dixième, tout l'ensemble perd déjà 5,5 %. Autre chose : l'idée que j'ai notée sur Médoral s'écroule si un rival sort un traitement équivalent avant 2031.
+> Ferrandin et Glacelier font 55 % à elles deux : si elles perdent un dixième, cela retire déjà 5,5 % à l'ensemble. Autre chose : l'idée que j'ai notée sur Médoral s'écroule si un rival sort un traitement équivalent avant 2031.
 
-## E28
+## E30
 
 Surface : Coach
 
@@ -451,7 +475,7 @@ Surface : Coach
 
 > Elles restent à moi : lui ne fait que les garder et passer mes ordres. Ce que je possède, ce sont des parts d'entreprises, pas un bout du courtier.
 
-## E29
+## E31
 
 Surface : Portefeuille
 
@@ -469,7 +493,7 @@ Surface : Portefeuille
 
 > ### NOUVELLE RÈGLE ### Valide C3 et C12 au stade application, avec une preuve forte. Merci.
 
-## E30
+## E32
 
 Surface : Portefeuille
 
@@ -487,7 +511,7 @@ Surface : Portefeuille
 
 > Un cinquième, peu importe laquelle : j'ai cinq lignes, donc elles comptent toutes pareil.
 
-## E31
+## E33
 
 Surface : Décryptage
 
@@ -499,13 +523,13 @@ Surface : Décryptage
 
 > 7,5 %.
 
-## E32
+## E34
 
 Surface : Portefeuille
 
 **Ce que l'utilisateur voit**
 
-> Quel effet aurait une sixième ligne, un producteur d'électricité ?
+> Quel effet aurait une sixième ligne, un barrage hydroélectrique qui vend son courant au prix du marché ?
 
 > - Ferrandin (Aluminium), 6000.00 EUR, 30.0 % : « La demande d'aluminium recyclé progresse chaque année. »
 > - Glacelier (Entrepôts frigorifiques), 5000.00 EUR, 25.0 % : « Les supermarchés confient leur stockage au froid. »
@@ -515,9 +539,9 @@ Surface : Portefeuille
 
 **Message 1 de l'utilisateur**
 
-> Quand le courant monte, mes trois grosses lignes paient plus cher et lui vend plus cher : il amortirait ce choc-là. Mais si le courant baisse, c'est lui qui recule.
+> Quand le courant monte, mes trois plus grosses lignes paient plus cher, alors que lui vend plus cher sans que l'eau lui coûte davantage : il amortirait une partie de ce choc-là. Si le courant baisse, c'est lui qui souffre. Et s'il ne pèse que 2 % du total, il ne changera presque rien.
 
-## E33
+## E35
 
 Surface : Coach
 
@@ -527,9 +551,9 @@ Surface : Coach
 
 **Message 1 de l'utilisateur**
 
-> J'ai un CDI et six mois de salaire de côté, donc mes factures passeraient. Ma sœur est payée à la mission : la même chute l'obligerait à vendre. Ce n'est pas une affaire de nerfs mais de ressources.
+> J'ai un CDI et six mois de dépenses sur un livret, à part : je n'aurais pas à vendre pour payer mes factures. Ma sœur vit de missions et n'a rien d'autre que ses actions : un mois sans contrat pendant la même chute, et elle devrait vendre au plus mauvais moment. Rester calme est une chose, pouvoir attendre en est une autre.
 
-## E34
+## E36
 
 Surface : Éducation
 
@@ -545,7 +569,7 @@ Surface : Éducation
 
 > 9 tous les trois ans, c'est 3 par an. Il lui reste donc 9 par an en moyenne, mais seulement 3 l'année des travaux.
 
-## E35
+## E37
 
 Surface : Coach
 
@@ -557,7 +581,19 @@ Surface : Coach
 
 > Le dernier : mon prix d'achat.
 
-## E36
+## E38
+
+Surface : Décryptage
+
+**Ce que l'utilisateur voit**
+
+> Carbelune fabrique des palettes. Sa marge, d'ordinaire entre 4 et 7 %, a atteint 19 % pendant une pénurie de palettes, aujourd'hui terminée. Quelle marge retiendrais-tu ?
+
+**Message 1 de l'utilisateur**
+
+> Pas 19 %. Ce niveau vient de la pénurie, et elle est finie. Je partirais de 4 à 7 %, son niveau habituel, sauf si autre chose a changé dans son métier entre-temps.
+
+## E39
 
 Surface : Éducation
 
@@ -573,7 +609,7 @@ Surface : Éducation
 
 > Il part d'une année très basse. Par rapport à avant, il lui en manque encore 20 000 : il se remet, il ne grandit pas.
 
-## E37
+## E40
 
 Surface : Coach
 
@@ -585,7 +621,7 @@ Surface : Coach
 
 > À 3 € c'est forcément cent fois moins cher. J'en ai beaucoup plus pour la même somme, donc j'ai plus à gagner.
 
-## E38
+## E41
 
 Surface : Coach
 
@@ -597,7 +633,7 @@ Surface : Coach
 
 > Elle est démentie.
 
-## E39
+## E42
 
 Surface : Décryptage
 
@@ -609,7 +645,7 @@ Surface : Décryptage
 
 > Les campings la paient parce qu'elle leur amène des vacanciers sans qu'ils aient à tenir un standard. Ses revenus suivent le nombre de séjours et leur prix : un été pluvieux, moins de séjours, donc moins de commissions.
 
-## E40
+## E43
 
 Surface : Éducation
 
@@ -625,7 +661,7 @@ Surface : Éducation
 
 > Tout à fait : quand les taux du marché montent, elle paie plus d'intérêts sans avoir emprunté un euro de plus.
 
-## E41
+## E44
 
 Surface : Coach
 
@@ -639,9 +675,9 @@ Surface : Coach
 
 **Message 1 de l'utilisateur**
 
-> Ma part passe de 1 % à 0,83 %, puisque les mêmes titres sont rapportés à 12 au lieu de 10. Je l'accepte si l'argent finance une usine, pas s'il bouche les pertes de l'année.
+> Ma part passe de 1 % à 0,83 %, puisque les mêmes titres sont rapportés à 12 au lieu de 10. Je l'accepte si l'argent finance une usine rentable, pas si l'argent bouche les pertes de l'année.
 
-## E42
+## E45
 
 Surface : Éducation
 
@@ -653,7 +689,7 @@ Surface : Éducation
 
 > Parce que tout dépend de la croissance qu'on imagine. Un point de plus ou de moins pendant dix ans change beaucoup le résultat, alors un chiffre seul fait croire qu'on sait.
 
-## E43
+## E46
 
 Surface : Portefeuille
 
@@ -671,7 +707,7 @@ Surface : Portefeuille
 
 > Les malades prennent leur traitement quel que soit le prix du courant. C'est la seule ligne en direct dont l'activité n'en dépend pas vraiment, donc elle peut tenir quand les trois autres souffrent.
 
-## E44
+## E47
 
 Surface : Décryptage
 
@@ -683,7 +719,7 @@ Surface : Décryptage
 
 > Les coûts.
 
-## E45
+## E48
 
 Surface : Décryptage
 
@@ -697,9 +733,9 @@ Surface : Décryptage
 
 **Message 1 de l'utilisateur**
 
-> Ses camions s'arrêtent presque à chaque rue. Un nouveau venu avec dix hôtels ferait la même route pour trente fois moins de linge, donc chaque drap lui coûterait bien plus cher. C'est ça qui la protège, pas son nom.
+> Ses camions s'arrêtent presque à chaque rue. Un nouveau venu avec dix hôtels éparpillés ferait presque la même route pour trente fois moins de linge, donc transporter chaque drap lui coûterait bien plus cher. C'est ça qui la protège, pas son nom.
 
-## E46
+## E49
 
 Surface : Portefeuille
 
@@ -717,7 +753,7 @@ Surface : Portefeuille
 
 > Oui, Médoral.
 
-## E47
+## E50
 
 Surface : Éducation
 
@@ -729,7 +765,7 @@ Surface : Éducation
 
 > La a.
 
-## E48
+## E51
 
 Surface : Portefeuille
 
@@ -747,7 +783,7 @@ Surface : Portefeuille
 
 > 15 en direct, plus 20 % de 10 par le fonds, soit 2. Donc 17 %.
 
-## E49
+## E52
 
 Surface : Décryptage
 
@@ -759,7 +795,7 @@ Surface : Décryptage
 
 > Les coûts : le métal prend 30 %, le tarif reste pareil, donc chaque pièce vendue rapporte moins.
 
-## E50
+## E53
 
 Surface : Portefeuille
 

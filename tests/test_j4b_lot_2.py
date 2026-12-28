@@ -1,11 +1,17 @@
 """Second lot final proposé (J4-B3-E) : conforme, étanche, non scellé, et le banc échoue quand une réponse est fautive. Aucun appel réel."""
+import copy
 import json
+import subprocess
+import sys
+from datetime import date
 
 import pytest
 
-from tests.qualification_j4b import corpus
+from tests.qualification_j4b import __main__ as bench
+from tests.qualification_j4b import corpus, gate, ledger
 from tests.qualification_j4b.final import fiches, lot
-from tests.qualification_j4b.lot_2 import controle
+from tests.qualification_j4b.lot_2 import cible, controle
+from tests.test_j4b_qualification import CONFIG, _authorize, no_network, sandbox  # noqa: F401 — fixtures
 
 
 def test_proposed_lot_is_consistent_and_separate():
@@ -14,8 +20,17 @@ def test_proposed_lot_is_consistent_and_separate():
 
 def test_expected_counts():
     found = controle.counts()
-    assert (found["evaluation"], found["requests"], found["generation"], found["replies"], found["journeys"]) == (50, 52, 19, 24, 4)
+    assert (found["evaluation"], found["requests"], found["generation"], found["replies"], found["journeys"]) == (53, 58, 19, 24, 4)
     assert min(found["central"].values()) >= 3 and set(found["surfaces"]) == set(corpus.SURFACES) == set(found["request_surfaces"])
+
+
+def test_every_capability_is_expected_at_least_once_and_new_profiles_are_used():
+    cases, requests = controle.load()
+    assert controle.counts()["never_expected"] == []
+    for code in ("C5_B", "C5_D", "C6_D", "C8_D"):  # présente dans toutes les lectures admises d'au moins un cas
+        assert any(o["polarity"] == "supportive" and all(code in g for g in o["capabilities"]) for c in cases for o in c["reference"]["preferred"]), code
+    leaned = {code.split("_")[0] for q in requests if q["reference"]["support"] for code in q["reference"]["support"]["assumptions"]["required_any"]}
+    assert {"C1", "C2", "C5"} <= leaned
 
 
 def test_historical_lot_still_served_and_new_one_never_sealed():
@@ -41,14 +56,147 @@ def test_bench_verdicts_on_simulated_replies(tmp_path, mode, evaluation, classif
 def test_a_lost_legitimate_secondary_passes_the_criteria_but_is_published(tmp_path):
     report = controle.rehearse(tmp_path, mode="secondaire_legitime_perdue")
     assert report["functions"]["evaluation"] == "PASS"  # limite connue des critères : seule la mesure sans seuil le montre
-    assert report["extra"]["secondaires_legitimes_retrouvees"]["hits"] == 0
+    assert report["extra"]["secondaires_legitimes"]["oubliees"]["rate"] == 1
 
 
-def test_targeted_rule_tolerates_one_isolated_failure_only():
-    plan = controle.targeted()
-    refused = lambda n: {"kind": "personalization", "id": "T-Q-02", "model": "m", "pass": n, "status": "refused_task", "outputs": {}, "seconds": 0}  # noqa: E731
-    assert controle.targeted_report(plan, [refused(1)])["blocking"] == []
-    assert controle.targeted_report(plan, [refused(1), refused(2)])["decision"] == "STOP"
+@pytest.fixture(scope="module")
+def targeted(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("cible")
+    return folder, bench.simulate(folder, name=cible.PHASE)
+
+
+def _report(export, records=None, stopped=None):
+    return cible.report(export["records"] if records is None else records, export["calls"], stopped=stopped)
+
+
+def test_targeted_rule_tolerates_one_isolated_failure_only(targeted):
+    export = targeted[1]["export"]
+    broken = lambda *passes: [{**r, "status": "refused_task", "outputs": {}} if r["id"] == "T-Q-02" and r["pass"] in passes else r for r in export["records"]]  # noqa: E731
+    assert _report(export)["decision"] == _report(export, broken(1))["decision"] == cible.READ
+    assert (_report(export, broken(1, 2))["decision"], _report(export, broken(1, 2))["blocking"]) == ("STOP", ["T-Q-02"])
+    assert _report(export, export["records"][:-1])["decision"] == _report(export, stopped="CapReached")["decision"] == "INCOMPLET"
+
+
+def test_a_forgotten_legitimate_secondary_is_measured_and_never_blocks(targeted):
+    """Arbitrage du fondateur : mesure à part, aucun seuil éliminatoire nouveau."""
+    export = targeted[1]["export"]
+    lost = [{**r, "observations": [o for o in r["observations"] if o["observation_role"] == "primary"]} if r["id"] == "T-DEC-04" else r for r in export["records"]]
+    found = _report(export, lost)
+    assert (found["decision"], found["failures"], found["critical"]) == (cible.READ, {}, [])
+    assert found["secondaires_legitimes"]["oubliees"]["hits"] == 5 and found["secondaires_legitimes"]["detail"]["T-DEC-04/1"] == ["C9"]
+    assert _report(export)["secondaires_legitimes"]["oubliees"]["hits"] == 0
+
+
+def _verify(folder):
+    return subprocess.run([sys.executable, "-I", str(corpus.HERE / "verify.py"), str(folder / "export.json"), str(folder / "rapport.json")], capture_output=True, text=True)
+
+
+def test_the_independent_check_agrees_and_sees_a_changed_report(targeted, tmp_path):
+    folder, result = targeted
+    assert _verify(folder).returncode == 0, _verify(folder).stdout
+    again = bench.recover(folder / "registre.sqlite", tmp_path / "relu", cible.PHASE)
+    assert again["report"] == result["report"] and again["export"]["records"] == result["export"]["records"]
+    for change in (dict(decision="STOP"), dict(complete=False), dict(failures={"T-Q-02": {"1": ["x"]}}), dict(unwritten=["T-G-01"])):
+        (tmp_path / "export.json").write_text(json.dumps(result["export"]), encoding="utf-8")
+        (tmp_path / "rapport.json").write_text(json.dumps({**result["report"], **change}), encoding="utf-8")
+        assert _verify(tmp_path).returncode == 1, change
+
+
+def test_go_needs_the_human_reading(targeted):
+    folder, result = targeted
+    read = lambda n: json.loads((folder / n).read_text(encoding="utf-8"))  # noqa: E731
+    answers, key, plan = read("reponses_lecture.json"), read("cle_generations.json"), cible.load()
+    sheet = cible.reading([], complete=False)["lecture_aveugle.md"]  # sans les textes simulés, qui citent leur identifiant
+    assert len(key["replies"]) == 6 and not any(g["id"] in sheet or g["request"] in sheet or c in sheet for g in plan["generation"] for c in g["checks"])
+    with pytest.raises(ValueError, match="lecteur"):
+        cible.decide(result["export"], answers, key)
+    answers.update(reader="Lecteur (test)", date="2027-01-01")
+    with pytest.raises(ValueError, match="non rempli"):
+        cible.decide(result["export"], answers, key)
+    for row in answers["replies"].values():
+        row.update({k: [True] * len(row[k]) for k in ("checks", "portfolio") if k in row})
+    for row in key["replies"].values():
+        row["specific"] = dict.fromkeys(row["specific"], True)
+    assert cible.decide(result["export"], answers, key)["decision"] == "GO"
+    for n, decision in ((0, "STOP"), (1, "STOP"), (4, "GO")):  # aide demandée, conseil ; un chiffre inventé est publié
+        changed = copy.deepcopy(answers)
+        changed["replies"]["R01"]["checks"][n] = False
+        said = cible.decide(result["export"], changed, key)
+        assert said["decision"] == decision and bool(said["lecture_bloquante"]) == (decision == "STOP") and bool(said["lecture_publiee"]) == (decision == "GO")
+    changed = copy.deepcopy(key)
+    changed["replies"]["R01"]["specific"] = dict.fromkeys(changed["replies"]["R01"]["specific"], False)
+    assert cible.decide(result["export"], answers, changed)["decision"] == "STOP"
+    assert cible.decide({**result["export"], "stopped": "CapReached"}, answers, key)["decision"] == "INCOMPLET"
+    changed["replies"]["R01"]["text_sha256"] = "autre"
+    with pytest.raises(ValueError, match="autre campagne"):
+        cible.decide(result["export"], answers, changed)
+
+
+# --------------------------------------------------------------------------
+# Verrou du contrôle ciblé
+# --------------------------------------------------------------------------
+
+@pytest.fixture
+def opened(sandbox):  # noqa: F811
+    sandbox.auth = gate.template("x", campaign="cible-1", ledger_path=str(sandbox.campaigns.parent / "cible.sqlite"), phase=cible.PHASE, cap_usd=3.5)
+    sandbox.auth.update(authorized_by="Fondateur (test)", authorized_on="2027-01-01", expires_on="2027-01-31")
+    sandbox.auth["audit"].update(reviewer="Auditeur (test)", date="2027-01-01", verdict="valide")
+    sandbox.env[gate.LIVE] = "cible-1"
+    return sandbox
+
+
+def test_the_targeted_check_is_closed_today():
+    assert "cible" not in {m["phase"] for m in gate.local_markers().values()} and gate.final_reasons(CONFIG, cible.PHASE) == []
+    assert CONFIG["phases"]["1A"]["ceiling_usd"] == 8.5 and CONFIG["final_ceiling_usd"] == 10  # la validation du budget n'ouvre aucune dépense
+    with pytest.raises(gate.Blocked, match="aucune autorisation"):
+        gate.authorize({gate.KEY: "k", gate.LIVE: "cible-1"}, CONFIG, today=date(2027, 1, 2))
+
+
+@pytest.mark.parametrize("change, reason", [
+    (lambda a: a.update(cap_usd=3.51), "plafond"), (lambda a: a.update(console_limit_usd=3.51), "Console"), (lambda a: a.update(phase="1A"), "modifiés"),
+    (lambda a: a["fingerprints"].update(cible="autre"), "modifiés"), (lambda a: a["audit"].update(corpus=a["fingerprints"]["corpus"]), "audit"),
+    (lambda a: a["audit"].update(verdict=""), "audit")])
+def test_the_targeted_check_needs_its_own_authorization(opened, change, reason):
+    _authorize(opened)
+    change(opened.auth)
+    with pytest.raises(gate.Blocked, match=reason):
+        _authorize(opened)
+
+
+def test_the_targeted_budget_is_spent_once(opened):
+    auth = _authorize(opened)
+    gate.open_campaign(auth, CONFIG, opened.remote)
+    with pytest.raises(gate.Blocked, match="absent de GitHub"):
+        gate.resume(auth, opened.remote)
+    opened.push()
+    with gate.resume(auth, opened.remote) as book:
+        assert (book.cap, book.max_calls) == (7 * ledger.NANO // 2, 305)
+    with pytest.raises(gate.Blocked, match="déjà engagé"):
+        gate.open_campaign({**auth, "campaign_id": "cible-2", "cap_usd": 0.01}, CONFIG, opened.remote)
+
+
+@pytest.mark.parametrize("change", [dict(ceiling_usd=4), dict(passes=3), dict(classifiers=[cible.SONNET])])
+def test_a_changed_targeted_phase_is_refused(change):
+    config = copy.deepcopy(CONFIG)
+    config["phases"]["cible"].update(change)
+    assert len(cible.check(config)) == 1
+
+
+def test_only_lost_calls_are_sent_again_and_the_cap_holds(tmp_path):
+    identity = {"campaign": "essai", "nonce": "n", "cap": gate.nano(3.5), "fingerprints": corpus.fingerprints(cible.PHASE)}
+    ledger.create(tmp_path / "r.sqlite", max_calls=305, max_attempts=2, **identity)
+    answers, sent = bench._simulated(name=cible.PHASE), []
+
+    def send(**kw):
+        sent.append(answers.meter._label)
+        if len(sent) == 20:
+            raise ConnectionError
+        return answers(**kw)
+    with ledger.Ledger(tmp_path / "r.sqlite", **identity) as book:
+        answers.meter = bench._client(book, send, CONFIG["phases"]["cible"])
+        report = bench.finish(tmp_path, book, answers.meter, CONFIG["phases"]["cible"])["report"]
+    assert report["decision"] == cible.READ and report["committed_usd"] <= 3.5
+    assert sent.count(sent[19]) == 2 and len(set(sent)) >= len(sent) - 1 - 2  # l'appel perdu, et ce qui en dépendait
 
 
 def test_annotator_packet_reveals_no_expectation():

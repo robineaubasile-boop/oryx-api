@@ -230,14 +230,17 @@ def _digest(paths) -> str:
 def fingerprints(phase: str | None = None) -> dict:
     """corpus : cas et annotations du pilote et du lot final ; criteria ; bench : code et configuration du
     banc, second lot de réglage, workflow qui l'exécute et dépendances ; pipeline : tout core/ (prompts canoniques et validateurs compris).
+    Contrôle ciblé : aussi son plan (cible) et le scellé du lot historique (final), dont il rejoue des cas.
     Phases finales : aussi le scellé du corpus consolidé (final) et, pour la 1B, celui des attentes des parcours (parcours) ;
     chacun est vérifié avant d'être rendu."""
-    bench = [*HERE.glob("*.py"), *HERE.glob("final/*.py"), *HERE.glob("final/*.json"), *SECOND.glob("*.json"), HERE / "config.json",
+    bench = [*HERE.glob("*.py"), *HERE.glob("final/*.py"), *HERE.glob("final/*.json"), HERE / "lot_2/cible.py", *SECOND.glob("*.json"), HERE / "config.json",
              REPO / ".github/workflows/ci.yml", REPO / "ci/requirements-ci.txt", REPO / "ci/start_postgres.sh",
              *(REPO / "tests" / f"{name}.py" for name in ENGINE_HELPERS)]
     prints = {"corpus": _digest(CORPUS.glob("*.json")), "criteria": _digest([HERE / "criteria.json"]), "bench": _digest(bench),
               "pipeline": _digest((REPO / "core").rglob("*.py"))}
-    if phase in ("1A", "1B"):
+    if phase == "cible":
+        prints["cible"] = _digest([HERE / "lot_2/controle_cible.json"])
+    if phase in ("cible", "1A", "1B"):
         from tests.qualification_j4b.final import lot
         prints["final"] = lot.seal()["empreinte"]
     if phase == "1B":

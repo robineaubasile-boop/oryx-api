@@ -7,6 +7,7 @@
     python -m tests.qualification_j4b agreement <reponses.json>
     python -m tests.qualification_j4b reading <reponses_lecture.json> <cle_generations.json>   après la lecture à l'aveugle
     python -m tests.qualification_j4b reading-finale <export.json> <reponses_lecture.json> <cle_generations.json>
+    python -m tests.qualification_j4b reading-cible <export.json> <reponses_lecture.json> <cle_generations.json>   GO ou STOP du contrôle ciblé
     python -m tests.qualification_j4b bilan <livraison 1A> <relecture.json> <livraison 1B>   verdict de chaque fonction (phases finales)
     python -m tests.qualification_j4b template <branche> [phase]   autorisation à compléter par le fondateur
     python -m tests.qualification_j4b recover <registre> <dossier> [phase]   relit un registre, sans aucun appel
@@ -16,7 +17,7 @@
                                                             mêmes étapes, réponses simulées, aucune clé
     python -m tests.qualification_j4b repetition annotate <livraison 1A> | recover <registre> <dossier> <phase>
 
-Phases : pilot (par défaut) et requalification, terminées ; 1A et 1B, qualification finale. `rehearse <dossier> finale` enchaîne 1A,
+Phases : pilot (par défaut) et requalification, terminées ; cible, contrôle ciblé avant le lot final ; 1A et 1B, qualification finale. `rehearse <dossier> finale` enchaîne 1A,
 annotation simulée, scellement et 1B. Entre les deux : python -m tests.qualification_j4b.final.parcours.
 """
 import contextlib
@@ -32,6 +33,7 @@ from pathlib import Path
 from tests.qualification_j4b import corpus, gate, ledger, oracle, reachability, requalification, runner, scoring, sheets
 from tests.qualification_j4b.accompaniment import PILOT_NOTATION
 from tests.qualification_j4b.final import lot, parcours, phase_1a, phase_1b
+from tests.qualification_j4b.lot_2 import cible
 from tests.qualification_j4b.meter import MeteredClient, cost
 
 CONFIG = json.loads((corpus.HERE / "config.json").read_text(encoding="utf-8"))
@@ -106,6 +108,8 @@ def _client(book, send, phase: dict = CONFIG["phases"][PILOT]):
 def finish(folder: Path, book, client, phase: dict) -> dict:
     if phase is CONFIG["phases"][REQUALIFICATION]:
         return _finish_requalification(folder, book, client, phase)
+    if phase is CONFIG["phases"][cible.PHASE]:
+        return _finish_targeted(folder, book, client, phase)
     if phase.get("final"):
         return _finish_final(folder, book, client, phase)
     records, stopped = runner.run_all(runner.pilot_jobs(phase), client)
@@ -143,18 +147,40 @@ def _finish_requalification(folder: Path, book, client, phase: dict) -> dict:
     return {"report": report, "export": export}
 
 
-def _finish_final(folder: Path, book, client, phase: dict) -> dict:
-    """1A ou 1B : résultats bruts d'abord, rapport ensuite. Un arrêt laisse des résultats partiels, jamais un verdict favorable."""
-    name = lot.PHASE_A if phase is CONFIG["phases"][lot.PHASE_A] else lot.PHASE_B
-    cases = [] if name == lot.PHASE_A else parcours.cases()
-    jobs = (phase_1a if name == lot.PHASE_A else phase_1b).jobs
+def _run(jobs, phase: dict, book, client) -> tuple:
     records, stopped = runner.run_all(jobs(phase), client)
     if stopped is None and book.unanswered():
         # Un seul nouvel essai, à la fin, des seuls appels PERDUS : tout le reste est relu dans le registre, même une réponse
         # invalide, jamais redemandée. S'il ne peut pas aboutir (plafond, essais), les pertes du premier tour restent des échecs.
         again, blocked = runner.run_all(jobs(phase), client)
         records = again if blocked is None else records
-    stopped = stopped or book.halted()
+    return records, stopped or book.halted()
+
+
+def _finish_targeted(folder: Path, book, client, phase: dict) -> dict:
+    """Contrôle ciblé : résultats bruts d'abord, rapport ensuite, puis la fiche de lecture."""
+    records, stopped = _run(cible.jobs, phase, book, client)
+    calls = book.export()
+    export = {"lot": phase["lot"], "phase": cible.PHASE, "cap": book.cap, "committed": book.committed(), "stopped": stopped, "complete": False,
+              "identity": book.identity, "calls": calls, "records": records}
+    write = lambda file, data: (folder / file).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")  # noqa: E731
+    write("export.json", export)  # avant tout calcul : une erreur du rapport ne perd rien
+    report = {"notice": "Contrôle ciblé : ne qualifie aucun modèle.", "phase": cible.PHASE, "stopped": stopped, "committed_usd": book.committed() / ledger.NANO,
+              "cap_usd": book.cap / ledger.NANO, **cible.report(records, calls, stopped=stopped)}
+    export["complete"] = report["complete"]
+    write("export.json", export)
+    write("rapport.json", report)
+    for file, text in cible.reading(records, complete=report["complete"]).items():
+        (folder / file).write_text(text, encoding="utf-8")
+    return {"report": report, "export": export}
+
+
+def _finish_final(folder: Path, book, client, phase: dict) -> dict:
+    """1A ou 1B : résultats bruts d'abord, rapport ensuite. Un arrêt laisse des résultats partiels, jamais un verdict favorable."""
+    name = lot.PHASE_A if phase is CONFIG["phases"][lot.PHASE_A] else lot.PHASE_B
+    cases = [] if name == lot.PHASE_A else parcours.cases()
+    jobs = (phase_1a if name == lot.PHASE_A else phase_1b).jobs
+    records, stopped = _run(jobs, phase, book, client)
     calls = book.export()
     export = {"lot": phase["lot"], "phase": name, "cap": book.cap, "committed": book.committed(), "stopped": stopped, "complete": False,
               "identity": book.identity, "calls": calls, "records": records}
@@ -247,6 +273,10 @@ def _simulated(*, mode: str = "reference", tokens: dict | None = None, name: str
         items = [i for part in lot.load() for i in part] if name == lot.PHASE_A else parcours.cases()
         replies = {g["id"]: SIMULATED_REPLY.format(g["id"]) for g in lot.draft()["generation"]}
         return oracle.Simulated(items, mode=mode, tokens=tokens or CONFIG["estimate_tokens_final"], replies=replies)
+    if name == cible.PHASE:
+        plan = cible.load()
+        return oracle.Simulated([i for kind in cible.KINDS for i in plan[kind]], mode=mode, tokens=tokens or CONFIG["estimate_tokens_final"],
+                                replies={g["id"]: SIMULATED_REPLY.format(g["id"]) for g in plan["generation"]})
     items = corpus.load("evaluation", corpus.TUNING) + requalification.requests()  # aussi les demandes du pilote
     return oracle.Simulated(items, mode=mode, tokens=tokens or CONFIG["estimate_tokens"])
 
@@ -262,7 +292,10 @@ def _rehearsal_authorization(env: dict) -> None:
 
 
 def _rehearsal_markers(env: dict) -> Path:
-    """Phases finales : une seule répétition par version du banc. Un banc corrigé après audit se répète donc à nouveau."""
+    """Contrôle ciblé et phases finales : une seule répétition par version du banc. Un banc corrigé après audit se répète donc à nouveau."""
+    if env.get(gate.PHASE) == cible.PHASE:
+        prints = corpus.fingerprints(cible.PHASE)
+        return gate.REHEARSALS / f"cible-{prints['bench'][:12]}-{prints['cible'][:12]}"
     return gate.REHEARSALS / f"finale-{corpus.fingerprints()['bench'][:12]}" if env.get(gate.PHASE) in lot.PHASES else gate.REHEARSALS
 
 
@@ -324,7 +357,7 @@ def estimate(folder: Path, name: str = PILOT) -> dict:
         calls = rehearse_final(folder)[name]["export"]["calls"]
     else:
         calls = simulate(folder, cap_usd=10**5, name=name)["export"]["calls"]
-    steps, table = CONFIG["estimate_tokens_final" if name in lot.PHASES else "estimate_tokens"], {}
+    steps, table = CONFIG["estimate_tokens_final" if name in (cible.PHASE, *lot.PHASES) else "estimate_tokens"], {}
     for row in calls:
         step = row["label"].split("/")[1]
         line = table.setdefault((step, row["model"]), [0, 0, 0])
@@ -371,6 +404,9 @@ def main(arguments: list, env: dict) -> int:
         elif command == "reading-finale":
             export, answers, key = (json.loads(Path(p).read_text(encoding="utf-8")) for p in rest)
             print(json.dumps(phase_1a.read(answers, key, export["records"]), ensure_ascii=False, indent=1))
+        elif command == "reading-cible":
+            export, answers, key = (json.loads(Path(p).read_text(encoding="utf-8")) for p in rest)
+            print(json.dumps(cible.decide(export, answers, key), ensure_ascii=False, indent=1))
         elif command == "bilan":
             print(json.dumps(balance(Path(rest[0]), json.loads(Path(rest[1]).read_text(encoding="utf-8")), Path(rest[2])), ensure_ascii=False, indent=1))
         elif command == "agreement":

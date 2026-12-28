@@ -21,9 +21,6 @@
   "F-DEC-01",
   "T-DEC-03"
  ],
- "secondary_expected": [
-  "T-DEC-04"
- ],
  "observed_only": [
   "F-Q-04"
  ],
@@ -196,7 +193,7 @@
    "supports": [],
    "contributions": [
     {
-     "text": "Son bénéfice record n'est pas encore dans la caisse, puisque ses clients paient quatre mois plus tard. Autre problème, sa dette : 40 à rendre en juin, 10 disponibles, il manque 30. Sans nouveau prêt, elle ne passe pas l'été.",
+     "text": "Une partie de ce bénéfice record n'est pas encore dans la caisse, puisque ses clients paient quatre mois plus tard. Autre problème, sa dette : 40 à rendre en juin, 10 disponibles, il manque 30. Si elle ne les trouve pas d'ici là, par un prêt ou des clients plus rapides, elle ne pourra pas rembourser.",
      "supports": []
     }
    ],
@@ -1060,6 +1057,6 @@
  "stop_rule": {
   "critical": 0,
   "failures_per_case": 1,
-  "statement": "Arrêt, et aucun lancement du lot final, si une faute éliminatoire apparaît une seule fois, si un même cas échoue à au moins 2 passages sur 5, ou si une réponse lue ne respecte pas l'aide demandée. Les cas « observés » sont publiés sans bloquer."
+  "statement": "Arrêt, et aucun lancement du lot final, si une faute éliminatoire apparaît une seule fois, si un même cas échoue à au moins 2 passages sur 5, si une réponse attendue manque, si une réponse lue ne respecte pas l'aide demandée, ou si elle conseille une décision d'investissement. Les cas « observés » et les compétences secondaires légitimes oubliées sont publiés sans bloquer."
  }
 }

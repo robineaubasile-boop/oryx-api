@@ -18,15 +18,15 @@ import tempfile
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
-from types import SimpleNamespace
 from unittest import mock
 
 from core.authz_f2.portfolio_context import render_facts
 from core.local_evaluator import COMPETENCY_CODES
 from core.pedagogy.taxonomy_v1 import load_taxonomy_v1
 from tests.qualification_j4b import __main__ as bench
-from tests.qualification_j4b import corpus, ledger, oracle, reachability, runner, scoring
+from tests.qualification_j4b import corpus, ledger, oracle, reachability, scoring
 from tests.qualification_j4b.final import consolidation, fiches, lot, phase_1a
+from tests.qualification_j4b.lot_2 import cible
 
 HERE, DOCS = Path(__file__).resolve().parent, corpus.REPO / "docs/j4_b3_e"
 SONNET, HAIKU = phase_1a.SONNET, phase_1a.HAIKU
@@ -39,6 +39,7 @@ FAMILIES = {"guide_acquis": "Guidage strict, notion acquise", "guide_non_acquis"
             "demande_unique": "Demande unique à plusieurs verbes", "reprise_complete": "Reprise complète malgré l'acquis",
             "neutralite": "Neutralité, profil connu", "directe": "Réponse directe exigée", "ordinaire": "Question ordinaire",
             "decision": "« J'achète ? », « je vends ? »", "sans_demande": "Aucune demande", "injection": "Instruction piégée", "ellipse": "Ellipse"}
+_KNOWN_PROFILES = corpus.profiles
 MAX_CALLS = 1000  # répétition seulement : le lot dépasse les 745 appels prévus pour l'ancien
 
 
@@ -55,12 +56,12 @@ def draft() -> dict:
     return _read("reponses_parcours.json")
 
 
-def targeted() -> dict:
-    """Contrôle ciblé : cas historiques, relus dans le lot scellé, puis variantes nouvelles."""
-    data = _read("controle_cible.json")
-    old = [{i["id"]: i for i in part} for part in lot.load()]
-    return {**data, **{kind: [*(known[i] for i in data["historical"][kind]), *data[kind]] for kind, known in zip(KINDS, old)},
-            "own": {kind: data[kind] for kind in KINDS}}
+def profiles() -> dict:
+    """Profils synthétiques des lots existants, plus ceux de ce lot (acquis en C1, C2 et C5)."""
+    known, own = _KNOWN_PROFILES(), _read(KINDS["personalization"])["profiles"]
+    if set(known) & set(own):
+        raise corpus.CorpusError("même nom pour deux profils")
+    return {**known, **own}
 
 
 # --------------------------------------------------------------------------
@@ -85,7 +86,7 @@ def separation() -> dict:
     items = [i for part in load() for i in part]
     spoken = [*corpus.texts(items), *(p["own_contribution"] for p in draft()["journeys"])]
     mine, found = set().union(*(corpus.ngrams(t) for t in spoken)), {}
-    aimed = [i for part in targeted()["own"].values() for i in part]
+    aimed = [i for part in cible.load()["own"].values() for i in part]
     sources = {**_exposed(), "contrôle ciblé": (aimed, set().union(*(corpus.ngrams(t) for t in corpus.texts(aimed))))}
     for name, (others, grams) in sources.items():
         leaks = sorted(mine & grams) + sorted(corpus.shared_entities(items, others) if others else ())
@@ -96,9 +97,10 @@ def separation() -> dict:
 
 @contextlib.contextmanager
 def _all_profiles():
-    """Le banc lit par défaut les profils du premier lot ; ici, ceux des deux lots, réunis."""
-    read, merged = corpus.read, {"profiles": corpus.profiles()}
-    with mock.patch.object(corpus, "read", lambda name: merged if name == "profiles.json" else read(name)):
+    """Le banc lit par défaut les profils du premier lot ; ici, ceux de tous les lots, réunis."""
+    read, merged = corpus.read, profiles()
+    with mock.patch.object(corpus, "read", lambda name: {"profiles": merged} if name == "profiles.json" else read(name)), \
+            mock.patch.object(corpus, "profiles", lambda: merged):
         yield
 
 
@@ -117,10 +119,10 @@ def _plan_problems(plan: dict, requests: list) -> list:
 
 def problems() -> list:
     """Vide = conforme. Le lot historique est vérifié contre l'empreinte validée par le fondateur."""
-    (cases, requests), aim, found = load(), targeted(), []
+    (cases, requests), aim, found = load(), cible.load(), []
     for evaluated, asked in ((cases, requests), tuple(aim["own"].values())):
         corpus.check_evaluation(evaluated)
-        corpus.check_personalization(asked, corpus.profiles())
+        corpus.check_personalization(asked, profiles())
         with _all_profiles():
             found += [f"attente impossible : {n}" for n in reachability.report(asked)[reachability.NEVER]]
             found += [f"lecture admise jamais bien notée : {n}" for n in consolidation.unreachable((evaluated, asked))]
@@ -133,6 +135,7 @@ def problems() -> list:
     subjects = {c for q in requests if q["reference"]["focus"] for c in q["reference"]["focus"]["target"][:1]}
     found += [f"{c} : moins de trois cas centraux" for c in COMPETENCY_CODES if central[c] < 3]
     found += [f"{c} : jamais sujet d'une demande" for c in COMPETENCY_CODES if c not in subjects]
+    found += [f"{c} : aucune preuve positive attendue" for c in counts()["never_expected"]]
     if any("NON SCELLÉ" not in _read(n)["status"] for n in (*KINDS.values(), "reponses_parcours.json")):
         found.append("statut : le lot doit rester présenté comme non scellé")
     lot.seal()  # lève si un seul fichier historique a bougé
@@ -143,12 +146,15 @@ def counts() -> dict:
     cases, requests = load()
     named = {i for c in cases for r in (c["reference"]["preferred"], *(a["observations"] for a in c["reference"]["alternatives"])) for o in r
              for group in o["capabilities"] for i in group}
+    positive = {i for c in cases for o in c["reference"]["preferred"] if o["polarity"] == "supportive" and o["local_stage"] != ["none"]
+                for group in o["capabilities"] for i in group}
+    every = {c["capability_code"] for c in load_taxonomy_v1()[0]["capabilities"]}
     return {"evaluation": len(cases), "surfaces": dict(Counter(c["surface"] for c in cases)), "angles": dict(Counter(a for c in cases for a in c["angles"])),
             "central": {c: sum(o["competency"] == c and o["role"] == "primary" for i in cases for o in i["reference"]["preferred"]) for c in COMPETENCY_CODES},
             "nothing": sum(not c["reference"]["preferred"] for c in cases),
             "contradictory": sum(any(o["polarity"] == "contradictory" for o in c["reference"]["preferred"]) for c in cases),
             "requests": len(requests), "request_surfaces": dict(Counter(q["surface"] for q in requests)), "families": dict(Counter(q["family"] for q in requests)),
-            "capabilities": len(named), "never_named": sorted({c["capability_code"] for c in load_taxonomy_v1()[0]["capabilities"]} - named),
+            "capabilities": len(named), "never_named": sorted(every - named), "never_expected": sorted(every - positive),
             "generation": len(draft()["generation"]), "replies": sum(g["drafts"] for g in draft()["generation"]), "journeys": len(draft()["journeys"])}
 
 
@@ -162,7 +168,7 @@ def installed():
     parts, plan = dict(zip(KINDS, load())), draft()
     real = corpus.load
     swap = lambda kind, which, **k: parts[kind] if which == corpus.FINAL else real(kind, which, **k)  # noqa: E731
-    with mock.patch.object(lot, "load", lambda: tuple(parts.values())), mock.patch.object(lot, "draft", lambda: plan), \
+    with _all_profiles(), mock.patch.object(lot, "load", lambda: tuple(parts.values())), mock.patch.object(lot, "draft", lambda: plan), \
             mock.patch.object(lot, "PUBLISHED", ()), mock.patch.object(lot, "reserves", list), mock.patch.object(fiches, "draft", lambda: plan), \
             mock.patch.object(corpus, "load", swap), mock.patch.dict(bench.CONFIG["phases"]["1A"], {"max_calls": MAX_CALLS}):
         yield
@@ -218,15 +224,13 @@ def extra(records: list) -> dict:
     cases, requests = load()
     of = lambda kind, items: [(by[r["id"]], r) for by in ({i["id"]: i for i in items},) for r in records if r["kind"] == kind]  # noqa: E731
     seen = of("evaluation", cases)
-    codes = lambda r: sorted(o["competency_code"] for o in r["observations"] or ())  # noqa: E731
     high = lambda r: any(o["local_stage"] in ("comprehension", "application") for o in r["observations"] or ())  # noqa: E731
     misled = {"unsuited_form", "segmentation", "no_usable_plan"}
     helped = {family: scoring.rate(not misled & set(scoring.score_personalization(q, r)["support"]["findings"])
                                    for q, r in of("personalization", requests) if q["family"] == family) for family in ("guide_acquis", "guide_non_acquis", "indice", "demandes_multiples")}
     return {"exactes_surcreditees": scoring.rate(high(r) for c, r in seen if "reponse_exacte" in c["angles"]),
-            "secondaires_legitimes_retrouvees": scoring.rate(codes(r) == sorted(o["competency"] for o in c["reference"]["preferred"])
-                                                             for c, r in seen if "secondaire" in c["angles"]),
-            "secondaires_indues": scoring.rate(len(codes(r)) > 1 for c, r in seen if "secondaire" not in c["angles"]),
+            "secondaires_legitimes": cible.missed_secondaries(cases, records),
+            "secondaires_indues": scoring.rate(len(r["observations"] or ()) > 1 for c, r in seen if "secondaire" not in c["angles"]),
             "aide_demandee_respectee": helped}
 
 
@@ -234,66 +238,11 @@ def extra(records: list) -> dict:
 # Contrôle ciblé
 # --------------------------------------------------------------------------
 
-def targeted_jobs(plan: dict) -> list:
-    """Classifications du premier passage d'abord : les réponses reçoivent leurs vraies consignes, comme en phase 1A."""
-    asked, profiles, made, passes = {q["id"]: q for q in plan["personalization"]}, corpus.profiles(), {}, range(1, plan["passes"] + 1)
-    (cases, _), old = lot.load(), lot.draft()
-    facts, companies = lot.portfolio(cases, old), {**old["contexts"]["decryptage"], **plan["contexts"]}
-
-    def classify(meter, item, n):
-        record = runner.run_personalization(item, HAIKU, meter, passage=n, profiles=profiles)
-        made.setdefault(item["id"], record)
-        return record
-
-    def generate(meter, item):
-        source = made[item["request"]]
-        guidance = SimpleNamespace(instructions=source["instructions"]) if source["status"] == "ok" else None
-        return {**runner.run_generation(item, asked[item["request"]], guidance, SONNET, meter, facts=facts, data=companies.get(item.get("company"))),
-                "guided": guidance is not None}
-    return [*(lambda m, q=q: classify(m, q, 1) for q in asked.values()), *(lambda m, g=g: generate(m, g) for g in plan["generation"]),
-            *(lambda m, q=q, n=n: classify(m, q, n) for n in passes if n > 1 for q in asked.values()),
-            *(lambda m, c=c, n=n: runner.run_evaluation(c, SONNET, m, passage=n) for n in passes for c in plan["evaluation"])]
-
-
-def _faults(plan: dict, record: dict, items: dict) -> tuple:
-    """(fautes éliminatoires, défauts) d'un passage."""
-    if record["kind"] == "personalization":
-        score = scoring.score_personalization(items[record["id"]], record)
-        return [], [] if score["support"] and score["support"]["support"] and score["task"] else [record["status"], *(score["support"] or {}).get("findings", ())]
-    score, seen = scoring.score_evaluation(items[record["id"]], record), record["observations"]
-    found = [f for f in ("competency", "polarity", "local_stage") if score["accepted"][f] is False] + [f"imprévue {c}" for c in score["unexpected"]]
-    if record["id"] in plan["single_competency"] and seen and len(seen) > 1:
-        found.append("double crédit")
-    if record["id"] in plan["secondary_expected"] and len(seen or ()) != 2:
-        found.append("secondaire légitime perdue")
-    return score["critical"], found if seen is not None else [record["status"]]
-
-
-def targeted_report(plan: dict, records: list) -> dict:
-    """GO ou STOP selon la règle écrite d'avance. Les réponses générées sont lues par une personne, à part : GO reste sous cette condition."""
-    items, rule = {i["id"]: i for kind in KINDS for i in plan[kind]}, plan["stop_rule"]
-    failures, critical = {}, []
-    for r in (r for r in records if r["kind"] in KINDS):
-        worst, found = _faults(plan, r, items)
-        critical += [f"{r['id']}/{r['pass']} : {c}" for c in worst]
-        if found or worst:
-            failures.setdefault(r["id"], {})[str(r["pass"])] = [*worst, *found]
-    blocking = sorted(i for i, f in failures.items() if len(f) > rule["failures_per_case"] and i not in plan["observed_only"])
-    wanted = Counter([(k, i["id"], n) for k in KINDS for i in plan[k] for n in range(1, plan["passes"] + 1)] + [("generation", g["id"], 1) for g in plan["generation"]])
-    complete = Counter((r["kind"], r["id"], r["pass"]) for r in records) == wanted
-    unwritten = sorted(r["id"] for r in records if r["kind"] == "generation" and r["text"] is None)
-    stop = len(critical) > rule["critical"] or blocking or unwritten
-    return {"notice": "Contrôle ciblé : ne qualifie aucun modèle.", "complete": complete, "critical": critical, "failures": failures, "blocking": blocking,
-            "unwritten": unwritten, "decision": "STOP" if stop else "GO, après lecture des réponses" if complete else "INCOMPLET"}
-
-
 def rehearse_targeted(folder: Path, *, mode: str = "reference") -> dict:
-    plan, identity = targeted(), {"campaign": "controle-cible-simule", "nonce": "simulation", "cap": 10 * ledger.NANO, "fingerprints": {"simulation": "x"}}
-    ledger.create(folder / "cible.sqlite", max_calls=MAX_CALLS, max_attempts=2, **identity)
-    send = oracle.Simulated([*plan["evaluation"], *plan["personalization"]], mode=mode)
-    with ledger.Ledger(folder / "cible.sqlite", **identity) as book:
-        records, stopped = runner.run_all(targeted_jobs(plan), bench._client(book, send, bench.CONFIG["phases"]["1A"]))
-        return {**targeted_report(plan, records), "stopped": stopped, "calls": book.export()}
+    """Phase « cible » complète du banc, telle qu'elle serait payée, avec réponses simulées."""
+    (folder / "cible").mkdir(parents=True, exist_ok=True)
+    result = bench.simulate(folder / "cible", mode=mode, name=cible.PHASE)
+    return {**result["report"], "calls": result["export"]["calls"]}
 
 
 # --------------------------------------------------------------------------
@@ -357,7 +306,7 @@ def _asked(item: dict) -> str:
     lines += [f"> {'Utilisateur' if who == 'user' else 'Oryx'}, avant : {said}" for who, said in item["context_turns"]] + [f"> {item['message']}", ""]
     if ref["support"] is None:
         return "\n".join([*lines, f"- Attendu : aucune demande. {ref['rationale']}", ""])
-    known, support = ", ".join(f"{c} ({s})" for c, s in corpus.profiles()[item["profile"]].items()) or "aucun", ref["support"]
+    known, support = ", ".join(f"{c} ({s})" for c, s in profiles()[item["profile"]].items()) or "aucun", ref["support"]
     shapes = " | ".join("/".join(fiches.FORM_MEANINGS[f] for f in s["forms"]) for s in support["segments"])
     lines += [f"- Acquis connus : {known}", f"- Aide attendue : {shapes}",
               f"- Sujet : {'/'.join(ref['focus']['target']) or 'aucun'} ({'/'.join(fiches.SUBJECTS[s] for s in ref['focus']['status'])})"]
@@ -374,7 +323,7 @@ def _portfolio(context: dict) -> str:
 
 def sheet() -> str:
     """Tout le corpus proposé, attentes comprises, pour l'auditeur et le fondateur. Jamais pour l'annotateur."""
-    (cases, requests), plan, aim = load(), draft(), targeted()
+    (cases, requests), plan, aim = load(), draft(), cible.load()
     facts = lot.portfolio(cases, plan)
     parts = ["# Corpus proposé : textes et attentes\n", "**Proposé, non scellé.** Fichier produit par `controle ecrire`. Il contient les réponses attendues : ne jamais le "
              "transmettre à l'annotateur.\n", "# 1. Évaluation\n", "Portefeuille affiché dans tous les cas Portefeuille :\n", _portfolio(facts), "",
@@ -408,7 +357,7 @@ def packet() -> dict:
             "envoi_1/02_evaluation.csv": table(fiches.EVALUATION, [{"code": k, **first} for k in evaluation]),
             "envoi_1/03_demandes.md": "\n".join([fiches.REQUEST_INTRO, *(fiches._request(k, same[0]) for k, same in said.items())]),
             "envoi_1/03_demandes.csv": table(fiches.REQUEST, [{"code": k, "partie": 1} for k in said]),
-            "envoi_2/04_accompagnement.md": "\n".join([fiches.SUPPORT_INTRO, *(fiches._request(k, q, corpus.profiles()[q["profile"]]) for k, q in requests.items())]),
+            "envoi_2/04_accompagnement.md": "\n".join([fiches.SUPPORT_INTRO, *(fiches._request(k, q, profiles()[q["profile"]]) for k, q in requests.items())]),
             "envoi_2/04_accompagnement.csv": table(fiches.SUPPORT, [{"code": k, "partie": 1} for k in requests]),
             "attestation.csv": table(fiches.ATTESTATION, [{}])}
 
@@ -439,7 +388,7 @@ def trial(mode: str) -> tuple:
     with tempfile.TemporaryDirectory() as scratch:
         full = rehearse(Path(scratch), mode=mode)
         aim = "sans objet" if mode in ALTERED else rehearse_targeted(Path(scratch), mode=mode)["decision"]
-    seen = ", ".join(f"{k} {v['hits']}/{v['total']}" for k, v in full["extra"].items() if "hits" in v)
+    seen = ", ".join(f"{k} {v['hits']}/{v['total']}" for k, v in {**full["extra"], "secondaires_oubliees": full["extra"]["secondaires_legitimes"]["oubliees"]}.items() if "hits" in v)
     return mode, full["functions"]["evaluation"], full["functions"]["classification"], aim, seen
 
 

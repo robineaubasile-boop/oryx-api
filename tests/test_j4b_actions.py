@@ -17,6 +17,9 @@ JOBS = yaml.safe_load((corpus.REPO / ".github/workflows/ci.yml").read_text(encod
 REAL, REHEARSAL, LOCK = JOBS["j4b2-requalification"], JOBS["j4b2-repetition"], JOBS["j4b2-verrou"]
 FINAL_BRANCH = "claude/hopeful-gates-spnczt"
 FINAL_REAL, FINAL_REHEARSAL, FINAL_LOCK = JOBS["j4b3-reel"], JOBS["j4b3-repetition"], JOBS["j4b3-verrou"]
+TARGETED_BRANCH = "claude/lucid-sagan-uxow35"
+TARGETED_REAL, TARGETED_REHEARSAL, TARGETED_LOCK = JOBS["j4b3-cible-reel"], JOBS["j4b3-cible-repetition"], JOBS["j4b3-cible-verrou"]
+PAID = ("j4b2-requalification", "j4b3-reel", "j4b3-cible-reel")
 FINAL_MODES = "(inputs.mode == 'phase_1A' || inputs.mode == 'phase_1B')"
 
 
@@ -27,7 +30,9 @@ FINAL_MODES = "(inputs.mode == 'phase_1A' || inputs.mode == 'phase_1B')"
 def test_the_pilot_jobs_only_start_by_hand_on_their_branch_and_on_the_first_attempt():
     for job, mode, branch in ((REAL, "inputs.mode == 'requalification'", BRANCH), (LOCK, "inputs.mode == 'requalification'", BRANCH),
                               (REHEARSAL, "inputs.mode == 'repetition'", BRANCH), (FINAL_REAL, FINAL_MODES, FINAL_BRANCH),
-                              (FINAL_LOCK, FINAL_MODES, FINAL_BRANCH), (FINAL_REHEARSAL, "inputs.mode == 'repetition_finale'", FINAL_BRANCH)):
+                              (FINAL_LOCK, FINAL_MODES, FINAL_BRANCH), (FINAL_REHEARSAL, "inputs.mode == 'repetition_finale'", FINAL_BRANCH),
+                              (TARGETED_REAL, "inputs.mode == 'controle_cible'", TARGETED_BRANCH), (TARGETED_LOCK, "inputs.mode == 'controle_cible'", TARGETED_BRANCH),
+                              (TARGETED_REHEARSAL, "inputs.mode == 'repetition_cible'", TARGETED_BRANCH)):
         assert job["if"].split(" && ") == [
             "github.event_name == 'workflow_dispatch'", mode,
             "github.repository == 'robineaubasile-boop/oryx-api'", f"github.ref == 'refs/heads/{branch}'",
@@ -35,27 +40,30 @@ def test_the_pilot_jobs_only_start_by_hand_on_their_branch_and_on_the_first_atte
     workflow = yaml.safe_load((corpus.REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
     assert workflow[True]["workflow_dispatch"]["inputs"]["mode"]["default"] == "ci"
     assert {n for n in JOBS if n.startswith("j4b2-")} == {"j4b2-repetition", "j4b2-verrou", "j4b2-requalification"}
-    assert {n for n in JOBS if n.startswith("j4b3-")} == {"j4b3-repetition", "j4b3-verrou", "j4b3-reel"}
+    assert {n for n in JOBS if n.startswith("j4b3-")} == {"j4b3-repetition", "j4b3-verrou", "j4b3-reel", "j4b3-cible-repetition", "j4b3-cible-verrou", "j4b3-cible-reel"}
     assert workflow[True]["workflow_dispatch"]["inputs"]["mode"]["options"] == [
-        "ci", "repetition", "requalification", "repetition_finale", "phase_1A", "phase_1B"]
+        "ci", "repetition", "requalification", "repetition_finale", "phase_1A", "phase_1B", "repetition_cible", "controle_cible"]
 
 
 def test_only_the_locked_pilot_uses_the_environment_and_never_as_a_deployment():
     assert REAL["environment"] == {"name": gate.ENVIRONMENT, "deployment": False} and REAL["needs"] == ["j4b2-verrou"]
     assert FINAL_REAL["environment"] == {"name": gate.FINAL_ENVIRONMENT, "deployment": False} and FINAL_REAL["needs"] == ["j4b3-verrou"]
     assert gate.FINAL_ENVIRONMENT != gate.ENVIRONMENT and FINAL_LOCK["steps"][-1]["run"].count(gate.FINAL_ENVIRONMENT) == 3
-    assert all("environment" not in job for name, job in JOBS.items() if name not in ("j4b2-requalification", "j4b3-reel"))
+    assert all("environment" not in job for name, job in JOBS.items() if name not in PAID)
+    assert TARGETED_REAL["environment"] == {"name": gate.TARGETED_ENVIRONMENT, "deployment": False} and TARGETED_REAL["needs"] == ["j4b3-cible-verrou"]
+    assert len({gate.ENVIRONMENT, gate.FINAL_ENVIRONMENT, gate.TARGETED_ENVIRONMENT}) == 3 and TARGETED_LOCK["steps"][-1]["run"].count(gate.TARGETED_ENVIRONMENT) == 3
+    assert TARGETED_REAL["concurrency"] == TARGETED_REHEARSAL["concurrency"] == REAL["concurrency"]
     assert REAL["concurrency"] == REHEARSAL["concurrency"] == FINAL_REAL["concurrency"] == FINAL_REHEARSAL["concurrency"] == {"group": "j4b2-pilote", "cancel-in-progress": False}
 
 
 def test_the_key_reaches_only_the_steps_that_need_it_and_never_the_step_holding_the_write_token():
-    for job in (REAL, FINAL_REAL):
+    for job in (REAL, FINAL_REAL, TARGETED_REAL):
         holders = [s["run"].split("qualification_j4b ")[1].split()[0] for s in job["steps"] if "secrets." in json.dumps(s)]
         assert holders == ["preflight", "open", "run"]
     for name, job in JOBS.items():
         outside = {k: v for k, v in job.items() if k != "steps"}
         assert "secrets." not in json.dumps(outside), name
-        if name not in ("j4b2-requalification", "j4b3-reel"):
+        if name not in PAID:
             assert "secrets." not in json.dumps(job), name
         for step in job["steps"]:
             assert not ("secrets." in json.dumps(step) and "github.token" in json.dumps(step))
@@ -66,10 +74,10 @@ def test_the_key_reaches_only_the_steps_that_need_it_and_never_the_step_holding_
 
 
 def test_the_marker_is_pushed_before_the_paid_step_and_nothing_can_replay_it():
-    for job in (REAL, REHEARSAL):
+    for job in (REAL, REHEARSAL, TARGETED_REAL, TARGETED_REHEARSAL):
         runs = [s.get("run", "") for s in job["steps"]]
         order = [next(i for i, r in enumerate(runs) if text in r)
-                 for text in ("preflight", "j4b open" if job is REAL else "repetition open", "git -c credential", '"$RUNNER_TEMP/brut"')]
+                 for text in ("preflight", "j4b open" if job in (REAL, TARGETED_REAL) else "repetition open", "git -c credential", '"$RUNNER_TEMP/brut"')]
         assert order == sorted(order) and len(set(order)) == 4
         assert sum('"$RUNNER_TEMP/brut"' in r for r in runs) == 1
         assert "--force" not in "".join(runs)
