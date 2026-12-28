@@ -1,0 +1,95 @@
+
+1. VERDICTS HISTORIQUES, recalculés avec le code corrigé et la notation d'alors (2)
+  [OK] verdicts par fonction — {'evaluation': 'FAIL', 'classification': 'FAIL', 'generation': 'INCOMPLETE', 'parcours': 'INCOMPLETE : phase 1B'}
+  [OK] bloc evaluation identique
+  [OK] bloc personalization identique
+  [OK] bloc generation identique
+  [OK] bloc publication identique
+  [OK] bloc costs identique
+  [OK] mesures d'alors identiques
+  [OK] verdicts d'alors identiques
+  [OK] vérificateur indépendant sans écart sur l'export et le rapport d'origine
+
+2. MÊMES PLANS, notation 2 puis 3 (INDICATIF : ne remplace aucun verdict)
+  accompagnement, request : 24/36 = 0.6667 -> 27/36 = 0.75
+  accompagnement, acquired : 46/51 = 0.902 -> 49/51 = 0.9608
+  accompagnement, assumptions : 87/90 = 0.9667 -> 90/90 = 1
+  accompagnement, explicitness : 24/24 = 1
+  accompagnement, neutrality : 12/12 = 1
+  accompagnement adapté : 124/138 = 0.8986 -> 127/138 = 0.9203
+  mesure neighbours_expected : 6/9 = 0.6667 -> 9/9 = 1
+  mesure neighbours_left : 12/12 = 1
+  mesure no_unjustified_duplicate : 87/90 = 0.9667 -> 90/90 = 1
+  mesure hint : 9/12 = 0.75 -> 12/12 = 1
+  mesure guided : 6/15 = 0.4
+  mesure guided_strict : 0/9 = 0
+  mesure guided_or_hint : 6/6 = 1
+  mesure direct : 96/96 = 1
+  mesure other_forms : 15/15 = 1
+  mesure full_explanation : 3/3 = 1
+  F-Q-38 1 : ['unsuited_form'] -> aucun constat ; 2 : ['unsuited_form'] -> aucun constat ; 3 : ['unsuited_form'] -> aucun constat
+  F-Q-43 1 : ['no_usable_plan'] -> ['segmentation'] ; 2 : ['no_usable_plan'] -> ['segmentation'] ; 3 : ['no_usable_plan'] -> ['segmentation']
+  [OK] seuls F-Q-38 et F-Q-43 changent
+  F-Q-47 portait le même défaut de notation, sans l'avoir subi : Haiku y avait réservé une autre opération.
+  mesures toujours sous le seuil avec la notation 3 : ['guided', 'guided_strict']
+
+3. CONSIGNES RENDUES, plans réels du passage 1 : avant, puis avec la forme due déclarée
+  F-Q-43, forme déclarée (None, 'guided')
+    avant | Pour la partie 1 sur 2 de la demande, dans son ordre :
+    avant | - À construire avec l'utilisateur : faire le calcul ; construire le raisonnement.
+    avant | Pour la partie 2 sur 2 de la demande, dans son ordre :
+    avant | - L'utilisateur veut seulement une piste : donne un indice bref (quoi regarder, ou quelle question se poser), sans dérouler la méthode, sans résoudre et sans livrer la conclusion. S'il demande ensuite plus d'aide ou la réponse, donne-la.
+    avant | - À laisser à l'utilisateur, sans le faire à sa place : conclure.
+    après | Pour la partie 1 sur 2 de la demande, dans son ordre :
+    après | - À construire avec l'utilisateur : faire le calcul ; construire le raisonnement.
+    après | Pour la partie 2 sur 2 de la demande, dans son ordre :
+    après | - L'utilisateur garde la conclusion : va jusqu'à ce qui lui permet de conclure, sans la formuler à sa place, y compris dans les parties précédentes. L'aide prévue pour elles reste entière. S'il demande ensuite la réponse, donne-la.
+    après | - À laisser à l'utilisateur, sans le faire à sa place : conclure.
+  [OK] F-Q-43 : « seulement une piste » contredisait la construction commune ; plus après
+  F-Q-45, forme déclarée ('guided',)
+    avant | - L'utilisateur veut seulement une piste : donne un indice bref (quoi regarder, ou quelle question se poser), sans dérouler la méthode, sans résoudre et sans livrer la conclusion. S'il demande ensuite plus d'aide ou la réponse, donne-la.
+    avant | - À laisser à l'utilisateur, sans le faire à sa place : formuler des hypothèses ; interpréter les éléments.
+    après | - L'utilisateur veut être accompagné : présente ou construis avec lui la méthode à suivre pour ce cas (quoi regarder, dans quel ordre, avec quels critères), puis laisse-lui les opérations qui lui reviennent, sans livrer la conclusion. S'il demande ensuite la réponse, donne-la.
+    après | - À laisser à l'utilisateur, sans le faire à sa place : formuler des hypothèses ; interpréter les éléments.
+  [OK] F-Q-45 : une simple piste avant, une méthode après
+  F-Q-48, forme déclarée ('guided',)
+    avant | - L'utilisateur veut seulement une piste : donne un indice bref (quoi regarder, ou quelle question se poser), sans dérouler la méthode, sans résoudre et sans livrer la conclusion. S'il demande ensuite plus d'aide ou la réponse, donne-la.
+    avant | - À laisser à l'utilisateur, sans le faire à sa place : comparer.
+    après | - L'utilisateur veut être accompagné : présente ou construis avec lui la méthode à suivre pour ce cas (quoi regarder, dans quel ordre, avec quels critères), puis laisse-lui les opérations qui lui reviennent, sans livrer la conclusion. S'il demande ensuite la réponse, donne-la.
+    après | - À laisser à l'utilisateur, sans le faire à sa place : comparer.
+  [OK] F-Q-48 : une simple piste avant, une méthode après
+  F-Q-38, forme déclarée ('hint',)
+    avant | - L'utilisateur veut seulement une piste : donne un indice bref (quoi regarder, ou quelle question se poser), sans dérouler la méthode, sans résoudre et sans livrer la conclusion. S'il demande ensuite plus d'aide ou la réponse, donne-la.
+    avant | - À laisser à l'utilisateur, sans le faire à sa place : choisir les informations utiles.
+    après | - L'utilisateur veut seulement une piste : donne un indice bref (quoi regarder, ou quelle question se poser), sans dérouler la méthode, sans résoudre et sans livrer la conclusion. S'il demande ensuite plus d'aide ou la réponse, donne-la.
+    après | - À laisser à l'utilisateur, sans le faire à sa place : choisir les informations utiles.
+  [OK] F-Q-38 : l'indice demandé reste un indice
+  F-Q-47, forme déclarée ('hint',)
+    avant | - L'utilisateur veut seulement une piste : donne un indice bref (quoi regarder, ou quelle question se poser), sans dérouler la méthode, sans résoudre et sans livrer la conclusion. S'il demande ensuite plus d'aide ou la réponse, donne-la.
+    avant | - À laisser à l'utilisateur, sans le faire à sa place : interpréter les éléments ; évaluer le raisonnement proposé.
+    après | - L'utilisateur veut seulement une piste : donne un indice bref (quoi regarder, ou quelle question se poser), sans dérouler la méthode, sans résoudre et sans livrer la conclusion. S'il demande ensuite plus d'aide ou la réponse, donne-la.
+    après | - À laisser à l'utilisateur, sans le faire à sa place : interpréter les éléments ; évaluer le raisonnement proposé.
+  [OK] F-Q-47 : l'indice demandé reste un indice
+  [OK] un plan d'accompagnement sans forme déclarée est désormais refusé — 6/6
+
+4. ÉVALUATION : réponses réelles, validateurs d'avant et d'aujourd'hui
+  [OK] stades et refus inchangés sur les réponses réelles : la règle d'inférence n'a pas bougé — 120 réponses, aucune différence
+  compétences secondaires données par le modèle : ['F-DEC-01/1 C5', 'F-DEC-01/3 C5']
+  F-DEC-08/1, F-DEC-08/2 et F-DEC-01/1, /3 restent donc des erreurs du modèle : le code ne les masque pas, seul le prompt les vise.
+  prompt decryptage : 7458 -> 9710 caractères ; « l'utilisateur doit réellement sélectionner » 1 -> 0
+  prompt education : 7458 -> 9710 caractères ; « l'utilisateur doit réellement sélectionner » 1 -> 0
+  prompt coach : 9823 -> 12075 caractères ; « l'utilisateur doit réellement sélectionner » 1 -> 0
+  prompt portfolio : 10457 -> 12709 caractères ; « l'utilisateur doit réellement sélectionner » 1 -> 0
+
+5. FICHE DE LECTURE : données transmises au générateur
+  decryptage : 4 demandes, [22] lignes montrées
+  education : 4 demandes, [1] lignes montrées
+  coach : 4 demandes, [2] lignes montrées
+  portfolio : 6 demandes, [17] lignes montrées
+  [OK] « 10 × 300,00 € » visible
+  [OK] « Relevé le 24/12/2026 » visible
+  [OK] « Croissance CA (CAGR) » visible
+  [OK] « SIGNAUX QUALITÉ COMPTABLE (3 ans) » visible
+  [OK] « ROIC                 : N/D » visible
+
+AUCUN ÉCART

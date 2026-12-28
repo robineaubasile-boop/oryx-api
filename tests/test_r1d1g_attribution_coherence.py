@@ -157,8 +157,8 @@ def test_one_incoherent_observation_refuses_the_whole_output():
 
 
 def test_v4_changes_only_the_d1b_validation():
-    v4, v3 = rt.CURRENT_V4_BUNDLE, rt.LEGACY_V3_BUNDLE
-    assert dict(v4.versions) == dict(rt.RUN_VERSIONS) == {
+    v4, v3 = rt.LEGACY_V4_BUNDLE, rt.LEGACY_V3_BUNDLE
+    assert v4.name == "legacy-v4" and dict(v4.versions) == {
         **V3_VERSIONS, "evaluation_schema_version": "decryptage-evaluation-schema-v4",
         "evaluator_version": "decryptage-local-evaluation-pipeline-v4"}
     assert (v4.build_d1b_request, v4.build_d1d_request, v4.validate_d1d, v4.evaluation_input_schema_version) == (
@@ -180,7 +180,7 @@ def test_pg_an_incoherent_output_is_refused_before_persistence(chain, stage_basi
     run, observations, profile, provider = chain(aided("answer_given", [], stage_basis))
     assert (run["execution_status"], run["interpretation_status"], run["failure_code"]) == (
         "failed", "obsolete", "invalid_d1b_output")
-    assert run["evaluator_version"] == "decryptage-local-evaluation-pipeline-v4"
+    assert run["evaluator_version"] == "decryptage-local-evaluation-pipeline-v5"  # règle V4 conservée
     assert observations == [] and profile == {}
     assert len(provider.requests) == 1  # D1D jamais appelé
 
@@ -206,10 +206,10 @@ def test_pg_a_crashed_v3_run_is_recovered_with_its_own_rules_and_a_v4_run_with_v
     démarré (contrat de reprise) ; elle s'applique à la reprise d'un run V4."""
     incoherent = {"observations": [aided("answer_given", [], FULL_APPLICATION)]}
     for ticker, conv, pipeline, expected in (("MC.PA", "conv-v3", rt.LEGACY_V3_BUNDLE, rt.COMPLETED),
-                                             ("NVDA", "conv-v4", rt.CURRENT_V4_BUNDLE, rt.FAILED)):
+                                             ("NVDA", "conv-v4", rt.LEGACY_V4_BUNDLE, rt.FAILED)):
         event_id = finalized_event(Sessions, ext, engine, conv=conv, ticker=ticker)
         with monkeypatch.context() as patched, pytest.raises(Crash):
-            patched.setattr(rt, "CURRENT_V4_BUNDLE", pipeline)
+            patched.setattr(rt, "CURRENT_V5_BUNDLE", pipeline)
             _process(Sessions, event_id, FakeProvider(Crash()))
         [crashed] = _runs(engine, event_id)
         _expire(engine, crashed["id"])

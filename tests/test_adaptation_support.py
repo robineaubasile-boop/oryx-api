@@ -220,9 +220,10 @@ def alloc(operation, allocation=ORYX):
     return ProposedOperationAllocation(operation=operation, allocation=allocation)
 
 
-def sp(index=0, assumptions=(), bridges=(), allocations=()):
+def sp(index=0, assumptions=(), bridges=(), allocations=(), help_form=None):
     return SegmentSupportProposal(segment_index=index, relevant_safe_assumptions=tuple(assumptions),
-                                  conceptual_bridges=tuple(bridges), operation_allocations=tuple(allocations))
+                                  conceptual_bridges=tuple(bridges), operation_allocations=tuple(allocations),
+                                  help_form=help_form)
 
 
 def proposal(*segments, **overrides):
@@ -258,8 +259,8 @@ def allocations_of(plan_, index=0):
 # --------------------------------------------------------------------------
 
 def test_frozen_distinct_versions():
-    assert SUPPORT_PLAN_SCHEMA_VERSION == "interaction-support-plan-v1"
-    assert SUPPORT_POLICY_VERSION == "support-policy-2"
+    assert SUPPORT_PLAN_SCHEMA_VERSION == "interaction-support-plan-v2"
+    assert SUPPORT_POLICY_VERSION == "support-policy-3"
     assert SUPPORT_PLAN_SCHEMA_VERSION != SUPPORT_POLICY_VERSION
 
 
@@ -291,13 +292,13 @@ EXPECTED_FIELDS = {
     ProposedPedagogicalReference: ["competency_code", "scope_mode", "capability_tokens"],
     ProposedOperationAllocation: ["operation", "allocation"],
     SegmentSupportProposal: ["segment_index", "relevant_safe_assumptions", "conceptual_bridges",
-                             "operation_allocations"],
+                             "operation_allocations", "help_form"],
     SupportPlanProposal: ["schema_version", "policy_version", "segments"],
     RelevantSafeAssumption: ["competency_code", "capability_definition_id", "safe_stages"],
     ConceptualBridge: ["competency_code", "scope_mode", "capability_definition_ids"],
     PlannedOperationAllocation: ["operation", "allocation"],
     SegmentSupportPlan: ["segment_index", "source_excerpt", "posture", "relevant_safe_assumptions",
-                         "conceptual_bridges", "operation_allocations"],
+                         "conceptual_bridges", "operation_allocations", "help_form"],
     InteractionSupportPlan: ["schema_version", "policy_version", "source_task_schema_version",
                              "source_task_policy_version", "source_posture_schema_version",
                              "source_posture_policy_version", "source_pedagogical_context_schema_version",
@@ -306,7 +307,7 @@ EXPECTED_FIELDS = {
     ProjectedSafeAssumption: ["competency_code", "competency_label", "capability", "safe_stages", "neighbour"],
     ProjectedConceptualBridge: ["competency_code", "competency_label", "scope_mode", "capabilities"],
     SegmentSupportProjection: ["segment_index", "source_excerpt", "posture", "relevant_safe_assumptions",
-                               "conceptual_bridges", "operation_allocations"],
+                               "conceptual_bridges", "operation_allocations", "help_form"],
     SupportGenerationProjection: ["schema_version", "policy_version", "request_status", "segments"],
 }
 
@@ -438,7 +439,7 @@ def test_a_posture_diverging_from_6_2b_rules_is_refused_never_recomputed(changes
         prepare_support_planning(**inputs(task=TWO, posture=corrupted))
     with pytest.raises(IncompatibleSupportPlanInputs):
         validate(proposal(sp(0, allocations=[alloc("explain_mechanism")]),
-                          sp(1, allocations=[alloc("calculate", USER_RESERVED)])), task=TWO, posture=corrupted)
+                          sp(1, allocations=[alloc("calculate", USER_RESERVED)], help_form="guided")), task=TWO, posture=corrupted)
 
 
 def test_posture_of_another_profile_with_same_shape_is_refused():
@@ -654,14 +655,14 @@ def test_unresolved_focus_has_no_personalisation_but_keeps_posture_and_allocatio
     task = profile(GUIDE_SEG, JOINT_SEG)
     catalogue = catalogue_of(ctx=ctx, task=task)
     assert catalogue.competencies == () and catalogue.resolution_status == status
-    result = validate(proposal(sp(0, allocations=[alloc("calculate", USER_RESERVED)]),
+    result = validate(proposal(sp(0, allocations=[alloc("calculate", USER_RESERVED)], help_form="guided"),
                                sp(1, allocations=[alloc("interpret_evidence", JOINT)])), ctx=ctx, task=task)
     assert result.pedagogical_resolution_status == status
     assert [s.posture for s in result.segments] == [GUIDE, CO_REASON]
     assert all(s.relevant_safe_assumptions == () and s.conceptual_bridges == () for s in result.segments)
     for refs in ({"assumptions": [ref("C10", "C10_B@r1")]}, {"bridges": [ref("C10")]}):
         with pytest.raises(InvalidSupportPlanProposal, match="catalogue restreint"):
-            validate(proposal(sp(0, allocations=[alloc("calculate", USER_RESERVED)], **refs),
+            validate(proposal(sp(0, allocations=[alloc("calculate", USER_RESERVED)], help_form="guided", **refs),
                               sp(1, allocations=[alloc("interpret_evidence", JOINT)])), ctx=ctx, task=task)
 
 
@@ -813,7 +814,7 @@ def test_explain_refuses_user_reserved_and_joint(allocation):
 
 def test_guide_requires_at_least_one_user_reserved_operation():
     task = profile(GUIDE_SEG)
-    result = validate(proposal(sp(allocations=[alloc("apply_procedure"), alloc("calculate", USER_RESERVED)])),
+    result = validate(proposal(sp(allocations=[alloc("apply_procedure"), alloc("calculate", USER_RESERVED)], help_form="guided")),
                       task=task)
     assert allocations_of(result) == [("apply_procedure", ORYX), ("calculate", USER_RESERVED)]
     for allocations in ([], [alloc("apply_procedure"), alloc("calculate")]):
@@ -927,7 +928,7 @@ def test_capabilities_follow_the_focus_order_never_a_uuid_sort():
 
 
 @pytest.mark.parametrize("prop, match", [
-    (proposal(sp(), schema_version="interaction-support-plan-v2"), "schema_version"),
+    (proposal(sp(), schema_version="interaction-support-plan-v1"), "schema_version"),
     (proposal(sp(), policy_version="support-policy-1"), "policy_version"),
     (proposal(sp(), schema_version=None), "schema_version"),
     (proposal(), "segment"),
@@ -955,7 +956,7 @@ def test_wrong_proposal_type_is_an_argument_error():
 
 def test_segments_must_follow_the_6_2a_order():
     task = profile(EXPLAIN_SEG, GUIDE_SEG)
-    good = (sp(0, allocations=[alloc("explain_mechanism")]), sp(1, allocations=[alloc("calculate", USER_RESERVED)]))
+    good = (sp(0, allocations=[alloc("explain_mechanism")]), sp(1, allocations=[alloc("calculate", USER_RESERVED)], help_form="guided"))
     assert validate(proposal(*good), task=task)
     refused(InvalidSupportPlanProposal, proposal(*good[::-1]), "segment_index", task=task)
 
@@ -977,7 +978,7 @@ def test_deterministic_and_inputs_are_not_mutated():
     kwargs = inputs(task=profile(GUIDE_SEG, CHALLENGE_SEG))
     snapshot = {key: repr(value) for key, value in kwargs.items()}
     prop = proposal(sp(0, assumptions=[ref("C10", "C10_B@r1")], bridges=[ref("C8")],
-                       allocations=[alloc("calculate", USER_RESERVED)]),
+                       allocations=[alloc("calculate", USER_RESERVED)], help_form="guided"),
                     sp(1, allocations=[alloc("stress_test", JOINT)]))
     prop_repr = repr(prop)
     plans = {validate_support_plan_proposal(prop, **kwargs) for _ in range(3)}
@@ -1022,7 +1023,7 @@ def test_plan_header_carries_the_exact_source_versions():
 def test_plan_keeps_segment_anchor_and_posture_from_6_2b():
     task = profile(EXPLAIN_SEG, GUIDE_SEG, JOINT_SEG, CHALLENGE_SEG)
     posture = build_posture_baseline(task)
-    result = validate(proposal(sp(0), sp(1, allocations=[alloc("calculate", USER_RESERVED)]),
+    result = validate(proposal(sp(0), sp(1, allocations=[alloc("calculate", USER_RESERVED)], help_form="guided"),
                                sp(2, allocations=[alloc("form_conclusion", JOINT)]), sp(3)), task=task)
     assert [(s.segment_index, s.source_excerpt, s.posture) for s in result.segments] == [
         (d_.segment_index, d_.source_excerpt, d_.posture) for d_ in posture.segments]
@@ -1228,7 +1229,7 @@ def test_case_2_do_not_give_me_the_answer_keeps_an_operation_for_the_user():
     refused(InvalidSupportPlanProposal, proposal(sp(allocations=[alloc("construct_reasoning"),
                                                                  alloc("form_conclusion")])), task=task)
     result = validate(proposal(sp(allocations=[alloc("construct_reasoning"),
-                                               alloc("form_conclusion", USER_RESERVED)])), task=task)
+                                               alloc("form_conclusion", USER_RESERVED)], help_form="guided")), task=task)
     assert ("form_conclusion", USER_RESERVED) in allocations_of(result)
 
 
@@ -1277,7 +1278,7 @@ def test_case_6_low_assumptions_and_complex_explicit_task_is_still_treated():
 
 def test_case_7_unresolved_focus_keeps_posture_and_allocation():
     task = profile(GUIDE_SEG)
-    result = validate(proposal(sp(allocations=[alloc("calculate", USER_RESERVED)])), task=task,
+    result = validate(proposal(sp(allocations=[alloc("calculate", USER_RESERVED)], help_form="guided")), task=task,
                       ctx=context(status="ambiguous"))
     assert result.segments[0].posture == GUIDE and allocations_of(result) == [("calculate", USER_RESERVED)]
 
@@ -1286,7 +1287,7 @@ def test_case_8_multi_segments_are_planned_separately_in_order():
     task = profile(EXPLAIN_SEG, GUIDE_SEG, CHALLENGE_SEG)
     result = validate(proposal(
         sp(0, assumptions=[ref("C8")], allocations=[alloc("explain_mechanism")]),
-        sp(1, bridges=[ref("C10", "C10_B@r1")], allocations=[alloc("calculate", USER_RESERVED)]),
+        sp(1, bridges=[ref("C10", "C10_B@r1")], allocations=[alloc("calculate", USER_RESERVED)], help_form="guided"),
         sp(2, bridges=[ref("C9", "C9_C@r1")], allocations=[alloc("stress_test", JOINT)])), task=task)
     assert [s.posture for s in result.segments] == [EXPLAIN, GUIDE, CHALLENGE]
     assert [[a.competency_code for a in s.relevant_safe_assumptions] for s in result.segments] == [["C8"], [], []]
@@ -1314,7 +1315,7 @@ def test_real_chain_6_1b_6_1c_6_1d_6_1e_then_6_2c():
              c.competency_only_safe_stages) for c in catalogue.competencies] == [
         ("C8", [("C8_A@r1", DCA), ("C8_D@r1", D)], None), ("C7", [], ())]
     plan_ = validate(proposal(sp(assumptions=[ref("C8", "C8_A@r1")], bridges=[ref("C7"), ref("C8", "C8_D@r1")],
-                                 allocations=[alloc("apply_procedure"), alloc("calculate", USER_RESERVED)])),
+                                 allocations=[alloc("apply_procedure"), alloc("calculate", USER_RESERVED)], help_form="guided")),
                      task=task, ctx=ctx)
     assert plan_.segments[0].relevant_safe_assumptions == (RelevantSafeAssumption(
         competency_code="C8", capability_definition_id=d("C8_A"), safe_stages=DCA),)
@@ -1323,7 +1324,7 @@ def test_real_chain_6_1b_6_1c_6_1d_6_1e_then_6_2c():
     assert projection.segments[0].conceptual_bridges[1].capabilities == ()
     # Compétence C7 sans état Step 5 : pont possible, jamais un présupposé.
     with pytest.raises(InvalidSupportPlanProposal, match="aucun stade sûr"):
-        validate(proposal(sp(assumptions=[ref("C7")], allocations=[alloc("calculate", USER_RESERVED)])),
+        validate(proposal(sp(assumptions=[ref("C7")], allocations=[alloc("calculate", USER_RESERVED)], help_form="guided")),
                  task=task, ctx=ctx)
 
 
@@ -1443,7 +1444,7 @@ def test_not_wired_to_api_web_chat_nor_migrated():
     for path in REPO_ROOT.rglob("*"):
         rel = path.relative_to(REPO_ROOT).as_posix()
         if (path.suffix not in (".py", ".js", ".html") or not path.is_file()
-                or {".git", "tests", "node_modules"} & set(path.relative_to(REPO_ROOT).parts)):
+                or {".git", "docs", "tests", "node_modules"} & set(path.relative_to(REPO_ROOT).parts)):
             continue
         # J3-C : enchaînement de l'étape 6, non branché ; ses imports exacts sont
         # contrôlés par tests/test_pedagogical_guidance.py.

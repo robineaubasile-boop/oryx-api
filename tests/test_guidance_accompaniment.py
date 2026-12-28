@@ -19,6 +19,9 @@ from core.adaptation_support import (
     IncompatibleSupportPlanInputs,
     InvalidSupportPlanArgument,
     InvalidSupportPlanProposal,
+    PlannedOperationAllocation,
+    SegmentSupportProjection,
+    SupportGenerationProjection,
     prepare_support_planning,
     project_support_plan,
     validate_support_plan_proposal,
@@ -81,7 +84,7 @@ def reference(*tokens):
 
 
 def ask(*snapshots, stale=False, on=("C8_C",), intent=EXPLAIN, operations=("explain_mechanism",), relied=(), bridged=(),
-        allocations=None):
+        allocations=None, help_form=None):
     """(GuidanceResult, entrée reçue par le classificateur de support, lectures, nombre d'appels)."""
     seen, reads = [], Reads(*snapshots, stale=stale)
 
@@ -99,8 +102,9 @@ def ask(*snapshots, stale=False, on=("C8_C",), intent=EXPLAIN, operations=("expl
                                     "cognitive_operations": list(operations), "task_characteristics": []}]}),
         focus=backend({"schema_version": "interaction-focus-v1", "policy_version": "focus-policy-1",
                        "resolution_status": "resolved", "target": reference(*on)[0], "supporting": reference(*on)[1:]}),
-        support=backend({"schema_version": "interaction-support-plan-v1", "policy_version": "support-policy-2",
-                         "segments": [{"segment_index": 0, "relevant_safe_assumptions": reference(*relied),
+        support=backend({"schema_version": "interaction-support-plan-v2", "policy_version": "support-policy-3",
+                         "segments": [{"segment_index": 0, "help_form": help_form,
+                                       "relevant_safe_assumptions": reference(*relied),
                                        "conceptual_bridges": reference(*bridged),
                                        "operation_allocations": [{"operation": o, "allocation": a}
                                                                  for o, a in who.items()]}]})))
@@ -294,12 +298,13 @@ WORK = ("explain_mechanism", "interpret_evidence", "form_conclusion")
 HINT, METHOD, DIRECT = "donne un indice bref", "présente ou construis avec lui la méthode", "Réponds directement et complètement"
 
 
-def _guided(allocations, bridged=()):
-    return ask(intent=GUIDE, operations=tuple(allocations), allocations=allocations, bridged=bridged)[0].instructions
+def _guided(allocations, bridged=(), help_form="guided"):
+    return ask(intent=GUIDE, operations=tuple(allocations), allocations=allocations, bridged=bridged,
+               help_form=help_form)[0].instructions
 
 
 def test_hint_guided_help_and_direct_answer_give_three_different_instructions():
-    hint = _guided({"select_relevant_information": "oryx", **dict.fromkeys(WORK, "user_reserved")})
+    hint = _guided({"select_relevant_information": "oryx", **dict.fromkeys(WORK, "user_reserved")}, help_form="hint")
     guided = _guided({"explain_mechanism": "oryx", "interpret_evidence": "user_reserved", "form_conclusion": "user_reserved"},
                      ("C8_C",))
     direct = ask(operations=WORK, bridged=("C8_C",))[0].instructions
@@ -312,15 +317,76 @@ def test_hint_guided_help_and_direct_answer_give_three_different_instructions():
 
 
 def test_a_hint_never_asks_to_explain_what_the_user_wants_to_find():
-    text = _guided({"explain_mechanism": "user_reserved", "form_conclusion": "user_reserved"}, ("C8_C",))
+    text = _guided({"explain_mechanism": "user_reserved", "form_conclusion": "user_reserved"}, ("C8_C",), "hint")
     assert HINT in text and section(text, ORIENTED) == [LABEL["C8_C"]] and EXPLAINED not in text
 
 
-def test_a_bridge_without_any_operation_leaves_the_extent_of_the_help_to_the_request():
-    """Plan réel de T-Q-13 (Sonnet) : tout est réservé, un pont demeure. Ne pas ordonner de présenter la méthode."""
-    text = _guided({"calculate": "user_reserved", "form_conclusion": "user_reserved"}, ("C8_C",))
-    assert METHOD not in text and HINT not in text and section(text, EXPLAINED) == [LABEL["C8_C"]]
-    assert "une simple piste s'il veut un indice, la méthode s'il veut être guidé" in text
+def test_an_acquired_notion_never_reduces_a_guided_request_to_a_hint():
+    """F-Q-45, F-Q-48 : tout est réservé, la notion est acquise, donc sans pont. Le rendu déduisait un indice."""
+    allocations = {"compare": "user_reserved", "form_conclusion": "user_reserved"}
+    acquired = dict(relied=("C6_C",), on=("C6_C",), intent=GUIDE, operations=tuple(allocations), allocations=allocations,
+                    help_form="guided")
+    for stage in ("application", "comprehension"):
+        text = ask(known("C6", C6_C=stage), **acquired)[0].instructions
+        assert METHOD in text and "seulement une piste" not in text and "sans dérouler la méthode" not in text
+        assert section(text, RELIED) == [LABEL["C6_C"]] and EXPLAINED not in text and RECALLED not in text
+        assert "À laisser à l'utilisateur, sans le faire à sa place : comparer ; conclure." in text
+    # Même plan, notion acquise ou non, avec ou sans pont : seule la forme déclarée change l'aide.
+    for bridged in ((), ("C8_C",)):
+        assert METHOD in _guided(allocations, bridged) and HINT in _guided(allocations, bridged, help_form="hint")
+
+
+def test_a_hint_orients_towards_a_bridge_without_explaining_it():
+    text = _guided({"calculate": "user_reserved", "form_conclusion": "user_reserved"}, ("C8_C",), help_form="hint")
+    assert HINT in text and section(text, ORIENTED) == [LABEL["C8_C"]] and EXPLAINED not in text
+
+
+@pytest.mark.parametrize("allocations", [
+    {"apply_procedure": "oryx", "form_conclusion": "user_reserved"},
+    {"explain_mechanism": "oryx", "form_conclusion": "user_reserved"}])
+def test_a_hint_that_hands_over_the_method_contradicts_itself_and_is_refused(allocations):
+    with pytest.raises(GuidanceUnavailable, match="InvalidSupportClassifierOutput"):
+        _guided(allocations, help_form="hint")
+    assert METHOD in _guided(allocations)
+
+
+@pytest.mark.parametrize("intent, help_form", [(GUIDE, None), (GUIDE, "indice"), (GUIDE, True), ("unspecified", "guided"),
+                                               ("direct_answer_requested", "hint")])
+def test_the_form_of_the_help_is_due_when_guiding_and_only_then(intent, help_form):
+    who = {"form_conclusion": "user_reserved" if intent == GUIDE else "oryx"}
+    with pytest.raises(GuidanceUnavailable, match="InvalidSupportClassifierOutput"):
+        ask(intent=intent, operations=tuple(who), allocations=who, help_form=help_form)
+
+
+def test_a_conclusion_given_to_oryx_is_not_forbidden_two_lines_above():
+    text = _guided({"calculate": "user_reserved", "form_conclusion": "oryx"})
+    assert METHOD in text and "sans livrer la conclusion" not in text and "dégager ce que l'analyse établit" in text
+    assert "sans livrer la conclusion" in _guided({"calculate": "user_reserved"})
+
+
+def _parts(*parts):
+    """Consignes de plusieurs parties : (posture, forme, répartition)."""
+    return guidance._render(SupportGenerationProjection(
+        schema_version="s", policy_version="p", request_status="task_requested", segments=tuple(SegmentSupportProjection(
+            segment_index=i, source_excerpt="x", posture=posture, help_form=form, relevant_safe_assumptions=(),
+            conceptual_bridges=(), operation_allocations=tuple(
+                PlannedOperationAllocation(operation=o, allocation=a) for o, a in who.items()))
+            for i, (posture, form, who) in enumerate(parts))))
+
+
+@pytest.mark.parametrize("form", ["hint", "guided"])
+@pytest.mark.parametrize("first", [("co_reason", None, {"calculate": "joint"}), ("guide", "guided", {"apply_procedure": "oryx", "calculate": "user_reserved"})])
+def test_a_reserved_conclusion_after_guided_work_is_a_reserve_not_a_second_kind_of_help(first, form):
+    """F-Q-43 : même si la demande est encore coupée en deux, les consignes ne se contredisent plus."""
+    text = _parts(first, ("guide", form, {"form_conclusion": "user_reserved"}))
+    last = text.split("Pour la partie 2 sur 2")[1]
+    assert "L'utilisateur garde la conclusion" in last and "L'aide prévue pour elles reste entière" in last
+    assert HINT not in last and METHOD not in last and "À laisser à l'utilisateur, sans le faire à sa place : conclure." in last
+
+
+def test_a_real_hint_after_a_direct_answer_stays_a_hint():
+    text = _parts(("explain", None, {"explain_mechanism": "oryx"}), ("guide", "hint", {"form_conclusion": "user_reserved"}))
+    assert HINT in text and "L'utilisateur garde la conclusion" not in text
 
 
 # --------------------------------------------------------------------------

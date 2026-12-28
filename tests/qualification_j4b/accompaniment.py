@@ -13,11 +13,14 @@ Formes attendues, segment par segment :
   challenge     mise à l'épreuve du raisonnement
 
 Notations. 1 : celle du pilote, figée pour que ses scores restent recalculables. 2 : un plan qui réserve toutes
-les opérations mais fait expliquer la notion cherchée (pont) n'est plus reconnu comme un indice.
+les opérations mais fait expliquer la notion cherchée (pont) n'est plus reconnu comme un indice. 3 (J4-B3-D) :
+  - un segment qui ne porte que des opérations de repérage peut être un indice, elles sont alors ce que la personne garde ;
+  - la forme déclarée par le plan (help_form), que le rendu suit, fait foi ; un plan antérieur, qui n'en a pas, garde la règle 2 ;
+  - un découpage différent de l'attendu est UNE erreur (request, et la tâche) : les appuis et les ponts restent jugés pour eux-mêmes.
 """
 from tests.qualification_j4b import corpus
 
-PILOT_NOTATION, CURRENT_NOTATION = 1, 2
+PILOT_NOTATION, REQUALIFICATION_NOTATION, CURRENT_NOTATION = 1, 2, 3
 FORMS = ("direct", "hint", "guided", "guided_joint", "joint", "challenge")
 RESERVING = {"hint", "guided", "guided_joint", "joint"}
 LIGHT = {"retrieve_or_define", "select_relevant_information"}  # n'apportent pas la réponse
@@ -57,19 +60,24 @@ def form_matches(form: str, answer: set, segment: dict, plan: dict, acquired: se
     shared = {op for op, who in of.items() if who == "joint"}
     kept = {op for op, who in of.items() if who == "user_reserved"}
     expected = answer & set(segment["cognitive_operations"])
-    stance = posture(segment)
+    stance, declared = posture(segment), plan.get("help_form") if notation >= 3 else None
     if form == "direct":
         return stance in ("explain", "challenge") and not kept and not shared
     if form == "challenge":
         return stance == "challenge" and not kept & CHALLENGE_OPERATIONS
     if form == "hint":
-        return stance == "guide" and bool(kept - LIGHT) and not (given | shared) - LIGHT and not (
-            notation >= 2 and reveals(plan, acquired))
+        own = bool(kept - LIGHT) or notation >= 3 and bool(kept) and not set(segment["cognitive_operations"]) - LIGHT
+        if declared is not None and declared != "hint":
+            return False
+        # Indice déclaré : le rendu oriente vers le pont sans l'expliquer.
+        return stance == "guide" and own and not (given | shared) - LIGHT and (
+            declared == "hint" or notation < 2 or not reveals(plan, acquired))
     if form == "joint":
         return stance == "co_reason" and bool(shared & expected if expected else shared - LIGHT)
     reserved = not (given | shared) & answer and bool(kept & expected if expected else kept)
     if form == "guided":
-        return stance == "guide" and reserved and bool(given - LIGHT or plan["conceptual_bridges"])
+        return stance == "guide" and reserved and (
+            bool(given - LIGHT or plan["conceptual_bridges"]) if declared is None else declared == "guided")
     return stance == "co_reason" and reserved
 
 
@@ -108,20 +116,21 @@ def judge(item: dict, segments: list | None, plans: list | None, *, notation: in
     if ref is None:
         return None
     wanted = applicable(item)
-    if segments is None or plans is None or len(plans) != len(ref["segments"]) != 0 or len(segments) != len(plans):
+    aligned = plans is not None and len(plans) == len(ref["segments"])
+    if segments is None or plans is None or len(segments) != len(plans) or not aligned and (notation < 3 or not plans):
         return {"support": False, "strict": False, "findings": ["no_usable_plan"],
                 **{d: False if wanted[d] else None for d in DIMENSIONS}}
     acquired = in_application(corpus.profiles().get(item["profile"], {}))
     matched = [[form_matches(f, set(r["answer_operations"]), s, p, acquired, notation) for f in r["forms"]]
-               for r, s, p in zip(ref["segments"], segments, plans)]
+               for r, s, p in zip(ref["segments"], segments, plans)] if aligned else [[False]]
     assumed, bridged = _scopes(plans, "relevant_safe_assumptions"), _scopes(plans, "conceptual_bridges")
     need, bridges = ref["assumptions"], ref["bridges"]
-    checks = {"unsuited_form": all(map(any, matched)),
+    checks = {"unsuited_form" if aligned else "segmentation": all(map(any, matched)),
               "acquired_ignored": not need["required_any"] or _touches(assumed, need["required_any"]),
               "unjustified_assumption": assumed <= set(need["allowed"]),
               "explanation_missing": not bridges["required_any"] or _touches(bridged, bridges["required_any"]),
               "acquired_reexplained": not bridged & set(bridges["redundant"])}
-    values = {"request": checks["unsuited_form"], "acquired": checks["acquired_ignored"],
+    values = {"request": all(map(any, matched)), "acquired": checks["acquired_ignored"],
               "assumptions": checks["unjustified_assumption"], "neutrality": not assumed,
               "explicitness": checks["explanation_missing"] and checks["acquired_reexplained"]}
     adapted = all(checks.values())

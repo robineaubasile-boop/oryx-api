@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from core.adaptation_support import SUPPORT_POLICY_VERSION
+from core.adaptation_support import SUPPORT_PLAN_SCHEMA_VERSION, SUPPORT_POLICY_VERSION
 from core.pedagogical_guidance import GuidanceBackends, prepare_guidance_from
 from tests.qualification_j4b import accompaniment, corpus, gate, oracle, reachability, runner, scoring
 from tests.test_guidance_accompaniment import EXPLAINED, LABEL, NEIGHBOUR_LIST, RECALLED, RELIED, section
@@ -26,10 +26,21 @@ def paid(case, model):
     return record
 
 
+def _former_form(segment, plan):
+    if accompaniment.posture(segment) != "guide":
+        return None
+    given = {a["operation"] for a in plan["operation_allocations"] if a["allocation"] != "user_reserved"}
+    return "guided" if given - accompaniment.LIGHT else "hint"
+
+
 def replay(case, model, change=lambda plan: plan):
-    """(consignes, entrée du planificateur) : mêmes réponses payées, code d'aujourd'hui, politique renommée."""
+    """(consignes, entrée du planificateur) : mêmes réponses payées, code d'aujourd'hui, versions renommées. Le plan payé
+    ne déclarait pas la forme de l'aide : on lui prête celle que le rendu d'alors en déduisait, rien de mieux."""
     outputs, seen = paid(case, model)["outputs"], {}
-    plan = change({**json.loads(outputs["support"]), "policy_version": SUPPORT_POLICY_VERSION})
+    plan = change({**json.loads(outputs["support"]), "schema_version": SUPPORT_PLAN_SCHEMA_VERSION,
+                   "policy_version": SUPPORT_POLICY_VERSION})
+    asked = json.loads(outputs["task"])["segments"]
+    plan["segments"] = [{**p, "help_form": _former_form(s, p)} for s, p in zip(asked, plan["segments"], strict=True)]
 
     class Backend:
         def __init__(self, kind, text):

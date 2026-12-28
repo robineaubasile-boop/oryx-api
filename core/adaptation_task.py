@@ -138,6 +138,8 @@ COGNITIVE_OPERATIONS = (
     FALSIFY,
     SYNTHESIZE,
 )
+# Orientent sans apporter ni méthode ni réponse : seules, elles laissent un indice.
+ORIENTING_OPERATIONS = ("retrieve_or_define", "select_relevant_information")
 
 # TaskSegment.task_characteristics : caractéristiques qualitatives de la
 # demande (ordre canonique ; aucune n'est un score).

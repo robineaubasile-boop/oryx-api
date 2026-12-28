@@ -43,7 +43,7 @@ STEP6 = {
     "core.adaptation_safety": {"SafeAssumptionPlanError", "build_safe_assumption_plan"},
     "core.adaptation_state": {"AdaptationStateError", "AdaptationStateSnapshot", "StaleAdaptationState",
                               "load_adaptation_state"},
-    "core.adaptation_support": {"JOINT", "ORYX", "USER_RESERVED", "SupportGenerationProjection", "SupportPlanError",
+    "core.adaptation_support": {"HINT", "JOINT", "ORYX", "USER_RESERVED", "SupportGenerationProjection", "SupportPlanError",
                                 "prepare_support_planning", "project_support_plan"},
     "core.adaptation_support_classifier": {"SupportClassifierBackend", "classify_support_plan"},
     "core.adaptation_task": {"NO_TASK", "InteractionTaskInput", "TaskContextTurn", "TaskError"},

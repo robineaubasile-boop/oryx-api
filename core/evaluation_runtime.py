@@ -41,16 +41,17 @@ Identités :
   sémantique seulement : jamais d'UUID, d'horodatage ni d'identifiant
   fournisseur) ; zéro observation => SHA-256 de {"observations": []}.
 
-Bundles versionnés (R1-D1E, R1-D1F, R1-D1G) : l'exécution (prompts, contrats,
+Bundles versionnés (R1-D1E, R1-D1F, R1-D1G, J4-B3-D) : l'exécution (prompts, contrats,
 validation D1B / D1D) est sélectionnée par un EvaluationRuntimeBundle,
-jamais par des if dispersés. Tout NOUVEAU run initial utilise
-CURRENT_V4_BUNDLE (stade local V2 dérivé serveur depuis stage_basis, refusé
-s'il contredit le travail résiduel déclaré ; éligibilité de chaque capacité
-candidate dérivée serveur depuis les prémisses D1D V3, puis localisation
-dérivée). Les versions PERSISTÉES d'un run déterminent le bundle de sa
-recovery : un run V3 (LEGACY_V3_BUNDLE), V2 (LEGACY_V2_BUNDLE) ou V1
+jamais par des if dispersés. Tout NOUVEAU run initial utilise le bundle
+courant de sa surface (Décrypter : CURRENT_V5_BUNDLE ; stade local V2 dérivé
+serveur depuis stage_basis, refusé s'il contredit le travail résiduel
+déclaré ; une compétence principale et une secondaire au plus ; éligibilité
+de chaque capacité candidate dérivée serveur depuis les prémisses D1D V3,
+puis localisation dérivée). Les versions PERSISTÉES d'un run déterminent le bundle de sa
+recovery : un run V4 (LEGACY_V4_BUNDLE), V3 (LEGACY_V3_BUNDLE), V2 (LEGACY_V2_BUNDLE) ou V1
 (LEGACY_V1_BUNDLE) est terminé avec EXACTEMENT les règles, prompts et
-input_fingerprint de SA version (jamais d'upgrade silencieux vers V4) ;
+input_fingerprint de SA version (jamais d'upgrade silencieux) ;
 une combinaison inconnue ou mixte lève UnsupportedEvaluationRunVersion
 sans aucune mutation. Tous les bundles produisent des candidats et
 localisations de MÊME forme : persistance et output_fingerprint sont
@@ -78,7 +79,7 @@ utilisateur, de stimulus, d'aide, de prompt ni de réponse LLM.
 """
 import logging
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from types import MappingProxyType
 from typing import Callable
@@ -113,10 +114,13 @@ from core.local_evaluator import (
     EvaluationOutputInvalid,
     EvaluatorRequest,
     build_coach_evaluator_request,
+    build_coach_evaluator_request_v3,
     build_competency_reference_context,
     build_evaluator_request,
     build_evaluator_request_v2,
+    build_evaluator_request_v3,
     build_portfolio_evaluator_request,
+    build_portfolio_evaluator_request_v3,
     parse_json_object,
     validate_local_evaluation_result,
     validate_local_evaluation_result_v2,
@@ -140,13 +144,14 @@ EVALUATION_INPUT_SCHEMA_VERSION = "decryptage-evaluation-input-v1"
 NORMALIZATION_VERSION = "decryptage-normalization-v1"
 # Stade local inchangé depuis R1-D1E : V2.
 LOCAL_STAGE_VERSION = "decryptage-local-stage-v2"
-# Mapping de capacités et prompts inchangés depuis R1-D1F : V3.
+# Mapping de capacités inchangé depuis R1-D1F : V3.
 CAPABILITY_MAPPING_VERSION = "decryptage-capability-mapping-v3"
-# Bundle courant (R1-D1G) : tout NOUVEAU run initial. Seule la validation D1B
-# change (cohérence d'attribution).
-EVALUATION_SCHEMA_VERSION = "decryptage-evaluation-schema-v4"
-EVALUATOR_VERSION = "decryptage-local-evaluation-pipeline-v4"
-PROMPT_SPEC_VERSION = "decryptage-t3-prompt-bundle-v3"
+# Bundle courant (J4-B3-D) : tout NOUVEAU run initial. Le prompt D1B juge le
+# travail démontré ; la validation D1B admet une compétence principale et une
+# secondaire au plus.
+EVALUATION_SCHEMA_VERSION = "decryptage-evaluation-schema-v5"
+EVALUATOR_VERSION = "decryptage-local-evaluation-pipeline-v5"
+PROMPT_SPEC_VERSION = "decryptage-t3-prompt-bundle-v4"
 
 INITIAL_TRIGGER = "initial"
 
@@ -225,19 +230,20 @@ LEGACY_V3_BUNDLE = EvaluationRuntimeBundle(
     validate_d1d=validate_capability_mapping_result_v3,
 )
 
-# R1-D1G : prompts, stade local et D1D inchangés ; la validation D1B refuse un
-# stade attribué quand l'aide a fourni le raisonnement et qu'aucune opération
-# n'est restée à l'utilisateur.
-CURRENT_V4_BUNDLE = EvaluationRuntimeBundle(
-    name="current-v4",
-    evaluation_input_schema_version=EVALUATION_INPUT_SCHEMA_VERSION,
+# R1-D1G tel que déployé : recovery des runs V4 uniquement. Prompts, stade
+# local et D1D de V3 ; la validation D1B refuse un stade attribué quand l'aide a
+# fourni le raisonnement et qu'aucune opération n'est restée à l'utilisateur.
+# Valeurs littérales.
+LEGACY_V4_BUNDLE = EvaluationRuntimeBundle(
+    name="legacy-v4",
+    evaluation_input_schema_version="decryptage-evaluation-input-v1",
     versions=MappingProxyType({
-        "normalization_version": NORMALIZATION_VERSION,
-        "local_stage_version": LOCAL_STAGE_VERSION,
-        "capability_mapping_version": CAPABILITY_MAPPING_VERSION,
-        "evaluation_schema_version": EVALUATION_SCHEMA_VERSION,
-        "evaluator_version": EVALUATOR_VERSION,
-        "prompt_spec_version": PROMPT_SPEC_VERSION,
+        "normalization_version": "decryptage-normalization-v1",
+        "local_stage_version": "decryptage-local-stage-v2",
+        "capability_mapping_version": "decryptage-capability-mapping-v3",
+        "evaluation_schema_version": "decryptage-evaluation-schema-v4",
+        "evaluator_version": "decryptage-local-evaluation-pipeline-v4",
+        "prompt_spec_version": "decryptage-t3-prompt-bundle-v3",
     }),
     build_d1b_request=build_evaluator_request_v2,
     validate_d1b=validate_local_evaluation_result_v3,
@@ -245,6 +251,7 @@ CURRENT_V4_BUNDLE = EvaluationRuntimeBundle(
     validate_d1d=validate_capability_mapping_result_v3,
 )
 
+# Surfaces, contrats antérieurs à J4-B3-D : recovery de leurs runs uniquement.
 # J3-D3 : events Éducation. MÊMES prompts, contrats et validations que V4
 # (un seul moteur) ; seules la provenance et la normalisation de l'entrée
 # diffèrent, d'où deux versions propres. Un run Éducation n'est donc jamais
@@ -252,11 +259,11 @@ CURRENT_V4_BUNDLE = EvaluationRuntimeBundle(
 EDUCATION_V1_BUNDLE = EvaluationRuntimeBundle(
     name="education-v1",
     evaluation_input_schema_version="education-evaluation-input-v1",
-    versions=MappingProxyType({**CURRENT_V4_BUNDLE.versions, "normalization_version": "education-normalization-v1"}),
-    build_d1b_request=CURRENT_V4_BUNDLE.build_d1b_request,
-    validate_d1b=CURRENT_V4_BUNDLE.validate_d1b,
-    build_d1d_request=CURRENT_V4_BUNDLE.build_d1d_request,
-    validate_d1d=CURRENT_V4_BUNDLE.validate_d1d,
+    versions=MappingProxyType({**LEGACY_V4_BUNDLE.versions, "normalization_version": "education-normalization-v1"}),
+    build_d1b_request=LEGACY_V4_BUNDLE.build_d1b_request,
+    validate_d1b=LEGACY_V4_BUNDLE.validate_d1b,
+    build_d1d_request=LEGACY_V4_BUNDLE.build_d1d_request,
+    validate_d1d=LEGACY_V4_BUNDLE.validate_d1d,
 )
 
 # J3-E : events Coach. Même pipeline, même stade local, même D1D ; le prompt D1B
@@ -266,36 +273,74 @@ EDUCATION_V1_BUNDLE = EvaluationRuntimeBundle(
 COACH_V1_BUNDLE = EvaluationRuntimeBundle(
     name="coach-v1",
     evaluation_input_schema_version="coach-evaluation-input-v1",
-    versions=MappingProxyType({**CURRENT_V4_BUNDLE.versions,
+    versions=MappingProxyType({**LEGACY_V4_BUNDLE.versions,
                                "normalization_version": "coach-normalization-v1",
                                "evaluation_schema_version": "coach-evaluation-schema-v1",
                                "evaluator_version": "coach-local-evaluation-pipeline-v1",
                                "prompt_spec_version": "coach-t3-prompt-bundle-v2"}),
     build_d1b_request=build_coach_evaluator_request,
     validate_d1b=validate_single_primary_evaluation_result,
-    build_d1d_request=CURRENT_V4_BUNDLE.build_d1d_request,
-    validate_d1d=CURRENT_V4_BUNDLE.validate_d1d,
+    build_d1d_request=LEGACY_V4_BUNDLE.build_d1d_request,
+    validate_d1d=LEGACY_V4_BUNDLE.validate_d1d,
 )
 
 # J3-F : Portefeuille. Mêmes stades, taxonomie et rattachement ; prompt propre.
 PORTFOLIO_V1_BUNDLE = EvaluationRuntimeBundle(
     name="portfolio-v1",
     evaluation_input_schema_version="portfolio-evaluation-input-v1",
-    versions=MappingProxyType({**CURRENT_V4_BUNDLE.versions,
+    versions=MappingProxyType({**LEGACY_V4_BUNDLE.versions,
                                "normalization_version": "portfolio-normalization-v1",
                                "evaluation_schema_version": "portfolio-evaluation-schema-v1",
                                "evaluator_version": "portfolio-local-evaluation-pipeline-v1",
                                "prompt_spec_version": "portfolio-t3-prompt-bundle-v1"}),
     build_d1b_request=build_portfolio_evaluator_request,
     validate_d1b=validate_single_primary_evaluation_result,
-    build_d1d_request=CURRENT_V4_BUNDLE.build_d1d_request,
-    validate_d1d=CURRENT_V4_BUNDLE.validate_d1d,
+    build_d1d_request=LEGACY_V4_BUNDLE.build_d1d_request,
+    validate_d1d=LEGACY_V4_BUNDLE.validate_d1d,
 )
 
+# J4-B3-D : D1B juge le travail que la réponse montre, jamais celui que la
+# tâche exigeait, et ne crédite qu'une fois un même travail (prompt V3) ; les
+# quatre surfaces admettent une compétence principale et une secondaire au plus.
+# Entrée, normalisation, stade local et D1D inchangés.
+CURRENT_V5_BUNDLE = EvaluationRuntimeBundle(
+    name="current-v5",
+    evaluation_input_schema_version=EVALUATION_INPUT_SCHEMA_VERSION,
+    versions=MappingProxyType({
+        "normalization_version": NORMALIZATION_VERSION,
+        "local_stage_version": LOCAL_STAGE_VERSION,
+        "capability_mapping_version": CAPABILITY_MAPPING_VERSION,
+        "evaluation_schema_version": EVALUATION_SCHEMA_VERSION,
+        "evaluator_version": EVALUATOR_VERSION,
+        "prompt_spec_version": PROMPT_SPEC_VERSION,
+    }),
+    build_d1b_request=build_evaluator_request_v3,
+    validate_d1b=validate_single_primary_evaluation_result,
+    build_d1d_request=build_mapping_request_v3,
+    validate_d1d=validate_capability_mapping_result_v3,
+)
+
+
+def _surface_v2(previous: EvaluationRuntimeBundle, surface: str, build_d1b_request, prompt: str):
+    return replace(previous, name=f"{surface}-v2", build_d1b_request=build_d1b_request,
+                   validate_d1b=validate_single_primary_evaluation_result,
+                   versions=MappingProxyType({**previous.versions,
+                                              "evaluation_schema_version": f"{surface}-evaluation-schema-v2",
+                                              "evaluator_version": f"{surface}-local-evaluation-pipeline-v2",
+                                              "prompt_spec_version": prompt}))
+
+
+# Éducation partage le prompt et la validation de Décrypter : même version de prompt.
+EDUCATION_V2_BUNDLE = _surface_v2(EDUCATION_V1_BUNDLE, "education", build_evaluator_request_v3, PROMPT_SPEC_VERSION)
+COACH_V2_BUNDLE = _surface_v2(COACH_V1_BUNDLE, "coach", build_coach_evaluator_request_v3, "coach-t3-prompt-bundle-v3")
+PORTFOLIO_V2_BUNDLE = _surface_v2(PORTFOLIO_V1_BUNDLE, "portfolio", build_portfolio_evaluator_request_v3,
+                                  "portfolio-t3-prompt-bundle-v2")
+
 # Versions des nouveaux runs initiaux Décrypter ; bundles reconnus en recovery.
-RUN_VERSIONS = CURRENT_V4_BUNDLE.versions
-SUPPORTED_BUNDLES = (CURRENT_V4_BUNDLE, LEGACY_V3_BUNDLE, LEGACY_V2_BUNDLE, LEGACY_V1_BUNDLE, EDUCATION_V1_BUNDLE,
-                     COACH_V1_BUNDLE, PORTFOLIO_V1_BUNDLE)
+RUN_VERSIONS = CURRENT_V5_BUNDLE.versions
+SUPPORTED_BUNDLES = (CURRENT_V5_BUNDLE, LEGACY_V4_BUNDLE, LEGACY_V3_BUNDLE, LEGACY_V2_BUNDLE, LEGACY_V1_BUNDLE,
+                     EDUCATION_V2_BUNDLE, COACH_V2_BUNDLE, PORTFOLIO_V2_BUNDLE,
+                     EDUCATION_V1_BUNDLE, COACH_V1_BUNDLE, PORTFOLIO_V1_BUNDLE)
 
 # failure_code persistés (vocabulaire fermé). lost_lease n'est jamais écrit :
 # un worker qui a perdu sa lease ne mute plus rien.
@@ -725,13 +770,13 @@ def execute_run(sessions, *, run_id: uuid.UUID, lease_token: uuid.UUID, bundle: 
 
 def _initial_bundle(event_origin: str) -> EvaluationRuntimeBundle:
     """Bundle courant d'une origine admise (D1A a déjà refusé toute autre)."""
-    return {SUPPORTED_EVENT_ORIGIN: CURRENT_V4_BUNDLE, EDUCATION_EVENT_ORIGIN: EDUCATION_V1_BUNDLE,
-            COACH_EVENT_ORIGIN: COACH_V1_BUNDLE, PORTFOLIO_EVENT_ORIGIN: PORTFOLIO_V1_BUNDLE}[event_origin]
+    return {SUPPORTED_EVENT_ORIGIN: CURRENT_V5_BUNDLE, EDUCATION_EVENT_ORIGIN: EDUCATION_V2_BUNDLE,
+            COACH_EVENT_ORIGIN: COACH_V2_BUNDLE, PORTFOLIO_EVENT_ORIGIN: PORTFOLIO_V2_BUNDLE}[event_origin]
 
 
 def process_new_event(sessions, *, event_id: uuid.UUID, provider, lease_seconds: int) -> str:
     """Nouveau run initial pour un event découvert, TOUJOURS avec le bundle
-    courant de son origine (Décrypter : V4 ; Éducation, Coach : V1). Lève EvaluationInputError (D1A), TaxonomyUnavailable /
+    courant de son origine (Décrypter : V5 ; autres surfaces : V2). Lève EvaluationInputError (D1A), TaxonomyUnavailable /
     TaxonomyMismatch (aucun run démarré)."""
     with sessions() as db:
         bundle = build_evaluation_input(db, event_id=event_id)
@@ -789,7 +834,7 @@ def check_run_supported(run: ObservationEvaluationRun, model_id: str) -> Evaluat
 
 def process_recovery_run(sessions, *, run_id: uuid.UUID, provider, lease_seconds: int) -> str:
     """Reprise du MÊME run running / candidate sans lease valide, avec le
-    bundle de SES versions persistées (V1 / V2 / V3 legacy ou V4). Lève
+    bundle de SES versions persistées (legacy ou courantes). Lève
     UnsupportedEvaluationRunVersion ou TaxonomyUnavailable / TaxonomyMismatch
     AVANT toute mutation."""
     with sessions() as db:

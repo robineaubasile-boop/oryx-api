@@ -23,8 +23,8 @@ import json
 
 from core.capability_mapper import SYSTEM_PROMPT_V3 as D1D_SYSTEM
 from core.evaluation_runtime import ProviderError
-from core.local_evaluator import COACH_SYSTEM_PROMPT, PORTFOLIO_SYSTEM_PROMPT, EvaluatorRequest
-from core.local_evaluator import SYSTEM_PROMPT_V2 as D1B_SYSTEM
+from core.local_evaluator import COACH_SYSTEM_PROMPT_V3, PORTFOLIO_SYSTEM_PROMPT_V3, EvaluatorRequest
+from core.local_evaluator import SYSTEM_PROMPT_V3 as D1B_SYSTEM
 from tests.demo_f2.simulators import COACH_POINTS, HELP_ON_MOAT, POINTS, PORTFOLIO_POINTS
 
 MODEL_ID = "oryx-demo-simulated-evaluator"
@@ -304,7 +304,7 @@ class SimulatedEvaluator:
 
     def complete(self, request: EvaluatorRequest) -> str:
         self.calls += 1
-        answer = {D1B_SYSTEM: _d1b, COACH_SYSTEM_PROMPT: _d1b, PORTFOLIO_SYSTEM_PROMPT: _d1b,
+        answer = {D1B_SYSTEM: _d1b, COACH_SYSTEM_PROMPT_V3: _d1b, PORTFOLIO_SYSTEM_PROMPT_V3: _d1b,
                   D1D_SYSTEM: _d1d}.get(request.system)
         if answer is None:
             raise ProviderError("prompt inconnu du fournisseur simulé")

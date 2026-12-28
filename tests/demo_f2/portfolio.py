@@ -291,7 +291,7 @@ def main() -> int:
     contracts = {r["schema"] for r in rows(engine, """
         SELECT DISTINCT r.evaluation_schema_version AS schema FROM observation_evaluation_runs r
         JOIN cognitive_events e ON e.id = r.event_id WHERE e.started_at >= :t""", t=since)}
-    check("portefeuille_a_son_contrat_devaluation", contracts == {"portfolio-evaluation-schema-v1"}, contrats=sorted(contracts))
+    check("portefeuille_a_son_contrat_devaluation", contracts == {"portfolio-evaluation-schema-v2"}, contrats=sorted(contracts))
 
     def seen() -> dict:
         found, ids = {}, {e["id"] for e in new_events(engine, since)}

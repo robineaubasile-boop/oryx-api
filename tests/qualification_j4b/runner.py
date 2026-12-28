@@ -163,6 +163,32 @@ def generation_prompt(item: dict, request: dict, guidance, *, data: dict | None 
     return dguid.guided_prompt(chosen.build_system(None, "debutant"), guidance, chosen.articulation), user
 
 
+_FIGURES = ("DONNÉES FINANCIÈRES RÉELLES", "Ces chiffres sont réels.")
+_HOLDINGS = ("État actuel du portefeuille :", "Si le portefeuille contient")
+
+
+def transmitted(item: dict, request: dict, *, data: dict | None = None, facts: dict | None = None) -> str:
+    """Données que le générateur reçoit, telles quelles, découpées dans la requête elle-même : libellés, N/D, quantités, source et date
+    compris. Un repère disparu du prompt est une erreur, jamais une fiche incomplète."""
+    system, user = generation_prompt(item, request, None, data=data, facts=facts)
+    if item["surface"] == "decryptage":
+        start = system.index(_FIGURES[0])
+        return system[start:system.index(_FIGURES[1], start)].strip()
+    if item["surface"] == "portfolio":
+        return user[:user.index("NOUVEAU MESSAGE UTILISATEUR")].strip()
+    if item["surface"] == "coach":
+        start = system.index(_HOLDINGS[0])
+        lines = [line for line in system[start:system.index(_HOLDINGS[1], start)].split("\n") if line.strip()]
+        return "\n".join(line + " aucun" if line.endswith(":") and (n + 1 == len(lines) or lines[n + 1].endswith(":")) else line
+                         for n, line in enumerate(lines))
+    return "Aucune donnée propre à une entreprise ou à un portefeuille."
+
+
+def shown(text: str) -> str:
+    """Bloc cité mot pour mot dans une fiche."""
+    return "**Données transmises au générateur**\n\n```text\n" + text + "\n```"
+
+
 def run_generation(item: dict, request: dict, guidance, model: str, meter, *, arm: str | None = None, draft: int = 1,
                    data: dict | None = None, facts: dict | None = None) -> dict:
     """arm : provenance des consignes (requalification). Dans l'étiquette, donc dans l'identité de l'appel : deux

@@ -48,8 +48,8 @@ Exemple de valeurs : `POLL=30`, `LEASE=600`, `TIMEOUT=300`.
 
 1. **Recovery d'abord** : runs `running / candidate` sans lease valide
    (absente ou expirée) repris — même run, jamais un nouveau — uniquement si
-   leurs versions correspondent EXACTEMENT à un bundle supporté (V4 courant
-   ou V1 / V2 / V3 legacy, voir ci-dessous) et leur model_id et release à ceux du
+   leurs versions correspondent EXACTEMENT à un bundle supporté (courant
+   ou legacy, voir ci-dessous) et leur model_id et release à ceux du
    worker (sinon `unsupported_version`, aucune mutation). La release
    utilisée est celle du run (même `retired`), jamais la release active
    courante.
@@ -64,13 +64,13 @@ Exemple de valeurs : `POLL=30`, `LEASE=600`, `TIMEOUT=300`.
 4. Arrêt : SIGTERM / SIGINT terminent l'élément en cours. Un crash ne fait
    jamais échouer un run : sa lease expire et il est repris.
 
-## Versions et bundles d'exécution (R1-D1E, R1-D1F, R1-D1G)
+## Versions et bundles d'exécution (R1-D1E, R1-D1F, R1-D1G, J4-B3-D)
 
 L'exécution d'un run (prompts, contrats et validation D1B / D1D) est
 sélectionnée par un bundle versionné ; les versions PERSISTÉES du run
 déterminent le bundle de sa recovery.
 
-| Version | `LEGACY_V1_BUNDLE` (R1-D1) | `LEGACY_V2_BUNDLE` (R1-D1E) | `LEGACY_V3_BUNDLE` (R1-D1F) | `CURRENT_V4_BUNDLE` (R1-D1G) |
+| Version | `LEGACY_V1_BUNDLE` (R1-D1) | `LEGACY_V2_BUNDLE` (R1-D1E) | `LEGACY_V3_BUNDLE` (R1-D1F) | `LEGACY_V4_BUNDLE` (R1-D1G) |
 | --- | --- | --- | --- | --- |
 | evaluation_input_schema | `decryptage-evaluation-input-v1` | `decryptage-evaluation-input-v1` | `decryptage-evaluation-input-v1` | `decryptage-evaluation-input-v1` |
 | normalization | `decryptage-normalization-v1` | `decryptage-normalization-v1` | `decryptage-normalization-v1` | `decryptage-normalization-v1` |
@@ -80,8 +80,20 @@ déterminent le bundle de sa recovery.
 | evaluator | `decryptage-local-evaluation-pipeline-v1` | `decryptage-local-evaluation-pipeline-v2` | `decryptage-local-evaluation-pipeline-v3` | `decryptage-local-evaluation-pipeline-v4` |
 | prompt_spec | `decryptage-t3-prompt-bundle-v1` | `decryptage-t3-prompt-bundle-v2` | `decryptage-t3-prompt-bundle-v3` | `decryptage-t3-prompt-bundle-v3` |
 
-- **Nouveaux runs initiaux : V4 uniquement.** Prompts et D1D sont ceux de V3,
-  inchangés ; V4 ajoute UNE règle de validation D1B (cohérence
+Versions courantes depuis J4-B3-D. Entrée, normalisation, stade local (V2) et mapping de capacités (V3) sont ceux de V4, inchangés.
+
+| Surface | Bundle | evaluation_schema | evaluator | prompt_spec |
+| --- | --- | --- | --- | --- |
+| Décrypter | `CURRENT_V5_BUNDLE` | `decryptage-evaluation-schema-v5` | `decryptage-local-evaluation-pipeline-v5` | `decryptage-t3-prompt-bundle-v4` |
+| Éducation | `EDUCATION_V2_BUNDLE` | `education-evaluation-schema-v2` | `education-local-evaluation-pipeline-v2` | `decryptage-t3-prompt-bundle-v4` |
+| Coach | `COACH_V2_BUNDLE` | `coach-evaluation-schema-v2` | `coach-local-evaluation-pipeline-v2` | `coach-t3-prompt-bundle-v3` |
+| Portefeuille | `PORTFOLIO_V2_BUNDLE` | `portfolio-evaluation-schema-v2` | `portfolio-local-evaluation-pipeline-v2` | `portfolio-t3-prompt-bundle-v2` |
+
+- **Nouveaux runs initiaux : V5 pour Décrypter, V2 pour les autres surfaces.** Le prompt D1B demande de juger le travail que la réponse
+  montre, jamais celui que la tâche exigeait, et de ne créditer qu'une fois un même travail. La validation admet, sur les quatre surfaces,
+  une compétence principale et une secondaire au plus ; au-delà, le run échoue en `invalid_d1b_output`. La dérivation du stade n'a pas changé.
+- **Runs V4, et V1 des autres surfaces** : repris avec leur bundle exact.
+- V4 avait gardé les prompts et le D1D de V3, et ajouté UNE règle de validation D1B (cohérence
   d'attribution) : une observation supportive qui déclare `answer_given`, un
   `operations_left_to_user` vide ET un `stage_basis` donnant un stade autre
   que `none` se contredit ; le run échoue en `invalid_d1b_output`, rien n'est
@@ -111,7 +123,7 @@ déterminent le bundle de sa recovery.
   aucune mutation.
 - Toujours au plus deux appels LLM par run (D1B, puis D1D batch si au
   moins une observation). Journaux `run_started` / `recovery` : nom du
-  bundle (`current-v4` / `legacy-v3` / `legacy-v2` / `legacy-v1`).
+  bundle (`current-v5` / `legacy-v4` / `legacy-v3` / `legacy-v2` / `legacy-v1`).
 
 ## Journaux
 

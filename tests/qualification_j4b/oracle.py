@@ -104,6 +104,12 @@ def _allocate(posture: str, operations: list, answer: set, form: str, mode: str)
     return result
 
 
+def _help(posture: str, form: str, mode: str):
+    if posture != "guide":
+        return None
+    return "hint" if mode == "only_hints" or form == "hint" and mode != "hands_over" else "guided"
+
+
 def support(item: dict, user: str, mode: str = "reference") -> dict:
     data, ref = json.loads(user), item["reference"]["support"]
     entries = lambda keys: {c["competency_code"]: {k["capability_token"]: k["safe_stages"]  # noqa: E731
@@ -120,7 +126,7 @@ def support(item: dict, user: str, mode: str = "reference") -> dict:
     wanted = set(ref["bridges"]["preferred"])
     bridges = [] if mode in ("never_explains", "only_hints") else pick(subject, lambda c, _: c in wanted or mode == "reexplains")
     return {"schema_version": SUPPORT_PLAN_SCHEMA_VERSION, "policy_version": SUPPORT_POLICY_VERSION, "segments": [{
-        "segment_index": s["segment_index"], "relevant_safe_assumptions": assumed, "conceptual_bridges": bridges,
+        "segment_index": s["segment_index"], "help_form": _help(s["posture"], r["forms"][0], mode), "relevant_safe_assumptions": assumed, "conceptual_bridges": bridges,
         "operation_allocations": [{"operation": o, "allocation": a} for o, a in _allocate(
             s["posture"], s["cognitive_operations"], set(r["answer_operations"]), r["forms"][0], mode).items()]}
         for s, r in zip(data["segments"], ref["segments"])]}

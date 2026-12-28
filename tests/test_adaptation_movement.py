@@ -121,7 +121,7 @@ INTENT = "Relier le ROIC historique au rendement du capital supplémentaire."
 # --------------------------------------------------------------------------
 
 def _default_allocations(posture, operations):
-    """Allocation minimale valide sous support-policy-1."""
+    """Allocation minimale valide sous support-policy-3."""
     if posture == GUIDE:
         return (alloc(operations[0], USER_RESERVED),)
     if posture == CO_REASON:
@@ -133,7 +133,8 @@ def support_for(base, segments=None):
     """Plan 6-2C validé pour des entrées 6-2A / 6-2B / 6-1E / 6-1B."""
     task, posture = base["task_profile"], base["posture_baseline"]
     if segments is None:
-        segments = tuple(sp(i, allocations=_default_allocations(decision.posture, segment.cognitive_operations))
+        segments = tuple(sp(i, allocations=_default_allocations(decision.posture, segment.cognitive_operations),
+                            help_form="guided" if decision.posture == GUIDE else None)
                          for i, (segment, decision) in enumerate(zip(task.segments, posture.segments)))
     return validate_support_plan_proposal(SupportPlanProposal(
         schema_version=SUPPORT_PLAN_SCHEMA_VERSION, policy_version=SUPPORT_POLICY_VERSION, segments=tuple(segments)),
@@ -305,7 +306,7 @@ def test_valid_inputs_are_prepared_with_task_posture_support_and_restricted_cata
     task = profile(EXPLAIN_SEG, GUIDE_SEG)
     support_segments = (sp(0, assumptions=[ref("C8")], bridges=[ref("C10", "C10_B@r1")],
                            allocations=[alloc("explain_mechanism")]),
-                        sp(1, allocations=[alloc("calculate", USER_RESERVED)]))
+                        sp(1, allocations=[alloc("calculate", USER_RESERVED)], help_form="guided"))
     planning = prepare_movement_planning(**movement_inputs(task=task, support_segments=support_segments))
     assert type(planning) is MovementPlanningInput
     assert (planning.request_status, planning.pedagogical_resolution_status) == (TASK_REQUESTED, "resolved")
@@ -443,7 +444,7 @@ MISMATCHES = {
         UnsupportedMovementVersion),
     "support : version du plan": (
         lambda: dict(movement_inputs(), support_plan=dataclasses.replace(
-            movement_inputs()["support_plan"], schema_version="interaction-support-plan-v2")),
+            movement_inputs()["support_plan"], schema_version="interaction-support-plan-v1")),
         UnsupportedMovementVersion),
     "contexte / taxonomie : autre release": (
         lambda: dict(movement_inputs(), taxonomy=make_taxonomy(release=uid("release-other"))),

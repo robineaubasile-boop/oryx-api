@@ -36,11 +36,16 @@ taxonomie ne sont alors lus que par la frontière F2.
   appliquer sans la réenseigner. Une notion ne figure
   donc jamais dans deux listes. La demande explicite l'emporte toujours.
 
-- Indice ou accompagnement guidé. Sous la même posture guide, la répartition
-  validée dit ce qu'Oryx apporte : rien de substantiel (indice) ou une
-  opération de fond (accompagnement). Une notion à expliciter sans aucune
-  opération de fond ne tranche pas : la demande de l'utilisateur décide. Le
-  rendu l'énonce ; le contrat est inchangé.
+- Indice ou accompagnement guidé. Sous la même posture guide, le plan validé
+  déclare la forme demandée (help_form) ; elle n'est jamais déduite des acquis
+  ni de la répartition. Un indice oriente, sans rien expliquer ; un
+  accompagnement apporte la méthode, même quand la notion est acquise et que
+  toutes les opérations reviennent à l'utilisateur.
+
+- Conclusion gardée. Quand elle forme à elle seule la suite d'une partie
+  accompagnée ou construite ensemble, elle s'énonce comme une réserve, jamais
+  comme une seconde forme d'aide qui contredirait la première. Et une
+  conclusion confiée à Oryx n'est pas interdite deux lignes plus haut.
 
 - Minimisation. L'état n'est lu qu'une fois le focus connu, pour ses seules
   compétences ; rien n'est lu sans tâche ni focus résolu. Le générateur ne
@@ -105,6 +110,7 @@ from core.adaptation_state import (
     load_adaptation_state,
 )
 from core.adaptation_support import (
+    HINT,
     JOINT,
     ORYX,
     USER_RESERVED,
@@ -170,17 +176,20 @@ Cadre :
 - Elles donnent un point de départ, jamais une limite : ne réduis pas l'ambition de la réponse, ne refuse rien à ce titre, n'impose ni parcours, ni prérequis, ni question de contrôle.
 - Ne parle jamais à l'utilisateur de son niveau, de ses acquis ou de ses lacunes."""
 
+_WITHHELD = ", sans livrer la conclusion"
 _POSTURES = {
     EXPLAIN: "Réponds directement et complètement ; n'en fais pas un exercice.",
-    GUIDE: "L'utilisateur veut être accompagné : présente ou construis avec lui la méthode, puis laisse-lui les "
-           "opérations qui lui reviennent, sans livrer la conclusion. S'il demande ensuite la réponse, donne-la.",
+    GUIDE: "L'utilisateur veut être accompagné : présente ou construis avec lui la méthode à suivre pour ce cas (quoi "
+           "regarder, dans quel ordre, avec quels critères), puis laisse-lui les opérations qui lui reviennent"
+           f"{_WITHHELD}. S'il demande ensuite la réponse, donne-la.",
     CO_REASON: "Construis l'analyse avec l'utilisateur, en y contribuant réellement.",
     CHALLENGE: "Mets à l'épreuve le raisonnement (hypothèses, mécanismes, données), jamais la personne.",
 }
-# Posture guide sans opération de fond confiée à Oryx : distinctions de rendu, jamais des postures.
-_BEARINGS = ("L'utilisateur veut raisonner lui-même : donne des repères à la mesure de ce qu'il demande (une simple "
-             "piste s'il veut un indice, la méthode s'il veut être guidé), sans livrer la conclusion. S'il demande "
-             "ensuite la réponse, donne-la.")
+# Posture guide, forme HINT, ou simple réserve à la suite d'une partie accompagnée : distinctions de rendu, jamais
+# des postures.
+_RESERVED = ("L'utilisateur garde la conclusion : va jusqu'à ce qui lui permet de conclure, sans la formuler à sa place, y "
+             "compris dans les parties précédentes. L'aide prévue pour elles reste entière. S'il demande ensuite la "
+             "réponse, donne-la.")
 _HINT = ("L'utilisateur veut seulement une piste : donne un indice bref (quoi regarder, ou quelle question se poser), "
          "sans dérouler la méthode, sans résoudre et sans livrer la conclusion. S'il demande ensuite plus d'aide ou la "
          "réponse, donne-la.")
@@ -211,11 +220,10 @@ _ALLOCATIONS = {
     USER_RESERVED: "À laisser à l'utilisateur, sans le faire à sa place",
     JOINT: "À construire avec l'utilisateur",
 }
-# Opérations qui n'apportent pas de méthode : seules, elles laissent un indice.
-_LIGHT = {"retrieve_or_define", "select_relevant_information"}
 # Conclure revient à l'utilisateur sans réserve ; Oryx, lui, s'arrête à ce que l'analyse établit.
 _CONCLUSION = ("dégager ce que l'analyse établit et ce qui reste incertain, sans trancher de décision "
                "d'investissement")
+_CONCLUDE = "form_conclusion"
 _EXPLAIN = "explain_mechanism"
 _APPLIED = "application"  # stade sûr à partir duquel un raisonnement se mobilise sans être réenseigné
 _APPLY = "montrer comment le mécanisme déjà acquis joue dans ce cas, sans le réenseigner"
@@ -233,7 +241,19 @@ def _scope(competency_label: str, capability) -> str:
     return competency_label if capability is None else f"{capability.label} — {capability.definition}"
 
 
-def _segment_lines(segment) -> list[str]:
+def _opening(segment, of: dict, previous) -> str:
+    """Ce qu'Oryx apporte, sans contredire la répartition ni la partie précédente."""
+    if segment.posture != GUIDE:
+        return _POSTURES[segment.posture]
+    if previous is not None and previous.posture in (GUIDE, CO_REASON) and of == {_CONCLUDE: USER_RESERVED}:
+        return _RESERVED
+    if segment.help_form == HINT:
+        return _HINT
+    given = of.get(_CONCLUDE, USER_RESERVED) != USER_RESERVED
+    return _POSTURES[GUIDE].replace(_WITHHELD, "") if given else _POSTURES[GUIDE]
+
+
+def _segment_lines(segment, previous=None) -> list[str]:
     """Chaque notion du plan figure dans UNE liste : à appliquer, à rappeler
     ou à expliquer (présupposé et pont sans stade application : à expliquer,
     jamais raccourci)."""
@@ -248,11 +268,9 @@ def _segment_lines(segment) -> list[str]:
     explained = [(label, capability) for code, label, capability in bridged if not usable.get((code, capability))]
 
     of = {a.operation: a.allocation for a in segment.operation_allocations}
-    kept = of.get(_EXPLAIN) == USER_RESERVED  # expliquer le mécanisme revient à l'utilisateur
-    substantive = any(who != USER_RESERVED and operation not in _LIGHT for operation, who in of.items())
-    lines = [_POSTURES[segment.posture]]
-    if segment.posture == GUIDE and not substantive:
-        lines = [_HINT if kept or not bridged else _BEARINGS]
+    # Expliquer le mécanisme revient à l'utilisateur, ou il ne veut qu'une piste.
+    kept = of.get(_EXPLAIN) == USER_RESERVED or segment.help_form == HINT
+    lines = [_opening(segment, of, previous)]
     for title, assumptions in (
             ("Points d'appui, à mobiliser sans les réexpliquer, sauf si l'utilisateur le demande :", applied),
             (_NEIGHBOUR_TITLE, neighbours)):
@@ -265,7 +283,7 @@ def _segment_lines(segment) -> list[str]:
         if points:
             lines += [title, *(f"  - {_scope(label, capability)}" for label, capability in points)]
 
-    wording = {**_OPERATIONS, "form_conclusion": _CONCLUSION}
+    wording = {**_OPERATIONS, _CONCLUDE: _CONCLUSION}
     if recalled and not explained:
         wording[_EXPLAIN] = _RECALL
     elif not bridged and any(usable.values()):
@@ -281,11 +299,11 @@ def _segment_lines(segment) -> list[str]:
 def _render(projection: SupportGenerationProjection) -> str:
     blocks = [_HEADER]
     count = len(projection.segments)
-    for segment in projection.segments:
+    for previous, segment in zip((None, *projection.segments), projection.segments):
         title = "Pour cette demande :" if count == 1 else (
             f"Pour la partie {segment.segment_index + 1} sur {count} de la demande, dans son ordre :")
         blocks.append("\n".join([title, *(line if line.startswith(" ") else f"- {line}"
-                                          for line in _segment_lines(segment))]))
+                                          for line in _segment_lines(segment, previous))]))
     return "\n\n".join(blocks)
 
 

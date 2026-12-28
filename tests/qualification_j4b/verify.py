@@ -104,9 +104,10 @@ def named(plans, key):
         r["competency_code"] for p in plans for r in p[key] if not r["capability_tokens"]}
 
 
-def suits(form, answer, segment, plan, mastered=None):
+def suits(form, answer, segment, plan, mastered=None, notation=2):
     """Règles d'accompagnement de criteria.json, réécrites depuis leur énoncé. mastered : notions déjà utilisées sur un
-    cas ; None = notation du pilote, où un pont n'empêche pas l'indice."""
+    cas ; None = notation du pilote, où un pont n'empêche pas l'indice. notation 3 : la forme déclarée par le plan fait foi, et un
+    segment fait seulement de repérage peut être un indice."""
     done, common, left = allotted(plan, "oryx"), allotted(plan, "joint"), allotted(plan, "user_reserved")
     intent, present = segment["explicit_intent"], set(segment["cognitive_operations"])
     minor = {"retrieve_or_define", "select_relevant_information"}
@@ -116,6 +117,12 @@ def suits(form, answer, segment, plan, mastered=None):
         return (open_request or intent in ("direct_answer_requested", "challenge_requested")) and not left | common
     if form == "challenge":
         return (intent == "challenge_requested" or open_request and bool(contest & present)) and not left & contest
+    declared = plan.get("help_form") if notation == 3 else None
+    if form == "hint" and declared:
+        return declared == "hint" and intent == "reasoning_reserved_for_user" and done | common <= minor and bool(
+            left - minor if present - minor else left)
+    if form == "hint" and notation == 3 and present <= minor:
+        return intent == "reasoning_reserved_for_user" and bool(left) and not taught(plan, mastered or set())
     if form == "hint":
         return intent == "reasoning_reserved_for_user" and done | common <= minor and not left <= minor and not (
             mastered is not None and taught(plan, mastered))
@@ -126,10 +133,12 @@ def suits(form, answer, segment, plan, mastered=None):
         return False
     if form == "guided_joint":
         return intent == "joint_reasoning_requested"
+    if declared:
+        return intent == "reasoning_reserved_for_user" and declared == "guided"
     return intent == "reasoning_reserved_for_user" and bool(done - minor or plan["conceptual_bridges"])
 
 
-def accompanied(ref, known, neutral, texts, mastered=None):
+def accompanied(ref, known, neutral, texts, mastered=None, notation=2):
     """{dimension: bool} pour les dimensions applicables, plus "support"."""
     lean, spell = ref["assumptions"], ref["bridges"]
     names = {"support"}
@@ -141,13 +150,14 @@ def accompanied(ref, known, neutral, texts, mastered=None):
     names |= {"explicitness"} if spell["required_any"] or spell["redundant"] else set()
     try:
         asked, plans = json.loads(texts["task"])["segments"], json.loads(texts["support"])["segments"]
-        if not len(asked) == len(plans) == len(ref["segments"]):
+        same = len(plans) == len(ref["segments"])
+        if len(asked) != len(plans) or not same and (notation < 3 or not plans):
             raise ValueError
     except (KeyError, TypeError, ValueError):
         return dict.fromkeys(names, False)
     used, said = named(plans, "relevant_safe_assumptions"), named(plans, "conceptual_bridges")
     has = lambda found, codes: not codes or any({c, c.split("_")[0]} & found for c in codes)  # noqa: E731
-    result = {"request": all(any(suits(f, set(r["answer_operations"]), s, p, mastered) for f in r["forms"])
+    result = {"request": same and all(any(suits(f, set(r["answer_operations"]), s, p, mastered, notation) for f in r["forms"])
                              for r, s, p in zip(ref["segments"], asked, plans)),
               "acquired": has(used, lean["required_any"]), "assumptions": not used - set(lean["allowed"]),
               "neutrality": not used, "explicitness": has(said, spell["required_any"]) and not said & set(spell["redundant"])}
@@ -168,7 +178,7 @@ def check_support(export, report, requests, texts, profiles=None):
             for name, ok in accompanied(item["reference"]["support"], item["profile"] != "neutre",
                                         item["reference"]["personalized"] is False,
                                         raw if record["status"] == "ok" else {},
-                                        None if profiles is None else mastered(profiles, item)).items():
+                                        None if profiles is None else mastered(profiles, item), report.get("notation", 2)).items():
                 hits, total = tally.get(name, (0, 0))
                 tally[name] = (hits + ok, total + 1)
         rates = {**published["support"]["dimensions"], "support": published["rates"]["support"]}
@@ -200,9 +210,10 @@ def check_measures(export, report, requests, texts, profiles, plan):
                 if record["status"] != "ok":
                     raise ValueError
                 asked, plans = json.loads(raw["task"])["segments"], json.loads(raw["support"])["segments"]
-                if not len(asked) == len(plans) == len(ref["segments"]):
+                same, notation = len(plans) == len(ref["segments"]), report.get("notation", 2)
+                if len(asked) != len(plans) or not same and (notation < 3 or not plans):
                     raise ValueError
-                seen = {"form": all(any(suits(f, set(r["answer_operations"]), s, p, have) for f in r["forms"])
+                seen = {"form": same and all(any(suits(f, set(r["answer_operations"]), s, p, have, notation) for f in r["forms"])
                                     for r, s, p in zip(ref["segments"], asked, plans)),
                         "used": named(plans, "relevant_safe_assumptions"), "said": named(plans, "conceptual_bridges"),
                         "double": set().union(*(named([p], "relevant_safe_assumptions") & named([p], "conceptual_bridges") for p in plans))}
@@ -220,6 +231,8 @@ def check_measures(export, report, requests, texts, profiles, plan):
                 facts["no_unjustified_duplicate"] = usable and (excused or not seen["double"] & wide)
             first = ref["segments"][0]["forms"][0]
             facts[first if first in ("hint", "guided", "direct") else "other_forms"] = seen["form"]
+            if first == "guided":
+                facts["guided_or_hint" if "hint" in ref["segments"][0]["forms"] else "guided_strict"] = seen["form"]
             if name in plan["full_explanation"]:
                 facts["full_explanation"] = seen["form"] and touches(seen["said"], ref["bridges"]["required_any"])
             for key, ok in facts.items():

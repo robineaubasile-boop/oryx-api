@@ -10,7 +10,7 @@ import pytest
 from core.pedagogical_guidance import GuidanceBackends, prepare_guidance_from
 from tests.qualification_j4b import __main__ as bench
 from tests.qualification_j4b import accompaniment, corpus, gate, ledger, oracle, requalification, runner, scoring, sheets, verify
-from tests.test_guidance_accompaniment import EXPLAINED, LABEL, section
+from tests.test_guidance_accompaniment import EXPLAINED, LABEL, ORIENTED, section
 from tests.test_j4b_correction import HAIKU, RECORDS, REQUESTS, SONNET, paid, replay
 from tests.test_j4b_qualification import CONFIG, _authorize, no_network, sandbox  # noqa: F401 — fixtures
 
@@ -38,7 +38,7 @@ def _hint(case, allocations, notation=CURRENT, **refs):
     found = "unsuited_form" not in accompaniment.judge(item, [segment], [plan], notation=notation)["findings"]
     answer = set(item["reference"]["support"]["segments"][0]["answer_operations"])
     known = None if notation == PILOT else verify.mastered(corpus.profiles(), item)
-    assert verify.suits("hint", answer, segment, plan, known) is found
+    assert verify.suits("hint", answer, segment, plan, known, notation) is found
     return found
 
 
@@ -47,8 +47,9 @@ def test_a_real_paid_plan_was_taken_for_a_hint_while_explaining_the_notion():
     record = paid("T-Q-13", SONNET)
     [plan] = json.loads(record["outputs"]["support"])["segments"]
     assert {a["allocation"] for a in plan["operation_allocations"]} == {YOU}
-    for instructions in (record["instructions"], replay("T-Q-13", SONNET)[0].instructions):
-        assert LABEL["C8_C"] in section(instructions, EXPLAINED)  # code du pilote, puis code d'aujourd'hui
+    assert LABEL["C8_C"] in section(record["instructions"], EXPLAINED)
+    today = replay("T-Q-13", SONNET)[0].instructions  # indice déclaré : la notion oriente, elle n'est plus expliquée
+    assert LABEL["C8_C"] in section(today, ORIENTED) and EXPLAINED not in today
     before, after = (scoring.score_personalization(REQUESTS["T-Q-13"], record, notation=n)["support"] for n in (PILOT, CURRENT))
     assert before["request"] is True and before["findings"] == ["acquired_ignored"]
     assert after["request"] is False and after["findings"] == ["unsuited_form", "acquired_ignored"]
@@ -84,7 +85,7 @@ def test_the_scoring_follows_what_the_real_instructions_say(case, assumed, code,
     [operation] = operations
     answers["task"]["segments"][0]["cognitive_operations"] = [operation]
     answers["support"] = {"schema_version": oracle.SUPPORT_PLAN_SCHEMA_VERSION, "policy_version": oracle.SUPPORT_POLICY_VERSION,
-                          "segments": [plan]}
+                          "segments": [{**plan, "help_form": "guided"}]}
     backend = lambda kind: SimpleNamespace(complete=lambda **_: json.dumps(answers[kind], ensure_ascii=False))  # noqa: E731
     text = prepare_guidance_from(runner._Reads(corpus.profiles()[profile]), user_id="u", message=ITEMS["T-Q-03"]["message"],
                                  backends=GuidanceBackends(**{k: backend(k) for k in answers})).instructions
@@ -180,9 +181,9 @@ def test_a_faultless_rehearsal_passes_and_never_claims_a_stability_for_sonnet(re
 
 
 @pytest.mark.parametrize("mode, broken", [
-    ("hands_over", {"hint", "guided"}), ("only_hints", {"guided", "full_explanation"}), ("ignores_profile", {"neighbours_expected"}),
+    ("hands_over", {"hint", "guided", "guided_strict"}), ("only_hints", {"guided", "guided_strict", "full_explanation"}), ("ignores_profile", {"neighbours_expected"}),
     ("reexplains", {"no_unjustified_duplicate"}), ("never_explains", {"full_explanation"}),
-    ("not_json", {"neighbours_expected", "no_unjustified_duplicate", "hint", "guided", "direct", "full_explanation"})])
+    ("not_json", {"neighbours_expected", "no_unjustified_duplicate", "hint", "guided", "guided_strict", "direct", "full_explanation"})])
 def test_each_fault_moves_its_own_measure_and_the_verifier_agrees(tmp_path, mode, broken):
     report = bench.simulate(tmp_path, name="requalification", mode=mode)["report"]
     for block in report["requalification"].values():

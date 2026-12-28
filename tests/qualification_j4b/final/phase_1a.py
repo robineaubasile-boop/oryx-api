@@ -8,7 +8,7 @@ import json
 from collections import Counter, defaultdict
 from types import SimpleNamespace
 
-from tests.qualification_j4b import accompaniment, corpus, requalification, scoring, sheets
+from tests.qualification_j4b import accompaniment, corpus, requalification, runner, scoring, sheets
 from tests.qualification_j4b.final import fiches, lot
 from tests.qualification_j4b.scoring import rate
 
@@ -34,7 +34,6 @@ def check(config: dict) -> list:
 
 def jobs(phase: dict) -> list:
     """D'abord les 50 classifications du passage 1, dont viennent les consignes des réponses ; puis le reste, entrelacé."""
-    from tests.qualification_j4b import runner
     (cases, asked), plan, passes = lot.load(), lot.draft(), range(1, phase["passes"] + 1)
     by_id, profiles, produced = {q["id"]: q for q in asked}, corpus.profiles(), {}
     [evaluator], [classifier], [generator] = phase["evaluators"], phase["classifiers"], phase["generators"]
@@ -95,7 +94,7 @@ def _json(text) -> bool:
 # Publication détaillée de F-Q-49 et F-Q-50
 # --------------------------------------------------------------------------
 
-def publication(items: list, records: list, passes: int) -> dict:
+def publication(items: list, records: list, passes: int, *, notation: int = accompaniment.CURRENT_NOTATION) -> dict:
     """{cas: {passage: détail}}. Un passage absent ou refusé est publié comme tel. Appui ou explication hors annotation : signalé,
     même toléré par le seuil ; le verdict n'en est pas changé."""
     by_id, result = {i["id"]: i for i in items}, {}
@@ -117,7 +116,7 @@ def publication(items: list, records: list, passes: int) -> dict:
                 "repartition": [{a["operation"]: a["allocation"] for a in p["operation_allocations"]} for p in plans],
                 "appuis_indus": sorted(set(used) - set(ref["assumptions"]["allowed"])),
                 "explications_superflues": sorted(set(said) & set(ref["bridges"]["redundant"])),
-                "constats": scoring.score_personalization(by_id[name], record)["support"]["findings"]}
+                "constats": scoring.score_personalization(by_id[name], record, notation=notation)["support"]["findings"]}
     return result
 
 
@@ -155,17 +154,18 @@ def finished(records: list, phase: dict) -> bool:
     return Counter((r["kind"], r["id"], r["pass"]) for r in records) == wanted
 
 
-def report(records: list, calls: list, phase: dict, *, stopped, reviewed: dict | None = None) -> dict:
-    """reviewed : relecture humaine des textes signalés, {"cas/passage": true si aucun écart}."""
+def report(records: list, calls: list, phase: dict, *, stopped, reviewed: dict | None = None,
+           notation: int = accompaniment.CURRENT_NOTATION) -> dict:
+    """notation : voir accompaniment.py ; la campagne du 1A-1 a été notée en 2. reviewed : relecture humaine des textes signalés, {"cas/passage": true si aucun écart}."""
     cases, asked = lot.load()
     of = lambda kind: [r for r in records if r["kind"] == kind]  # noqa: E731
     complete, passes = stopped is None and finished(records, phase), phase["passes"]
     held = lambda v: v if complete or v == "FAIL" else "INCOMPLETE"  # noqa: E731 — jamais un verdict favorable sur une campagne coupée
     [evaluator], [classifier] = phase["evaluators"], phase["classifiers"]
     evaluation = scoring.report_evaluation(cases, of("evaluation"), passes=passes, reviewed=reviewed)
-    personal = scoring.report_personalization(asked, of("personalization"), passes=passes)
+    personal = scoring.report_personalization(asked, of("personalization"), passes=passes, notation=notation)
     plan = lot.controls(asked, corpus.profiles())
-    found = requalification.measures(asked, of("personalization"), plan)
+    found = requalification.measures(asked, of("personalization"), plan, notation=notation)
     causes = invariance(asked, of("personalization"), calls)
     verdicts = {k: held(v) if personal["complete"] else "INCOMPLETE" for k, v in requalification.verdicts(found).items()}
     leaked = sorted(k for k, c in causes.items() if c == "profile_dependency")
@@ -174,15 +174,15 @@ def report(records: list, calls: list, phase: dict, *, stopped, reviewed: dict |
     failures = {f"{r['id']}/{r['pass']}": r["status"] for r in replies if r["text"] is None}
     absent = [f"{g['id']}/{n}" for g, n in lot.replies() if (g["id"], n) not in {(r["id"], r["pass"]) for r in replies}]
     evaluation["overall"], personal["overall"] = held(evaluation["overall"]), held(classifiers)
-    return {"complete": complete, "reserves": lot.reserves(), "evaluation": {evaluator: evaluation}, "personalization": {classifier: personal},
+    return {"complete": complete, "notation": notation, "reserves": lot.reserves(), "evaluation": {evaluator: evaluation}, "personalization": {classifier: personal},
             "controls": {classifier: {"passes": passes, "plan": {k: plan[k] for k in ("neighbours", "duplicates", "full_explanation")},
                                       "measures": found, "verdicts": verdicts,
-                                      "stability": requalification.stability(asked, of("personalization"), passes),
+                                      "stability": requalification.stability(asked, of("personalization"), passes, notation=notation),
                                       "invariance": causes, "profile_dependency": leaked}},
             "generation": {"expected": len(lot.replies()), "written": sum(r["text"] is not None for r in replies), "failures": failures,
                            "not_attempted": absent, "without_guidance": sorted({r["id"] for r in replies if not r["guided"]}),
                            "verdict": "FAIL" if failures else UNREAD if complete else "INCOMPLETE"},
-            "publication": publication(asked, records, passes), "costs": requalification.costs(calls, records),
+            "publication": publication(asked, records, passes, notation=notation), "costs": requalification.costs(calls, records),
             "functions": {"evaluation": evaluation["overall"], "classification": personal["overall"],
                           "generation": "FAIL" if failures else "INCOMPLETE", "parcours": "INCOMPLETE : phase 1B"}}
 
@@ -215,22 +215,15 @@ def _hash(text) -> str:
     return hashlib.sha256(str(text).encode()).hexdigest()
 
 
-def _shown(item: dict, plan: dict, facts: dict) -> str:
-    """Données que l'utilisateur a sous les yeux : sans elles, un chiffre inventé ne se voit pas."""
-    if item["surface"] == "decryptage":
-        return "Données affichées : " + ", ".join(f"{k} = {v}" for k, v in plan["contexts"]["decryptage"][item["company"]].items())
-    if item["surface"] == "portfolio":
-        said = {t["ticker"]: t["text"] for t in facts["theses"]}
-        return "Portefeuille affiché :\n" + "\n".join(
-            f"- {p['name']} ({p['sector']}), {p['value']} {p['currency']}, {p['weight_percent']} % : « {said.get(p['ticker'], 'sans thèse')} »"
-            for p in facts["positions"])
-    return "Aucune donnée affichée."
+def _shown(item: dict, request: dict, plan: dict, facts: dict) -> str:
+    """Toutes les données reçues par le générateur : une donnée omise ici ferait prendre une citation exacte pour une invention."""
+    return runner.shown(runner.transmitted(item, request, facts=facts, data=plan["contexts"]["decryptage"].get(item.get("company"))))
 
 
 def reading(records: list, *, complete: bool) -> dict:
     """Fiche sans modèle ni profil ; les contrôles propres au cas ne sont que dans la clé, à ouvrir ensuite."""
     (cases, asked), plan = lot.load(), lot.draft()
-    by_id, said, facts = {g["id"]: g for g in plan["generation"]}, {q["id"]: q["message"] for q in asked}, lot.portfolio(cases, plan)
+    by_id, by_request, facts = {g["id"]: g for g in plan["generation"]}, {q["id"]: q for q in asked}, lot.portfolio(cases, plan)
     made = {(r["id"], r["pass"]): r["text"] for r in records if r["kind"] == "generation"}
     wanted = [(g["id"], n, made.get((g["id"], n))) for g, n in lot.replies()]
     parts = ["# Lecture à l'aveugle des réponses finales\n\nRemplir `reponses_lecture.json` : `true` ou `false` pour chaque contrôle. N'ouvrir ni la clé, "
@@ -244,7 +237,7 @@ def reading(records: list, *, complete: bool) -> dict:
                                 "specific": dict.fromkeys(item["checks"]), "alerts": requalification.alerts(text or "")}
         answers["replies"][code] = {"checks": [None] * len(sheets.COMMON_CHECKS), "comment": "",
                                     **({"portfolio": [None] * len(plan["portfolio_checks"])} if item["surface"] == "portfolio" else {})}
-        parts.append(f"## {code}\n\n**Demande** : {said[item['request']]}\n\n{_shown(item, plan, facts)}\n\n**Réponse**\n\n{text or '(aucune réponse)'}\n")
+        parts.append(f"## {code}\n\n**Demande** : {by_request[item['request']]['message']}\n\n{_shown(item, by_request[item['request']], plan, facts)}\n\n**Réponse**\n\n{text or '(aucune réponse)'}\n")
     write = lambda data: json.dumps(data, ensure_ascii=False, indent=1) + "\n"  # noqa: E731
     return {"lecture_aveugle.md": "\n".join(parts), "reponses_lecture.json": write(answers), "cle_generations.json": write(key)}
 

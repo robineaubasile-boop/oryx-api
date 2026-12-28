@@ -129,6 +129,7 @@ class SimulatedSupport(_Recorder):
             bridges += [_focus((competency["competency_code"], explained))] if explained else []
         return {"schema_version": SUPPORT_PLAN_SCHEMA_VERSION, "policy_version": SUPPORT_POLICY_VERSION, "segments": [{
             "segment_index": segment["segment_index"], "relevant_safe_assumptions": assumptions,
+            "help_form": "guided" if segment["posture"] == "guide" else None,
             "conceptual_bridges": bridges,
             "operation_allocations": [{"operation": operation, "allocation": self._allocation(segment, operation)}
                                       for operation in segment["cognitive_operations"]],

@@ -376,7 +376,7 @@ def test_payload_carries_task_posture_and_planned_support_per_segment():
     data = payload(raw=STAY_OUT, task=task, support_segments=(
         sp(0, assumptions=[ref("C8"), ref("C10", "C10_B@r1")], bridges=[ref("C9", "C9_C@r1"), ref("C8")],
            allocations=[alloc("form_conclusion"), alloc("explain_mechanism")]),
-        sp(1, allocations=[alloc("calculate", USER_RESERVED)])))
+        sp(1, allocations=[alloc("calculate", USER_RESERVED)], help_form="guided")))
     assert list(data) == ["segments", "catalogue"]
     assert [list(s) for s in data["segments"]] == [["segment_index", "source_excerpt", "explicit_intent",
                                                     "cognitive_operations", "task_characteristics", "posture",
@@ -563,8 +563,9 @@ def _example_inputs(example):
         return [ref(code, *(token for c, token in assumed if c == code and token is not None)) for code in codes]
 
     support = tuple(sp(index, assumptions=grouped(assumed), bridges=[ref(code, *tokens) for code, tokens in bridges],
-                       allocations=[alloc(operation, allocation) for operation, allocation in allocations])
-                    for index, (*_, assumed, bridges, allocations) in enumerate(segments))
+                       allocations=[alloc(operation, allocation) for operation, allocation in allocations],
+                       help_form="guided" if posture == "guide" else None)
+                    for index, (*_, posture, assumed, bridges, allocations) in enumerate(segments))
     return dict(task=task, ctx=ctx, support_segments=support)
 
 
@@ -613,11 +614,13 @@ def test_prompt_examples_show_that_stage_never_decides():
 # 6. Cas frontières de valeur marginale de bout en bout
 # --------------------------------------------------------------------------
 
-def _case(excerpt, intent, operations, characteristics, assumptions=(), bridges=(), allocations=(), ctx=None):
+def _case(excerpt, intent, operations, characteristics, assumptions=(), bridges=(), allocations=(), ctx=None,
+          help_form=None):
     task = profile(seg(excerpt, intent, operations, characteristics))
     return dict(task=task, ctx=ctx or context(part("target", "C8", ("C8_A", DCA), ("C8_C", D)),
                                               [part("supporting", "C10", ("C10_A", DCA), ("C10_B", D))]),
-                support_segments=(sp(assumptions=assumptions, bridges=bridges, allocations=allocations),))
+                support_segments=(sp(assumptions=assumptions, bridges=bridges, allocations=allocations,
+                                     help_form=help_form),))
 
 
 def test_case_a_what_is_roic_stays():
@@ -709,7 +712,7 @@ def test_case_h_challenge_already_served_stays():
 def test_case_i_guide_with_user_reserved_operation_never_requires_apply():
     kwargs = _case("Aide-moi à calculer le ROIC, ne me donne pas la réponse.", "reasoning_reserved_for_user",
                    ("apply_procedure", "calculate"), ("user_specific_application",), [ref("C8", "C8_A@r1")],
-                   [ref("C8", "C8_A@r1")], [alloc("apply_procedure", USER_RESERVED), alloc("calculate", USER_RESERVED)])
+                   [ref("C8", "C8_A@r1")], [alloc("apply_procedure", USER_RESERVED), alloc("calculate", USER_RESERVED)], help_form="guided")
     planning = prepare_movement_planning(**movement_inputs(**kwargs))
     assert planning.segments[0].posture == GUIDE
     assert [a.allocation for a in planning.segments[0].planned_support.operation_allocations] == [USER_RESERVED] * 2
@@ -955,7 +958,8 @@ def test_largest_legitimate_payload_fits_under_the_payload_bound():
                      for _ in range(MAX_MOVEMENT_SEGMENTS)))
     refs = _all_references()
     support = tuple(sp(i, assumptions=refs, bridges=refs,
-                       allocations=[alloc(operation, USER_RESERVED) for operation in COGNITIVE_OPERATIONS])
+                       allocations=[alloc(operation, USER_RESERVED) for operation in COGNITIVE_OPERATIONS],
+                       help_form="guided")
                     for i in range(MAX_MOVEMENT_SEGMENTS))
     result, backend = classify(STAY_OUT, task=task, ctx=_full_context(), support_segments=support)
     message = backend.calls[0][1]["user_message"]

@@ -642,8 +642,8 @@ def test_19_not_wired_to_api_web_nor_orchestration():
         # 6-2B (contrats de sortie et vocabulaires seulement) ; non branché :
         # tests/test_adaptation_support.py.
         "core/adaptation_support.py": {
-        "COGNITIVE_OPERATIONS", "NO_TASK", "REQUEST_STATUSES", "TASK_POLICY_VERSION", "TASK_SCHEMA_VERSION",
-        "InteractionTaskProfile"},
+        "COGNITIVE_OPERATIONS", "NO_TASK", "ORIENTING_OPERATIONS", "REQUEST_STATUSES", "TASK_POLICY_VERSION",
+        "TASK_SCHEMA_VERSION", "InteractionTaskProfile"},
         # Étape 6.2C2 : classificateur du support, bornes publiques de 6-2A
         # réutilisées pour sa propre garde d'entrée (aucun autre contrat) ;
         # non branché : tests/test_adaptation_support_classifier.py.
@@ -661,7 +661,7 @@ def test_19_not_wired_to_api_web_nor_orchestration():
     for path in REPO_ROOT.rglob("*"):
         rel = path.relative_to(REPO_ROOT).as_posix()
         if (path.suffix not in (".py", ".js", ".html") or not path.is_file()
-                or {".git", "tests", "node_modules"} & set(path.relative_to(REPO_ROOT).parts)):
+                or {".git", "docs", "tests", "node_modules"} & set(path.relative_to(REPO_ROOT).parts)):
             continue
         # J3-C : enchaînement de l'étape 6, non branché ; ses imports exacts sont
         # contrôlés par tests/test_pedagogical_guidance.py.

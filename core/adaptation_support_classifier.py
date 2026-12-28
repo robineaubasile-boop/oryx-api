@@ -106,6 +106,9 @@ from core.adaptation_support import (
     COMPETENCY_ONLY,
     EXPLAIN,
     GUIDE,
+    GUIDED,
+    HELP_FORMS,
+    HINT,
     JOINT,
     LOCALIZED,
     NO_TASK,
@@ -129,7 +132,7 @@ from core.adaptation_support import (
 )
 from core.adaptation_task import MAX_TASK_MESSAGE_CHARS, MAX_TASK_SEGMENTS
 
-SUPPORT_CLASSIFIER_PROMPT_VERSION = "support-classifier-prompt-2"
+SUPPORT_CLASSIFIER_PROMPT_VERSION = "support-classifier-prompt-3"
 
 # Bornes de l'entrée du modèle (jamais de troncature).
 MAX_SUPPORT_SEGMENTS = MAX_TASK_SEGMENTS
@@ -140,7 +143,7 @@ MAX_SUPPORT_CATALOGUE_CAPABILITIES = 45
 MAX_SUPPORT_PAYLOAD_CHARS = 96_000
 
 _OUTPUT_KEYS = frozenset({"schema_version", "policy_version", "segments"})
-_SEGMENT_KEYS = frozenset({"segment_index", "relevant_safe_assumptions", "conceptual_bridges",
+_SEGMENT_KEYS = frozenset({"segment_index", "help_form", "relevant_safe_assumptions", "conceptual_bridges",
                            "operation_allocations"})
 _REFERENCE_KEYS = frozenset({"competency_code", "scope_mode", "capability_tokens"})
 _ALLOCATION_KEYS = frozenset({"operation", "allocation"})
@@ -281,7 +284,7 @@ def _user_payload(planning: SupportPlanningInput) -> str:
 
 
 # --------------------------------------------------------------------------
-# Prompt système (support-classifier-prompt-2)
+# Prompt système (support-classifier-prompt-3)
 # --------------------------------------------------------------------------
 
 # Sens de chaque valeur des vocabulaires fermés (le prompt échoue à la
@@ -302,8 +305,8 @@ _POSTURE_MEANINGS = {
              "Ne transforme jamais une explication en exercice.",
     GUIDE: "le raisonnement reste au moins partiellement entre les mains de l'utilisateur. Au moins UNE opération "
            "du segment est \"user_reserved\" (celle qui porte réellement le raisonnement demandé) ; \"joint\" "
-           "interdit ; \"oryx\" autorisé pour les supports et opérations nécessaires. Distingue l'indice simple de "
-           "l'accompagnement guidé (ci-dessous). N'impose aucune séquence d'indices à franchir avant d'obtenir une "
+           "interdit ; \"oryx\" autorisé pour les supports et opérations nécessaires. help_form dit si l'aide est un "
+           "indice ou un accompagnement guidé (ci-dessous). N'impose aucune séquence d'indices à franchir avant d'obtenir une "
            "explication plus tard.",
     CO_REASON: "travail réellement partagé. Au moins UNE opération \"joint\" ; \"oryx\" et \"user_reserved\" "
                "autorisés ; plusieurs opérations peuvent être partagées.",
@@ -321,6 +324,20 @@ _ALLOCATION_MEANINGS = {
 }
 
 
+_HELP_FORM_MEANINGS = {
+    HINT: "l'utilisateur ne veut qu'une piste (« un indice », « juste par où commencer », « mets-moi sur la voie »). "
+          "Oryx dit où regarder, rien de plus : toutes les opérations de fond du segment restent \"user_reserved\" ; Oryx "
+          "n'a au plus que \"retrieve_or_define\" ou \"select_relevant_information\". Si le segment ne contient que ces "
+          "deux-là, réserve à l'utilisateur celle qu'il veut faire. Aucun pont sur ce qu'il veut trouver lui-même ; un "
+          "présupposé utile reste sélectionnable.",
+    GUIDED: "l'utilisateur veut être aidé à avancer (« guide-moi », « par étapes », « des repères », « comment m'y "
+            "prendre », « aide-moi à… sans donner la réponse »). Oryx apporte réellement la démarche : quoi regarder, dans "
+            "quel ordre, avec quels critères. Donne à \"oryx\" les opérations qui la portent (\"apply_procedure\", "
+            "\"explain_mechanism\"…) quand le segment en contient ; seules les opérations que l'utilisateur garde sont "
+            "\"user_reserved\".",
+}
+
+
 def _meanings(vocabulary: tuple, meanings: dict) -> str:
     if tuple(meanings) != vocabulary:
         raise SupportClassifierError("vocabulaire de 6-2C1 et sens du prompt désalignés")
@@ -332,7 +349,7 @@ def _meanings(vocabulary: tuple, meanings: dict) -> str:
 #   segment = (extrait, intention, opérations, caractéristiques, posture)
 #   compétence = (rôle, code, libellé, scope, capacités | safe_stages[, acquis voisins])
 #     capacité = (token, libellé, safe_stages)
-#   sortie = [(présupposés, ponts, allocations)] ; référence = (code, scope, tokens)
+#   sortie = [(présupposés, ponts, allocations[, forme de l'aide])] ; référence = (code, scope, tokens)
 _EXAMPLES = (
     ((("Donne-moi juste l'explication : pourquoi le BFR consomme du cash quand les ventes augmentent ?",
        "direct_answer_requested", ("explain_mechanism",), ("domain_specialized",), EXPLAIN),),
@@ -349,8 +366,8 @@ _EXAMPLES = (
      (("target", "C8", "Efficacité du capital / ROIC", LOCALIZED,
        (("C8_A@r1", "Rendement du capital investi", ("discovery", "comprehension")),)),),
      (((("C8", LOCALIZED, ("C8_A@r1",)),), (("C8", LOCALIZED, ("C8_A@r1",)),),
-       (("apply_procedure", USER_RESERVED), ("calculate", USER_RESERVED))),),
-     "le calcul reste entre les mains de l'utilisateur. Le socle s'arrête à comprehension et la tâche exige "
+       (("apply_procedure", ORYX), ("calculate", USER_RESERVED)), GUIDED),),
+     "aide demandée sans la réponse : Oryx pose la méthode, le calcul reste à l'utilisateur. Le socle s'arrête à comprehension et la tâche exige "
      "davantage : le même périmètre est présupposé et pont (rappeler la méthode sans résoudre)."),
     ((("Analyse avec moi cette banque à partir de ses états financiers.", "joint_reasoning_requested",
        ("select_relevant_information", "interpret_evidence", "construct_reasoning", "form_conclusion"),
@@ -430,7 +447,7 @@ _EXAMPLES = (
        (("C5_A@r1", "Nature & décomposition de la croissance", ("discovery", "comprehension", "application")),)),),
      (((("C5", LOCALIZED, ("C5_A@r1",)),), (),
        (("select_relevant_information", ORYX), ("interpret_evidence", USER_RESERVED),
-        ("construct_reasoning", USER_RESERVED))),),
+        ("construct_reasoning", USER_RESERVED)), HINT),),
      "indice simple : Oryx oriente le regard, tout le raisonnement reste à l'utilisateur et la durabilité n'est pas "
      "expliquée. L'acquis voisin sert directement (la piste part de ce qui croît) ; il ne dit rien de C5_B."),
     ((("Guide-moi pas à pas pour lire les remboursements à venir de ce groupe, je tirerai la conclusion.",
@@ -441,9 +458,29 @@ _EXAMPLES = (
        (("C9_B@r1", "Liquidité, service de la dette & échéances", ()),),
        (("C9_D@r1", "Financement externe & dilution", ("discovery", "comprehension", "application")),)),),
      (((), (("C9", LOCALIZED, ("C9_B@r1",)),),
-       (("explain_mechanism", ORYX), ("apply_procedure", ORYX), ("form_conclusion", USER_RESERVED))),),
+       (("explain_mechanism", ORYX), ("apply_procedure", ORYX), ("form_conclusion", USER_RESERVED)), GUIDED),),
      "accompagnement guidé : Oryx explique et déroule la méthode, seule la conclusion reste à l'utilisateur. "
      "L'acquis voisin C9_D (dilution) ne sert pas à lire un échéancier : il n'est pas sélectionné."),
+    ((("Montre-moi comment m'y prendre pour juger ce rachat d'actions, sans trancher pour moi.",
+       "reasoning_reserved_for_user", ("compare", "form_conclusion"),
+       ("multi_step", "domain_specialized", "open_ended", "user_specific_application"), GUIDE),),
+     "resolved",
+     (("target", "C8", "Efficacité du capital / ROIC", LOCALIZED,
+       (("C8_D@r1", "Allocation du capital", ("discovery", "comprehension", "application")),)),),
+     (((("C8", LOCALIZED, ("C8_D@r1",)),), (),
+       (("compare", USER_RESERVED), ("form_conclusion", USER_RESERVED)), GUIDED),),
+     "notion acquise, démarche demandée : guidé quand même. Aucun pont (rien à réenseigner) et tout le travail reste à "
+     "l'utilisateur, mais Oryx lui doit la démarche : help_form la porte. Un acquis ne réduit jamais l'aide à une piste."),
+    ((("Vois avec moi, étape par étape, si ce distributeur peut tenir ses loyers ; laisse-moi seulement trancher à la fin.",
+       "joint_reasoning_requested", ("apply_procedure", "interpret_evidence", "construct_reasoning", "form_conclusion"),
+       ("multi_step", "domain_specialized", "user_specific_application"), CO_REASON),),
+     "resolved",
+     (("target", "C9", "Bilan & solidité financière", LOCALIZED,
+       (("C9_B@r1", "Liquidité, service de la dette & échéances", ("discovery", "comprehension", "application")),)),),
+     (((("C9", LOCALIZED, ("C9_B@r1",)),), (),
+       (("apply_procedure", ORYX), ("interpret_evidence", JOINT), ("construct_reasoning", JOINT),
+        ("form_conclusion", USER_RESERVED))),),
+     "travail à deux, mais le verdict est gardé par l'utilisateur : il est \"user_reserved\", jamais \"joint\"."),
 )
 
 
@@ -473,17 +510,18 @@ def _output_json(segments) -> str:
         "policy_version": SUPPORT_POLICY_VERSION,
         "segments": [{
             "segment_index": index,
+            "help_form": form[0] if form else None,
             "relevant_safe_assumptions": [_reference_json(reference) for reference in assumptions],
             "conceptual_bridges": [_reference_json(reference) for reference in bridges],
             "operation_allocations": [{"operation": operation, "allocation": allocation}
                                       for operation, allocation in allocations],
-        } for index, (assumptions, bridges, allocations) in enumerate(segments)],
+        } for index, (assumptions, bridges, allocations, *form) in enumerate(segments)],
     }, ensure_ascii=False)
 
 
 def _examples() -> str:
     blocks = []
-    for letter, (segments, status, competencies, output, why) in zip("ABCDEFGHIJK", _EXAMPLES, strict=True):
+    for letter, (segments, status, competencies, output, why) in zip("ABCDEFGHIJKLM", _EXAMPLES, strict=True):
         payload = json.dumps({
             "segments": [{"segment_index": index, "source_excerpt": excerpt, "explicit_intent": intent,
                           "cognitive_operations": list(operations), "task_characteristics": list(characteristics),
@@ -502,7 +540,7 @@ def _system_prompt() -> str:
     output_format = _output_json(((
         (("<competency_code>", f"{LOCALIZED}|{COMPETENCY_ONLY}", ("<capability_token>",)),),
         (("<competency_code>", f"{LOCALIZED}|{COMPETENCY_ONLY}", ("<capability_token>",)),),
-        (("<cognitive_operation du segment>", "|".join(OPERATION_ALLOCATIONS)),)),))
+        (("<cognitive_operation du segment>", "|".join(OPERATION_ALLOCATIONS)),), "|".join(HELP_FORMS) + "|null"),))
     return f"""Version du prompt : {SUPPORT_CLASSIFIER_PROMPT_VERSION}
 
 # RÔLE
@@ -587,10 +625,12 @@ Allocations :
 Règles par posture (obligatoires) :
 {_meanings(POSTURES, _POSTURE_MEANINGS)}
 
-Indice simple, accompagnement guidé, réponse directe : lis l'extrait, l'étendue de l'aide demandée y est souvent explicite.
-- Indice simple (« un indice », « une piste », « juste par où commencer ») : toutes les opérations de fond restent "user_reserved" (expliquer, appliquer, calculer, interpréter, comparer, construire, conclure). Oryx n'a au plus que "retrieve_or_define" ou "select_relevant_information". Aucun pont sur ce que l'utilisateur veut trouver lui-même ; un présupposé utile reste sélectionnable.
-- Accompagnement guidé (« montre-moi la méthode », « guide-moi », « par étapes ») : Oryx apporte réellement la méthode, avec au moins une opération de fond à "oryx" ou un pont ; seules les opérations que l'utilisateur veut réaliser sont "user_reserved". S'il ne les nomme pas, réserve-lui l'interprétation ou la conclusion.
+Forme de l'aide (help_form) : obligatoire sous "{GUIDE}", null sous toute autre posture. Lis l'extrait : c'est la demande qui la fixe, jamais les acquis, ni la répartition que tu proposes.
+{_meanings(HELP_FORMS, _HELP_FORM_MEANINGS)}
+- Dans le doute, "{GUIDED}" : une demande d'accompagnement n'est jamais réduite à une piste.
+- Une notion déjà acquise n'est pas à réenseigner, mais la démarche pour traiter CE cas reste due : "{GUIDED}" sans pont est normal. N'ajoute pas de pont pour justifier cette forme.
 - Réponse directe : la posture est "{EXPLAIN}" ; rien n'est réservé ni différé.
+Opérations gardées par l'utilisateur, sous toute posture sauf "{EXPLAIN}" : ce qu'il dit vouloir faire lui-même (conclure, calculer, choisir, trouver) est "user_reserved", jamais "oryx" ni "joint", sauf règle contraire de la posture. S'il ne nomme rien sous "{GUIDE}", réserve-lui l'interprétation ou la conclusion.
 Ne rends jamais à l'utilisateur une explication qu'il demande, et n'ajoute aucune étape obligatoire.
 
 Cette répartition sert à attribuer proprement, plus tard, ce qui a réellement été fait par Oryx et par l'utilisateur.
@@ -698,6 +738,7 @@ def _segment(value, path: str) -> SegmentSupportProposal:
         relevant_safe_assumptions=_items(segment, "relevant_safe_assumptions", _reference, path),
         conceptual_bridges=_items(segment, "conceptual_bridges", _reference, path),
         operation_allocations=_items(segment, "operation_allocations", _allocation, path),
+        help_form=segment["help_form"],
     )
 
 

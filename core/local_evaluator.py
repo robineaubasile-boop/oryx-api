@@ -49,7 +49,7 @@ sources, aides, actions contributives) sont ordonnés par phase / ordre
 d'apparition déterministe ; aucune valeur n'est inventée, corrigée ou
 déduite.
 
-Quatre contrats versionnés coexistent (sélectionnés par le runtime selon les
+Plusieurs contrats versionnés coexistent (sélectionnés par le runtime selon les
 versions persistées du run, jamais mélangés) :
 
 - V1 (decryptage-local-stage-v1, LEGACY : recovery des runs V1 seulement) :
@@ -74,6 +74,12 @@ versions persistées du run, jamais mélangés) :
 - Portefeuille V1 (portfolio-evaluation-schema-v1, J3-F) : même prompt, plus
   PORTFOLIO_RULES ; mêmes refus que Coach. "stimulus" porte en plus
   portfolio_context, des faits, jamais une aide.
+- Contrats courants (J4-B3-D ; decryptage-evaluation-schema-v5, education- /
+  coach- / portfolio-evaluation-schema-v2) : SYSTEM_PROMPT_V3, dérivé de V2, juge le
+  travail que la réponse MONTRE, jamais celui que la tâche exigeait, et ne crédite
+  qu'une fois un même travail ; les quatre surfaces refusent plus d'une compétence
+  principale ou plus d'une secondaire. Clés, dérivation du stade et règles
+  d'attribution inchangées ; les contrats antérieurs restent servis tels quels.
 """
 import json
 import re
@@ -382,6 +388,67 @@ COACH_SYSTEM_PROMPT = SYSTEM_PROMPT_V2.replace(_OUTPUT_SECTION, f"\n\n{COACH_RUL
 PORTFOLIO_SYSTEM_PROMPT = SYSTEM_PROMPT_V2.replace(_OUTPUT_SECTION, f"\n\n{PORTFOLIO_RULES}{_OUTPUT_SECTION}")
 
 
+# --------------------------------------------------------------------------
+# Prompt V3 (J4-B3-D) : le travail démontré, jamais celui que la tâche exige
+# --------------------------------------------------------------------------
+
+_DEMONSTRATED_WORK = """TRAVAIL DÉMONTRÉ
+- Juge ce que la réponse MONTRE, jamais ce que la question demandait ni ce qu'il aurait fallu penser pour y répondre.
+- Une réponse exacte ne dit pas comment elle a été trouvée. Un nom, un choix, un « oui », un résultat final ou une \
+étiquette, sans rien d'autre, atteste au mieux une reconnaissance ("cognitive_discrimination") : les trois autres \
+booléens sont false. Répéter un trait ou un chiffre affiché pour désigner l'option choisie ne fait que la désigner ; \
+c'est un raisonnement dès que ce trait est mis en relation avec autre chose (comparaison, opération, condition, conséquence).
+- Ne suppose jamais un raisonnement resté invisible, et ne le nie pas non plus : ce qui n'est pas montré n'est ni \
+crédité ni compté contre l'utilisateur.
+- N'exige aucune justification rédigée. Un calcul posé avec les données du cas, une comparaison faite, une condition ou \
+une conséquence dite en quelques mots montrent un travail ; la brièveté n'abaisse rien, la longueur n'ajoute rien.
+
+ATTRIBUTION
+- Une compétence principale, et au plus UNE compétence secondaire, pour tout l'événement : toutes les observations \
+"primary" portent sur la même compétence, toutes les "secondary" sur une même autre compétence.
+- Un même travail n'est crédité qu'une fois. Une secondaire exige un SECOND raisonnement, visible et complet dans les \
+mots de l'utilisateur, qui resterait debout si l'on retirait le premier. Une étape du premier, sa conséquence directe, \
+une autre façon de le nommer ou une notion citée au passage n'en sont pas un : dans le doute, la principale seule.
+- Expliquer d'où vient le revenu et ce qui le fait varier est UN raisonnement sur le revenu ; une autre compétence ne \
+s'y ajoute que si l'utilisateur en tire lui-même un second raisonnement qui a son propre objet.
+- competency_code répond à la question centrale du raisonnement observé, pas au thème général ni à un mot employé. \
+Quand la réponse tient en quelques mots ou reprend un contenu fourni, la question et ce contenu servent à reconnaître \
+de quelle compétence il s'agit, jamais à créditer un raisonnement."""
+
+_V3_CHANGES = (
+    # Ce que la tâche exige n'est plus un critère.
+    ("[opérations que l'utilisateur a dû construire lui-même]",
+     "[opérations que l'utilisateur a faites lui-même et que sa réponse montre]"),
+    ("true si l'utilisateur doit réellement sélectionner les informations pertinentes, adapter un concept au cas, "
+     "interpréter substantiellement les données, ou utiliser la compétence pour produire une conclusion contextualisée. "
+     "Cela ne signifie jamais simplement « la réponse est longue ».",
+     "true si la réponse montre que l'utilisateur a lui-même sélectionné les informations pertinentes, adapté un concept "
+     "au cas, interprété substantiellement les données, ou utilisé la compétence pour produire une conclusion "
+     "contextualisée. Que la tâche l'exige ne suffit pas ; un calcul posé ou un raisonnement concis suffit, même sans "
+     "mécanisme expliqué. Cela ne signifie jamais simplement « la réponse est longue »."),
+    # Une principale, une secondaire au plus, sur les quatre surfaces.
+    ("2 ou plus SEULEMENT pour des raisonnements réellement distincts",
+     "davantage SEULEMENT pour des raisonnements réellement distincts, voir ATTRIBUTION"),
+    ("\n\nSTAGE_BASIS (observation supportive uniquement)\n",
+     f"\n\n{_DEMONSTRATED_WORK}\n\nSTAGE_BASIS (observation supportive uniquement)\n"),
+)
+
+
+def _changed(prompt: str, changes) -> str:
+    """Remplacements exacts : un passage absent ou répété arrête l'import."""
+    for old, new in changes:
+        if prompt.count(old) != 1:
+            raise AssertionError(f"passage introuvable ou répété dans le prompt : {old[:60]!r}")
+        prompt = prompt.replace(old, new)
+    return prompt
+
+
+SYSTEM_PROMPT_V3 = _changed(SYSTEM_PROMPT_V2, _V3_CHANGES)
+COACH_SYSTEM_PROMPT_V3 = _changed(SYSTEM_PROMPT_V3, [(_OUTPUT_SECTION, f"\n\n{COACH_RULES}{_OUTPUT_SECTION}")])
+PORTFOLIO_SYSTEM_PROMPT_V3 = _changed(SYSTEM_PROMPT_V3,
+                                      [(_OUTPUT_SECTION, f"\n\n{PORTFOLIO_RULES}{_OUTPUT_SECTION}")])
+
+
 def _request(system: str, evaluator_payload: dict, competency_reference: list) -> EvaluatorRequest:
     user = json.dumps({"competency_reference": competency_reference, "evaluation_input": evaluator_payload},
                       sort_keys=True, ensure_ascii=False, allow_nan=False, indent=1)
@@ -407,6 +474,21 @@ def build_coach_evaluator_request(evaluator_payload: dict, competency_reference:
 def build_portfolio_evaluator_request(evaluator_payload: dict, competency_reference: list) -> EvaluatorRequest:
     """Requête D1B Portefeuille (J3-F) : prompt commun + PORTFOLIO_RULES."""
     return _request(PORTFOLIO_SYSTEM_PROMPT, evaluator_payload, competency_reference)
+
+
+def build_evaluator_request_v3(evaluator_payload: dict, competency_reference: list) -> EvaluatorRequest:
+    """Requête D1B courante (J4-B3-D), Décrypter et Éducation : mêmes données que V2, prompt V3."""
+    return _request(SYSTEM_PROMPT_V3, evaluator_payload, competency_reference)
+
+
+def build_coach_evaluator_request_v3(evaluator_payload: dict, competency_reference: list) -> EvaluatorRequest:
+    """Requête D1B Coach courante : prompt V3 + COACH_RULES."""
+    return _request(COACH_SYSTEM_PROMPT_V3, evaluator_payload, competency_reference)
+
+
+def build_portfolio_evaluator_request_v3(evaluator_payload: dict, competency_reference: list) -> EvaluatorRequest:
+    """Requête D1B Portefeuille courante : prompt V3 + PORTFOLIO_RULES."""
+    return _request(PORTFOLIO_SYSTEM_PROMPT_V3, evaluator_payload, competency_reference)
 
 
 # --------------------------------------------------------------------------
@@ -686,7 +768,7 @@ def validate_local_evaluation_result_v3(raw, evaluator_payload: dict) -> list:
 
 
 def validate_single_primary_evaluation_result(raw, evaluator_payload: dict) -> list:
-    """Coach (J3-E), Portefeuille (J3-F) : contrat V3, plus « une compétence principale et au plus
+    """Coach (J3-E), Portefeuille (J3-F), puis les quatre surfaces (J4-B3-D) : contrat V3, plus « une compétence principale et au plus
     une secondaire » pour l'événement. Aucune réparation : le serveur ne choisit
     pas quelle observation retirer. EvaluationOutputInvalid sinon. Pure."""
     candidates = validate_local_evaluation_result_v3(raw, evaluator_payload)

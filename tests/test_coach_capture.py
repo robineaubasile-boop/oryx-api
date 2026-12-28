@@ -178,10 +178,10 @@ def test_versions_and_keys_are_the_same_on_both_sides_and_unique_per_surface():
 
 
 def test_coach_uses_the_same_engine_under_its_own_contract():
-    v4, own = rt.CURRENT_V4_BUNDLE, rt.COACH_V1_BUNDLE
-    assert rt._initial_bundle("coach") is own and rt.RUN_VERSIONS is v4.versions
-    assert (own.build_d1d_request, own.validate_d1d) == (v4.build_d1d_request, v4.validate_d1d)
-    changed = {k for k in v4.versions if v4.versions[k] != own.versions[k]}
+    current, own = rt.CURRENT_V5_BUNDLE, rt.COACH_V2_BUNDLE
+    assert rt._initial_bundle("coach") is own and rt.RUN_VERSIONS is current.versions
+    assert (own.build_d1d_request, own.validate_d1d) == (current.build_d1d_request, current.validate_d1d)
+    changed = {k for k in current.versions if current.versions[k] != own.versions[k]}
     # Stades, taxonomie et localisation : ceux du moteur commun.
     assert changed == {"normalization_version", "evaluation_schema_version", "evaluator_version", "prompt_spec_version"}
 
@@ -457,7 +457,7 @@ def test_pg_the_worker_evaluates_a_coach_event_once_under_the_coach_contract(coa
     assert evaluate(Sessions, cutoff, provider) == 2
     runs = env.rows("SELECT execution_status, evaluation_schema_version, normalization_version FROM observation_evaluation_runs")
     assert [tuple(run.values()) for run in map(dict, runs)] == [
-        ("completed", "coach-evaluation-schema-v1", "coach-normalization-v1")] * 2
+        ("completed", "coach-evaluation-schema-v2", "coach-normalization-v1")] * 2
     # Une copie sans crédit ; la demande de décision ne laisse aucune observation, ni pour ni contre.
     (seen,) = env.rows("SELECT support_level, local_stage FROM pedagogical_observations")
     assert (seen["support_level"], seen["local_stage"]) == ("answer_given", "none")

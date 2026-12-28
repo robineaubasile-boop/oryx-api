@@ -112,6 +112,13 @@ Invariants :
     challenge : evaluate_existing_reasoning / stress_test / falsify, s'ils
                 sont alloués, le sont à oryx ou joint (jamais réservés à
                 l'utilisateur : Oryx participe réellement au challenge).
+- Forme de l'aide (help_form, support-policy-3), sous guide seulement : HINT
+  (une piste) ou GUIDED (une méthode), déclarée d'après la demande. Elle ne se
+  déduit plus de la répartition : une méthode peut être due alors que toutes
+  les opérations de la tâche reviennent à l'utilisateur et que la notion,
+  acquise, n'appelle aucun pont. Un indice qui confierait à Oryx une
+  opération de fond (hors ORIENTING_OPERATIONS) se contredit : refusé. Toute
+  autre posture : None.
   Aucune notion de « quantité » d'opération n'est codée : le choix
   sémantique appartient à 6-2C2, le validateur vérifie l'appartenance et
   les règles.
@@ -194,14 +201,15 @@ from core.adaptation_posture import (
 from core.adaptation_task import (
     COGNITIVE_OPERATIONS,
     NO_TASK,
+    ORIENTING_OPERATIONS,
     REQUEST_STATUSES,
     TASK_POLICY_VERSION,
     TASK_SCHEMA_VERSION,
     InteractionTaskProfile,
 )
 
-SUPPORT_PLAN_SCHEMA_VERSION = "interaction-support-plan-v1"
-SUPPORT_POLICY_VERSION = "support-policy-2"
+SUPPORT_PLAN_SCHEMA_VERSION = "interaction-support-plan-v2"
+SUPPORT_POLICY_VERSION = "support-policy-3"
 
 # Un acquis voisin n'est proposé que si ce stade (« application ») fait partie
 # de ses stades sûrs : appartenance exacte, aucune comparaison de stades.
@@ -212,6 +220,11 @@ ORYX = "oryx"
 USER_RESERVED = "user_reserved"
 JOINT = "joint"
 OPERATION_ALLOCATIONS = (ORYX, USER_RESERVED, JOINT)
+
+# SegmentSupportProposal.help_form / SegmentSupportPlan.help_form (posture guide)
+HINT = "hint"
+GUIDED = "guided"
+HELP_FORMS = (HINT, GUIDED)
 
 
 class SupportPlanError(Exception):
@@ -331,6 +344,7 @@ class SegmentSupportProposal:
     relevant_safe_assumptions: tuple[ProposedPedagogicalReference, ...]
     conceptual_bridges: tuple[ProposedPedagogicalReference, ...]
     operation_allocations: tuple[ProposedOperationAllocation, ...]
+    help_form: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -380,6 +394,7 @@ class SegmentSupportPlan:
     relevant_safe_assumptions: tuple[RelevantSafeAssumption, ...]
     conceptual_bridges: tuple[ConceptualBridge, ...]
     operation_allocations: tuple[PlannedOperationAllocation, ...]
+    help_form: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -440,6 +455,7 @@ class SegmentSupportProjection:
     relevant_safe_assumptions: tuple[ProjectedSafeAssumption, ...]
     conceptual_bridges: tuple[ProjectedConceptualBridge, ...]
     operation_allocations: tuple[PlannedOperationAllocation, ...]
+    help_form: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -493,6 +509,20 @@ def _posture_violation(posture: str, allocations: tuple) -> str | None:
                     if allocation.operation in CHALLENGE_TASK_OPERATIONS and allocation.allocation == USER_RESERVED]
         if reserved:
             return f"{CHALLENGE} : {reserved} réservé(s) à l'utilisateur ({ORYX} ou {JOINT} attendu)"
+    return None
+
+
+def _help_form_violation(posture: str, help_form, allocations: tuple) -> str | None:
+    """Règle de SUPPORT_POLICY_VERSION pour la forme de l'aide ; None si respectée."""
+    if posture != GUIDE:
+        return None if help_form is None else f"{posture} : help_form None attendu, reçu {help_form!r}"
+    if type(help_form) is not str or help_form not in HELP_FORMS:
+        return f"{GUIDE} : help_form {help_form!r} hors vocabulaire {list(HELP_FORMS)}"
+    if help_form == HINT:
+        given = [a.operation for a in allocations
+                 if a.allocation != USER_RESERVED and a.operation not in ORIENTING_OPERATIONS]
+        if given:
+            return f"{HINT} : opérations de fond {given} non réservées à l'utilisateur"
     return None
 
 
@@ -804,7 +834,8 @@ def _segment_plan(proposed, segment: SupportSegmentInput, catalogue, path: str) 
         raise _proposal_fail(f"{path}.segment_index", f"{proposed.segment_index!r} au lieu de {segment.segment_index}"
                                                       " (un segment par segment 6-2A, dans l'ordre)")
     allocations = _allocations(proposed.operation_allocations, segment, f"{path}.operation_allocations")
-    violation = _posture_violation(segment.posture, allocations)
+    violation = (_posture_violation(segment.posture, allocations)
+                 or _help_form_violation(segment.posture, proposed.help_form, allocations))
     if violation:
         raise _proposal_fail(path, violation)
     return SegmentSupportPlan(
@@ -815,6 +846,7 @@ def _segment_plan(proposed, segment: SupportSegmentInput, catalogue, path: str) 
                                                     f"{path}.relevant_safe_assumptions"),
         conceptual_bridges=_bridges(proposed.conceptual_bridges, catalogue, f"{path}.conceptual_bridges"),
         operation_allocations=allocations,
+        help_form=proposed.help_form,
     )
 
 
@@ -943,7 +975,8 @@ def _check_plan_segment(segment, index: int, catalogue: RestrictedSupportCatalog
             or any(type(a.allocation) is not str or a.allocation not in OPERATION_ALLOCATIONS for a in allocations)
             or operations != [o for o in COGNITIVE_OPERATIONS if o in operations]):
         raise _content_fail(f"{path}.operation_allocations", "vocabulaire, unicité ou ordre canonique violé")
-    violation = _posture_violation(segment.posture, allocations)
+    violation = (_posture_violation(segment.posture, allocations)
+                 or _help_form_violation(segment.posture, segment.help_form, allocations))
     if violation:
         raise _content_fail(path, violation)
 
@@ -1095,5 +1128,6 @@ def project_support_plan(
                 capabilities=tuple(capability(i) for i in bridge.capability_definition_ids),
             ) for bridge in segment.conceptual_bridges),
             operation_allocations=segment.operation_allocations,
+            help_form=segment.help_form,
         ) for segment in plan.segments),
     )

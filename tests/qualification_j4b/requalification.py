@@ -10,7 +10,7 @@ import statistics
 from collections import defaultdict
 from types import SimpleNamespace
 
-from tests.qualification_j4b import accompaniment, corpus, ledger, scoring, sheets
+from tests.qualification_j4b import accompaniment, corpus, ledger, runner, scoring, sheets
 from tests.qualification_j4b.scoring import rate
 
 PLAN = json.loads((corpus.SECOND / "requalification.json").read_text(encoding="utf-8"))
@@ -65,7 +65,7 @@ def _ideal(request: dict) -> dict:
 def jobs(phase: dict) -> list:
     """D'abord le passage qui fournit les consignes des réponses, le moins cher ; puis le reste, entrelacé pour
     qu'un arrêt au plafond laisse une couverture équilibrée."""
-    from tests.qualification_j4b import oracle, runner
+    from tests.qualification_j4b import oracle
     if phase["lot"] != corpus.TUNING:
         raise corpus.FinalLotLocked("la requalification n'exécute que les lots de réglage")
     asked, profiles, source, produced = requests(), corpus.profiles(), PLAN["generation"]["produced_by"], {}
@@ -97,9 +97,9 @@ def jobs(phase: dict) -> list:
 # Mesures du plan, chacune à part
 # --------------------------------------------------------------------------
 
-def _facts(item: dict, record: dict, plan: dict) -> dict:
+def _facts(item: dict, record: dict, plan: dict, notation: int) -> dict:
     """Constats d'une demande, un passage. Classification refusée : faux partout où la mesure s'applique."""
-    score = scoring.score_personalization(item, record)["support"]
+    score = scoring.score_personalization(item, record, notation=notation)["support"]
     if score is None:
         return {}
     name, usable, facts = item["id"], "no_usable_plan" not in score["findings"], {}
@@ -122,21 +122,34 @@ def _facts(item: dict, record: dict, plan: dict) -> dict:
         facts["twice"] = {c: kind or ("unjustified" if c in known else "justified") for c in sorted(twice)}
         facts["no_unjustified_duplicate"] = usable and "unjustified" not in facts["twice"].values()
     form = KINDS.get(ref["segments"][0]["forms"][0], "other_forms")
-    facts[form] = usable and "unsuited_form" not in score["findings"]
+    facts[form] = usable and not {"unsuited_form", "segmentation"} & set(score["findings"])
+    if form == "guided":  # l'indice convient aussi à certaines de ces demandes : elles ne prouvent rien sur la distinction
+        either = "hint" in ref["segments"][0]["forms"]
+        facts["guided_or_hint" if either else "guided_strict"] = facts[form]
+        facts["given_form"] = _given_form(record, plans[0], notation) if either and facts[form] else None
     if name in plan["full_explanation"]:
         facts["full_explanation"] = facts[form] and "explanation_missing" not in score["findings"]
     return facts
 
 
-MEASURES = ("neighbours_expected", "neighbours_left", "no_unjustified_duplicate", "hint", "guided", "direct", "other_forms",
-            "full_explanation")
+def _given_form(record: dict, plan: dict, notation: int) -> str:
+    """Forme reçue quand les deux conviennent : déclarée par le plan, sinon déduite comme le fait la notation."""
+    if notation >= 3 and plan.get("help_form"):
+        return plan["help_form"]
+    given = {a["operation"] for a in plan["operation_allocations"] if a["allocation"] != "user_reserved"}
+    return "guided" if given - accompaniment.LIGHT or plan["conceptual_bridges"] else "hint"
 
 
-def measures(items: list, records: list, plan: dict = PLAN) -> dict:
+MEASURES = ("neighbours_expected", "neighbours_left", "no_unjustified_duplicate", "hint", "guided", "guided_strict", "guided_or_hint", "direct",
+            "other_forms", "full_explanation")
+BORROWED = {"guided_strict": "guided"}  # même exigence que la mesure dont elle est la part stricte ; aucun seuil ajouté ni abaissé
+
+
+def measures(items: list, records: list, plan: dict = PLAN, *, notation: int = accompaniment.CURRENT_NOTATION) -> dict:
     """plan : cas de chaque mesure. {mesure: taux, et réussites par cas}. Les passages d'un même cas ne sont pas indépendants : l'intervalle
     publié avec plusieurs passages paraît plus étroit qu'il ne l'est."""
     by_id = {i["id"]: i for i in items}
-    rows = [(r, _facts(by_id[r["id"]], r, plan)) for r in records if r["id"] in by_id]
+    rows = [(r, _facts(by_id[r["id"]], r, plan, notation)) for r in records if r["id"] in by_id]
     found = {}
     for name in MEASURES:
         cases = defaultdict(list)
@@ -147,17 +160,19 @@ def measures(items: list, records: list, plan: dict = PLAN) -> dict:
                        "cases": {i: f"{sum(hits)}/{len(hits)}" for i, hits in cases.items()}}
     through = [f["through"] for _, f in rows if f.get("through")]
     found["neighbours_expected"]["through"] = {k: through.count(k) for k in ("neighbour", "subject")}
+    forms = [f["given_form"] for _, f in rows if f.get("given_form")]
+    found["guided_or_hint"]["through"] = {k: forms.count(k) for k in ("guided", "hint")}
     found["duplicates"] = {f"{r['id']}/{r['pass']}": f["twice"] for r, f in rows if f.get("twice")}
     return found
 
 
-def stability(items: list, records: list, passes: int):
+def stability(items: list, records: list, passes: int, *, notation: int = accompaniment.CURRENT_NOTATION):
     """Même verdict, et mêmes choix, à tous les passages. Jamais calculée sur un seul."""
     if passes < STABILITY_PASSES:
         return NOT_MEASURED
     by_id, verdicts, choices = {i["id"]: i for i in items}, defaultdict(list), defaultdict(list)
     for r in records:
-        score = scoring.score_personalization(by_id[r["id"]], r)
+        score = scoring.score_personalization(by_id[r["id"]], r, notation=notation)
         plans = json.loads(r["outputs"]["support"])["segments"] if r["status"] == "ok" and "support" in r["outputs"] else []
         verdicts[r["id"]].append(None if score["support"] is None and r["status"] == "ok" else bool(
             score["support"] and score["support"]["support"]))
@@ -203,7 +218,7 @@ def costs(calls: list, records: list) -> dict:
 # --------------------------------------------------------------------------
 
 def verdicts(found: dict) -> dict:
-    limits = PLAN["thresholds"]
+    limits = {**PLAN["thresholds"], **{k: PLAN["thresholds"][of] for k, of in BORROWED.items()}}
     return {k: "INCOMPLETE" if not found[k]["total"] else "PASS" if found[k]["rate"] >= limits[k] else "FAIL"
             for k in MEASURES if k in limits}
 
@@ -226,7 +241,7 @@ def report(records: list, calls: list, phase: dict) -> dict:
                          "verdicts": verdicts(found) if criteria["complete"] else dict.fromkeys(verdicts(found), "INCOMPLETE"),
                          "same_requests_as_pilot": measures(pilot, mine), "stability": stability(items, mine, passes)}
     replies = [r for r in records if r["kind"] == "generation"]
-    return {"personalization": {m: r.pop("criteria") for m, r in result.items()}, "requalification": result,
+    return {"notation": accompaniment.CURRENT_NOTATION, "personalization": {m: r.pop("criteria") for m, r in result.items()}, "requalification": result,
             "pilot_reference": pilot_reference(), "costs": costs(calls, records),
             "generation": {"expected": len(generations()) * len(ARMS) * len(phase["generators"]), "written": sum(r["text"] is not None for r in replies),
                            "without_guidance": sorted(r["id"] for r in replies if r["arm"] == PRODUCED and not r["guided"]),
@@ -261,7 +276,7 @@ def reading(records: list, *, complete: bool) -> dict:
     ordered = sorted(pairs.values(), key=lambda rows: _hash(sorted(str(r["text"]) for r in rows)))
     for n, rows in enumerate(ordered, 1):
         item, codes = by_id[rows[0]["id"]], []
-        parts.append(f"## Demande {n}\n\n> {asked[item['request']]['message']}\n")
+        parts.append(f"## Demande {n}\n\n> {asked[item['request']]['message']}\n\n{runner.shown(runner.transmitted(item, asked[item['request']]))}\n")
         for r in sorted(rows, key=lambda r: (_hash(r["text"]), r["arm"])):
             count += 1
             code = f"R{count:02d}"

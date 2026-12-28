@@ -197,12 +197,13 @@ def test_versions_and_keys_are_the_same_on_both_sides():
 
 
 def test_education_uses_the_same_engine_under_its_own_versions():
-    v4, edu = rt.CURRENT_V4_BUNDLE, rt.EDUCATION_V1_BUNDLE
+    current, edu = rt.CURRENT_V5_BUNDLE, rt.EDUCATION_V2_BUNDLE
     assert (edu.build_d1b_request, edu.validate_d1b, edu.build_d1d_request, edu.validate_d1d) == \
-        (v4.build_d1b_request, v4.validate_d1b, v4.build_d1d_request, v4.validate_d1d)
-    assert {k for k in v4.versions if v4.versions[k] != edu.versions[k]} == {"normalization_version"}
-    assert rt._initial_bundle("decryptage") is v4 and rt._initial_bundle("education") is edu
-    assert rt.RUN_VERSIONS is v4.versions
+        (current.build_d1b_request, current.validate_d1b, current.build_d1d_request, current.validate_d1d)
+    assert {k for k in current.versions if current.versions[k] != edu.versions[k]} == {
+        "normalization_version", "evaluation_schema_version", "evaluator_version"}
+    assert rt._initial_bundle("decryptage") is current and rt._initial_bundle("education") is edu
+    assert rt.RUN_VERSIONS is current.versions
 
 
 # --------------------------------------------------------------------------

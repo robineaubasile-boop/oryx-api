@@ -127,7 +127,7 @@ def _profile(*segments, status=TASK_REQUESTED):
 # --------------------------------------------------------------------------
 
 def test_frozen_prompt_version():
-    assert TASK_CLASSIFIER_PROMPT_VERSION == "task-classifier-prompt-1"
+    assert TASK_CLASSIFIER_PROMPT_VERSION == "task-classifier-prompt-2"
 
 
 def test_errors_are_a_small_explicit_hierarchy_under_task_error():
@@ -248,7 +248,7 @@ def _example_input(example):
 
 
 def test_every_example_output_of_the_prompt_is_valid_for_6_2a1():
-    assert len(atc._EXAMPLES) == 12
+    assert len(atc._EXAMPLES) == 14
     for example in atc._EXAMPLES:
         _, _, status, segments, _ = example
         profile = classify_interaction_task(_example_input(example),

@@ -71,7 +71,9 @@ def test_the_bench_reads_the_sealed_corpus_with_the_validated_candidates_and_no_
     assert (len(READY[0]), len(READY[1]), len(lot.replies()), len(lot.draft()["journeys"])) == (40, 50, 24, 4)
     assert (A["evaluators"], A["classifiers"], A["generators"], B["evaluators"]) == ([SONNET], [HAIKU], [SONNET], [SONNET])
     assert (A["ceiling_usd"], B["ceiling_usd"], CONFIG["final_ceiling_usd"], A["max_calls"], B["max_calls"]) == (8.5, 1.5, 10, 745, 55)
-    assert corpus.fingerprints()["pipeline"] == "7b1ab8932d0bb839d72e587aa5ddd156fca0fbbdd41941f2627132522ab8369f"
+    # Pipeline scellé et mesuré par la campagne 1A-1 : corrigé depuis (J4-B3-D), donc plus jamais qualifié par ses résultats.
+    assert lot.seal()["contexte_au_scellement"]["pipeline"] == gate.local_markers()["finale-1A-1"]["fingerprints"]["pipeline"] == (
+        "7b1ab8932d0bb839d72e587aa5ddd156fca0fbbdd41941f2627132522ab8369f") != corpus.fingerprints()["pipeline"]
     for change in (lambda c: c["phases"]["1A"].update(classifiers=[HAIKU, SONNET]), lambda c: c["phases"]["1B"].update(evaluators=["claude-opus-5-5"]),
                    lambda c: c["phases"]["1B"].update(ceiling_usd=2), lambda c: c.update(final_ceiling_usd=12)):
         config = copy.deepcopy(CONFIG)
