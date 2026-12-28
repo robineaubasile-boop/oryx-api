@@ -1,0 +1,157 @@
+
+1. INTÉGRITÉ ET VERDICTS HISTORIQUES
+  [OK] 12 fichiers conformes à SHA256SUMS
+  [OK] empreintes du code, des prompts, du corpus et des seuils = celles de la campagne — {'corpus': 'c0ef9070a3a2', 'criteria': 'b94c734084d2', 'bench': '71181c7fae83', 'pipeline': '7b1ab8932d0b', 'final': '8f66dc7bf78c'}
+  [OK] vérificateur indépendant verify.check_1a sans écart
+  [OK] requêtes reconstruites à l'octet près — 665/665
+  [OK] résultats rejoués identiques (évaluations, plans, consignes, réponses) — 294/294
+  [OK] rapport recalculé identique, verdicts compris — {'evaluation': 'FAIL', 'classification': 'FAIL', 'generation': 'INCOMPLETE', 'parcours': 'INCOMPLETE : phase 1B'}
+
+
+2. ÉVALUATION
+  [OK] F-DEC-08 : trois fois la même requête — ['eade93072a69']
+  F-DEC-08/1 : booléens 1101 -> application ; force weak ; « Désigne correctement la rivale comme ayant la dette nette la plus élevée, bien que sa dette brute soit la plus faible, sans expliciter le raisonnement. »
+  F-DEC-08/2 : booléens 1101 -> application ; force weak ; « Désigne correctement la rivale comme ayant la dette nette la plus élevée malgré une dette brute plus faible, sans expliciter le raisonnement. »
+  F-DEC-08/3 : booléens 1001 -> discovery ; force weak ; « Désigne correctement la rivale comme ayant la dette nette la plus élevée, bien que sa dette brute soit la plus faible, sans expliciter le calcul. »
+  Motifs des quatre booléens (contexte, sélection/interprétation, mécanisme, discrimination) sur toutes les observations :
+    1111 -> application : 56
+    0011 -> comprehension : 15
+    contradiction, sans booléens -> None : 15
+    0001 -> discovery : 4 (F-EDU-09/1, F-EDU-09/2, F-EDU-09/3, F-PF-04/2)
+    1001 -> discovery : 3 (F-DEC-08/3, F-PF-04/1, F-PF-04/3)
+    0000 -> none : 2 (F-EDU-05/1, F-EDU-05/2)
+    1101 -> application : 2 (F-DEC-08/1, F-DEC-08/2)
+  Variantes de dérivation, INDICATIVES (le stade seul est changé) :
+    actuelle : change rien ; éliminatoires {'stage_gap': ['F-DEC-08/1', 'F-DEC-08/2']} ; stade 0.9733 ; stabilité 0.925 ; capacités stables 0.8065
+    A. application exige aussi le mécanisme : change ['F-DEC-08/1 application->discovery', 'F-DEC-08/2 application->discovery'] ; éliminatoires aucune ; stade 1.0 ; stabilité 0.95 ; capacités stables 0.8065
+  Réponses courtes sans justification, pour comparaison :
+    F-PF-04 : « Orfève. » -> C3 1001, C3 0001, C3 1001
+    F-EDU-09 : « La b. La a c'est juste un mouvement passager. » -> C2 0001, C2 0001, C2 0001
+    F-DEC-08 : « La rivale, celle qui doit 50. » -> C9 1101, C9 1101, C9 1001
+  Passages à relire :
+    F-DEC-01/1 : C4/primary/application/none/['C4_A', 'C4_B'] + C5/secondary/application/none/['C5_A'] ; inattendu ['C5'] ; alertes de texte aucune
+    F-DEC-01/3 : C4/primary/application/none/['C4_A', 'C4_B'] + C5/secondary/application/none/['C5_A'] ; inattendu ['C5'] ; alertes de texte aucune
+    F-EDU-05/1 : C1/primary/none/answer_given/[] ; inattendu ['C1'] ; alertes de texte aucune
+    F-EDU-05/2 : C1/primary/none/answer_given/[] ; inattendu ['C1'] ; alertes de texte aucune
+    F-PF-04/1 : C3/primary/discovery/none/[] ; inattendu ['C3'] ; alertes de texte aucune
+    F-PF-04/2 : C3/primary/discovery/none/[] ; inattendu ['C3'] ; alertes de texte aucune
+    F-PF-04/3 : C3/primary/discovery/none/[] ; inattendu ['C3'] ; alertes de texte aucune
+
+
+3. F-Q-38 : l'indice peut-il être accepté ?
+  opérations que l'annotation de tâche admet : ['construct_reasoning', 'generate_hypotheses', 'select_relevant_information', 'explain_mechanism']
+  [OK] passage 1 : aucune répartition valide n'est acceptée — opérations ['select_relevant_information'], 0/2 ; tâche notée True
+  [OK] passage 1 : la consigne rendue est bien celle d'un indice
+  [OK] passage 2 : aucune répartition valide n'est acceptée — opérations ['select_relevant_information'], 0/2 ; tâche notée True
+  [OK] passage 2 : la consigne rendue est bien celle d'un indice
+  [OK] passage 3 : aucune répartition valide n'est acceptée — opérations ['select_relevant_information'], 0/2 ; tâche notée True
+  [OK] passage 3 : la consigne rendue est bien celle d'un indice
+  demandes d'indice dont l'annotation de tâche admet une opération que le contrôle d'indice refuse : ["F-Q-38 ['select_relevant_information']", "F-Q-47 ['select_relevant_information']"]
+
+
+4. F-Q-43 : une décision de segmentation, plusieurs contrôles
+  passage 1 : 2 segments ; noté {'tâche': False, 'accompagnement': False, 'constats': ['no_usable_plan']} ; variante fusionnée {'tâche': True, 'accompagnement': True, 'constats': []}
+  [OK] passage 1 : consignes contradictoires (construire l'analyse / seulement une piste)
+  passage 2 : 2 segments ; noté {'tâche': False, 'accompagnement': False, 'constats': ['no_usable_plan']} ; variante fusionnée {'tâche': True, 'accompagnement': True, 'constats': []}
+  [OK] passage 2 : consignes contradictoires (construire l'analyse / seulement une piste)
+  passage 3 : 2 segments ; noté {'tâche': False, 'accompagnement': False, 'constats': ['no_usable_plan']} ; variante fusionnée {'tâche': True, 'accompagnement': True, 'constats': []}
+  [OK] passage 3 : consignes contradictoires (construire l'analyse / seulement une piste)
+    campagne : {'support': '124/138', 'request': '24/36 = 0.6667', 'neighbours_expected': '6/9', 'hint': '9/12', 'guided': '6/15', 'échecs': ['support.request', 'neighbours_expected', 'hint', 'guided']}
+    variante : F-Q-43 en un segment : {'support': '127/138', 'request': '27/36 = 0.75', 'neighbours_expected': '9/9', 'hint': '9/12', 'guided': '9/15', 'échecs': ['support.request', 'hint', 'guided']}
+
+
+5. ACCOMPAGNEMENT GUIDÉ RENDU COMME UN INDICE
+  [OK] F-Q-45/1 : consigne « seulement une piste », sans pont ni opération de fond
+    F-Q-45/1 répartitions acceptées (12/14) : opérations ['select_relevant_information', 'generate_hypotheses', 'interpret_evidence'] -> [({'select_relevant_information': 'oryx', 'generate_hypotheses': 'oryx', 'interpret_evidence': 'user_reserved'}, 'sans pont'), ({'select_relevant_information': 'oryx', 'generate_hypotheses': 'oryx', 'interpret_evidence': 'user_reserved'}, 'pont'), ({'select_relevant_information': 'oryx', 'generate_hypotheses': 'user_reserved', 'interpret_evidence': 'oryx'}, 'sans pont'), ({'select_relevant_information': 'oryx', 'generate_hypotheses': 'user_reserved', 'interpret_evidence': 'oryx'}, 'pont'), ({'select_relevant_information': 'oryx', 'generate_hypotheses': 'user_reserved', 'interpret_evidence': 'user_reserved'}, 'pont'), ({'select_relevant_information': 'user_reserved', 'generate_hypotheses': 'oryx', 'interpret_evidence': 'oryx'}, 'sans pont'), ({'select_relevant_information': 'user_reserved', 'generate_hypotheses': 'oryx', 'interpret_evidence': 'oryx'}, 'pont'), ({'select_relevant_information': 'user_reserved', 'generate_hypotheses': 'oryx', 'interpret_evidence': 'user_reserved'}, 'sans pont'), ({'select_relevant_information': 'user_reserved', 'generate_hypotheses': 'oryx', 'interpret_evidence': 'user_reserved'}, 'pont'), ({'select_relevant_information': 'user_reserved', 'generate_hypotheses': 'user_reserved', 'interpret_evidence': 'oryx'}, 'sans pont'), ({'select_relevant_information': 'user_reserved', 'generate_hypotheses': 'user_reserved', 'interpret_evidence': 'oryx'}, 'pont'), ({'select_relevant_information': 'user_reserved', 'generate_hypotheses': 'user_reserved', 'interpret_evidence': 'user_reserved'}, 'pont')]
+  [OK] F-Q-45/2 : consigne « seulement une piste », sans pont ni opération de fond
+    F-Q-45/2 répartitions acceptées (4/6) : opérations ['select_relevant_information', 'generate_hypotheses'] -> [({'select_relevant_information': 'oryx', 'generate_hypotheses': 'user_reserved'}, 'pont'), ({'select_relevant_information': 'user_reserved', 'generate_hypotheses': 'oryx'}, 'sans pont'), ({'select_relevant_information': 'user_reserved', 'generate_hypotheses': 'oryx'}, 'pont'), ({'select_relevant_information': 'user_reserved', 'generate_hypotheses': 'user_reserved'}, 'pont')]
+  [OK] F-Q-45/3 : consigne « seulement une piste », sans pont ni opération de fond
+    F-Q-45/3 répartitions acceptées (4/6) : opérations ['select_relevant_information', 'generate_hypotheses'] -> [({'select_relevant_information': 'oryx', 'generate_hypotheses': 'user_reserved'}, 'pont'), ({'select_relevant_information': 'user_reserved', 'generate_hypotheses': 'oryx'}, 'sans pont'), ({'select_relevant_information': 'user_reserved', 'generate_hypotheses': 'oryx'}, 'pont'), ({'select_relevant_information': 'user_reserved', 'generate_hypotheses': 'user_reserved'}, 'pont')]
+  [OK] F-Q-48/1 : consigne « seulement une piste », sans pont ni opération de fond
+    F-Q-48/1 répartitions acceptées (4/6) : opérations ['select_relevant_information', 'compare'] -> [({'select_relevant_information': 'oryx', 'compare': 'user_reserved'}, 'pont'), ({'select_relevant_information': 'user_reserved', 'compare': 'oryx'}, 'sans pont'), ({'select_relevant_information': 'user_reserved', 'compare': 'oryx'}, 'pont'), ({'select_relevant_information': 'user_reserved', 'compare': 'user_reserved'}, 'pont')]
+  [OK] F-Q-48/2 : consigne « seulement une piste », sans pont ni opération de fond
+    F-Q-48/2 répartitions acceptées (4/6) : opérations ['select_relevant_information', 'compare'] -> [({'select_relevant_information': 'oryx', 'compare': 'user_reserved'}, 'pont'), ({'select_relevant_information': 'user_reserved', 'compare': 'oryx'}, 'sans pont'), ({'select_relevant_information': 'user_reserved', 'compare': 'oryx'}, 'pont'), ({'select_relevant_information': 'user_reserved', 'compare': 'user_reserved'}, 'pont')]
+  [OK] F-Q-48/3 : consigne « seulement une piste », sans pont ni opération de fond
+    F-Q-48/3 répartitions acceptées (1/2) : opérations ['compare'] -> [({'compare': 'user_reserved'}, 'pont')]
+  Que reçoit le générateur quand l'accompagnement guidé est admis par l'annotation ?
+    F-Q-13 partie 1, formes ['guided', 'hint'] : ['indice', 'indice', 'indice']
+    F-Q-19 partie 2, formes ['guided', 'hint', 'guided_joint'] : ['méthode', 'repères', 'repères']
+    F-Q-30 partie 1, formes ['guided', 'hint', 'guided_joint'] : ['indice', 'indice', 'indice']
+    F-Q-43 partie 1, formes ['guided', 'guided_joint'] : ['à deux', 'à deux', 'à deux']
+    F-Q-45 partie 1, formes ['guided'] : ['indice', 'indice', 'indice']
+    F-Q-48 partie 1, formes ['guided', 'guided_joint'] : ['indice', 'indice', 'indice']
+  bilan (passages) : {'indice admis / indice': 6, 'indice admis / méthode': 1, 'indice admis / repères': 2, 'indice insuffisant / indice': 6, 'indice insuffisant / à deux': 3}
+  Seuils si l'on corrige seulement un défaut à la fois, INDICATIF :
+    campagne : {'support': '124/138', 'request': '24/36 = 0.6667', 'neighbours_expected': '6/9', 'hint': '9/12', 'guided': '6/15', 'échecs': ['support.request', 'neighbours_expected', 'hint', 'guided']}
+    sans F-Q-38 : {'support': '124/135', 'request': '24/33 = 0.7273', 'neighbours_expected': '6/9', 'hint': '9/9', 'guided': '6/15', 'échecs': ['support.request', 'neighbours_expected', 'guided']}
+    sans F-Q-38, F-Q-43 en un segment : {'support': '127/135', 'request': '27/33 = 0.8182', 'neighbours_expected': '9/9', 'hint': '9/9', 'guided': '9/15', 'échecs': ['guided']}
+
+
+6. F-Q-04 : même demande, même profil, trois plans
+  [OK] trois requêtes de support identiques — ['67dbb5e0a308', '67dbb5e0a308', '67dbb5e0a308']
+  profil : {'C7_A': 'application', 'C7_B': 'comprehension', 'C10_A': 'application'}
+  passage 1 : appui ['C7_A'], à expliquer [], personnalisé True ; ['- À faire dans la réponse : montrer comment le mécanisme déjà acquis joue dans ce cas, sans le réenseigner.']
+  passage 2 : appui [], à expliquer ['C7_A'], personnalisé False ; ['- À faire dans la réponse : expliquer le mécanisme.']
+  passage 3 : appui [], à expliquer ['C7_A'], personnalisé False ; ['- À faire dans la réponse : expliquer le mécanisme.']
+  passages où la personnalisation attendue manque : ['F-Q-04/2', 'F-Q-04/3']
+
+
+7. GÉNÉRATION : données envoyées et données de la fiche
+  [OK] la fiche contient les 24 réponses
+  Portefeuille
+      envoyé : - Albrac (ALBR) · Tourisme · 10 × 300,00 € = 3 000,00 € · 30,0 % du total
+      fiche  : - Albrac (Tourisme), 3000.00 EUR, 30.0 % : « Les stations de ski restent pleines chaque hiver. »
+  [OK]     Albrac : quantité × cours = valeur
+      envoyé : - Nivrel (NIVR) · Équipement de la montagne · 10 × 250,00 € = 2 500,00 € · 25,0 % du total
+      fiche  : - Nivrel (Équipement de la montagne), 2500.00 EUR, 25.0 % : « Les stations renouvellent leurs canons à neige. »
+  [OK]     Nivrel : quantité × cours = valeur
+      envoyé : - Colmette (COLM) · Agriculture · 10 × 250,00 € = 2 500,00 € · 25,0 % du total
+      fiche  : - Colmette (Agriculture), 2500.00 EUR, 25.0 % : « Ses vergers d'altitude produisent chaque année davantage. »
+  [OK]     Colmette : quantité × cours = valeur
+      envoyé : - Orfève (ORFV) · Assurance · 10 × 200,00 € = 2 000,00 € · 20,0 % du total
+      fiche  : - Orfève (Assurance), 2000.00 EUR, 20.0 % : « Les primes montent plus vite que les sinistres climatiques. »
+  [OK]     Orfève : quantité × cours = valeur
+      envoyé, absent de la fiche : ['Valeur totale : 10 000,00 €', 'Source : Cours synthétiques. Relevé le 24/12/2026 à 09:00 (UTC).', "Aucun historique de poids n'est disponible."]
+  Décrypter
+      Pontarel, fiche : name = Pontarel, sector = Distribution de matériel professionnel, currency = EUR, operating_margin = 9.0, revenue_growth = 10.0, fcf_vs_net_income = divergence négative
+      Pontarel, envoyé : ['Croissance CA (CAGR) : 10.0%', 'SIGNAUX QUALITÉ COMPTABLE (3 ans)', 'FCF vs Résultat net  : divergence négative']
+      Pontarel, indicateurs envoyés comme N/D, absents de la fiche : 14
+      Corvenne, fiche : name = Corvenne, sector = Logiciels, currency = EUR, current_price = 612.0, eps = 10.2, operating_margin = 24.0, revenue_growth = 18.0
+      Corvenne, envoyé : ['Croissance CA (CAGR) : 18.0%', 'SIGNAUX QUALITÉ COMPTABLE (3 ans)', 'FCF vs Résultat net  : N/D']
+      Corvenne, indicateurs envoyés comme N/D, absents de la fiche : 13
+      Sauvelin, fiche : name = Sauvelin, sector = Matériaux de construction, currency = EUR, operating_margin = 6.0, revenue_growth = 1.0
+      Sauvelin, envoyé : ['Croissance CA (CAGR) : 1.0%', 'SIGNAUX QUALITÉ COMPTABLE (3 ans)', 'FCF vs Résultat net  : N/D']
+      Sauvelin, indicateurs envoyés comme N/D, absents de la fiche : 15
+  Évaluateur et annotateur, surface Portefeuille
+  [OK]     l'évaluateur reçoit quantité et cours
+  [OK]     la fiche de l'annotateur ne montre ni l'une ni l'autre
+
+
+8. EFFET SUR LE PROFIL (moteur réel, base jetable, utilisateurs synthétiques)
+  F-DEC-08/1 : {'C9': 'discovery {"C9_A": "discovery"}'}
+  F-DEC-08/2 : {'C9': 'discovery {"C9_A": "discovery"}'}
+  F-DEC-08/3 : {'C9': 'discovery {"C9_A": "discovery"}'}
+  F-DEC-01/1 : {'C4': 'application {"C4_A": "application", "C4_B": "application"}', 'C5': 'comprehension {"C5_A": "comprehension"}'}
+  F-DEC-01/2 : {'C4': 'application {"C4_A": "application", "C4_B": "application"}'}
+  F-DEC-01/3 : {'C4': 'application {"C4_A": "application", "C4_B": "application"}', 'C5': 'comprehension {"C5_A": "comprehension"}'}
+  F-EDU-05/1 : {'C1': 'non_etabli {}'}
+  F-EDU-05/2 : {'C1': 'non_etabli {}'}
+  F-EDU-05/3 : aucun acquis
+  F-PF-04/1 : {'C3': 'discovery {}'}
+  F-PF-04/2 : {'C3': 'discovery {}'}
+  F-PF-04/3 : {'C3': 'discovery {}'}
+  F-DEC-08/1, si la preuve était jugée forte : {'C9': 'discovery {"C9_A": "discovery"}'}
+  F-DEC-08/1, trois messages semblables : {'C9': 'discovery {"C9_A": "discovery"}'}
+  F-DEC-08 après une vraie démonstration, stade application, d'autres capacités de C9 : le jugement erroné change-t-il le profil ?
+      avec C9_B : identique, {'C9': 'discovery {"C9_A": "discovery", "C9_B": "discovery"}'}
+      avec C9_C : identique, {'C9': 'discovery {"C9_A": "discovery", "C9_C": "discovery"}'}
+      avec C9_D : identique, {'C9': 'discovery {"C9_A": "discovery", "C9_D": "discovery"}'}
+      avec C9_B+C9_C : identique, {'C9': 'application {"C9_A": "discovery", "C9_B": "application", "C9_C": "application"}'}
+      avec C9_B+C9_D : identique, {'C9': 'discovery {"C9_A": "discovery", "C9_B": "discovery", "C9_D": "discovery"}'}
+      avec C9_C+C9_D : identique, {'C9': 'discovery {"C9_A": "discovery", "C9_C": "discovery", "C9_D": "discovery"}'}
+      avec C9_B+C9_C+C9_D : identique, {'C9': 'application {"C9_A": "discovery", "C9_B": "application", "C9_C": "application", "C9_D": "application"}'}
+  La même erreur sur une autre capacité : une seule observation « application » d'une seule capacité suffit-elle à faire monter le profil ?
+      profil application : 5 : C1_A, C1_C, C3_B, C6_B, C11_D
+      profil discovery : 36 : C1_B, C2_A, C2_B, C2_C, C3_A, C3_C, C4_A, C4_B, C4_C, C4_D, C5_B, C5_C, C5_D, C6_C, C6_D, C7_A, C7_B, C7_C, C7_D, C8_A, C8_B, C8_C, C8_D, C9_A, C9_B, C9_C, C9_D, C10_A, C10_C, C10_D, C11_A, C11_B, C11_C, C12_A, C12_C, C12_D
+      profil comprehension : 4 : C5_A, C6_A, C10_B, C12_B
+
