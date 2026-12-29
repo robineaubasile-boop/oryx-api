@@ -1,0 +1,15 @@
+{
+ "schema": "j4b-campaign-1",
+ "campaign_id": "cible-1",
+ "phase": "cible",
+ "cap_usd": 3.5,
+ "nonce": "c16758e5cdcf4345828fb5cdad884ad1",
+ "fingerprints": {
+  "corpus": "c0ef9070a3a21e8408bbbc5ea51950c54861f411fff1595daa77e8f413854f92",
+  "criteria": "b94c734084d2fb529fdb348c155df9b89e899347d8aa73593ae98736be8cbb71",
+  "bench": "f1d2a43ee0c15495bfeba52ffb0c6d53d047706776f1eb9970835bb6c84d659d",
+  "pipeline": "ce2897a1f0c26a67329548c0c03587e9b889c13ed4982813913b44d8d63ed7c8",
+  "cible": "128d732ae7719a3d519cfa10e6a366818dba92ed0370da6becc296aad6f54ed8",
+  "final": "8f66dc7bf78c6cf982921babc05b0594884c935c068f7a0325c1b1165e4ed70d"
+ }
+}
