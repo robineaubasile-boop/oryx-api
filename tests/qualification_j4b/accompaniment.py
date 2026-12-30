@@ -17,10 +17,15 @@ les opérations mais fait expliquer la notion cherchée (pont) n'est plus reconn
   - un segment qui ne porte que des opérations de repérage peut être un indice, elles sont alors ce que la personne garde ;
   - la forme déclarée par le plan (help_form), que le rendu suit, fait foi ; un plan antérieur, qui n'en a pas, garde la règle 2 ;
   - un découpage différent de l'attendu est UNE erreur (request, et la tâche) : les appuis et les ponts restent jugés pour eux-mêmes.
+4 (J4-B3-F) : une opération que l'utilisateur demande nommément à Oryx (operations_demandees.json) doit lui revenir, seul ou avec
+l'utilisateur. La forme « joint » s'en désintéressait : partager l'interprétation et refuser la conclusion demandée était accepté.
 """
+import json
+
 from tests.qualification_j4b import corpus
 
-PILOT_NOTATION, REQUALIFICATION_NOTATION, CURRENT_NOTATION = 1, 2, 3
+PILOT_NOTATION, REQUALIFICATION_NOTATION, TARGETED_NOTATION, CURRENT_NOTATION = 1, 2, 3, 4
+REQUESTED = corpus.HERE / "operations_demandees.json"
 FORMS = ("direct", "hint", "guided", "guided_joint", "joint", "challenge")
 RESERVING = {"hint", "guided", "guided_joint", "joint"}
 LIGHT = {"retrieve_or_define", "select_relevant_information"}  # n'apportent pas la réponse
@@ -81,6 +86,22 @@ def form_matches(form: str, answer: set, segment: dict, plan: dict, acquired: se
     return stance == "co_reason" and reserved
 
 
+def requested(item: dict) -> list:
+    """Opérations demandées nommément à Oryx, partie par partie ; [] si l'annotation n'en porte aucune."""
+    found = {i["message"]: i["segments"] for i in json.loads(REQUESTED.read_text(encoding="utf-8"))["items"]}
+    return [set(s["operations"]) for s in found.get(item["message"], ())]
+
+
+def withheld(asked: list, segments: list, plans: list) -> bool:
+    """Une opération demandée à Oryx est-elle absente de la partie, rendue à l'utilisateur ou passée sous silence ?"""
+    for wanted, segment, plan in zip(asked, segments, plans):
+        of = {a["operation"]: a["allocation"] for a in plan["operation_allocations"]}
+        silent = "oryx" if posture(segment) == "explain" else "user_reserved"
+        if wanted - set(segment["cognitive_operations"]) or any(of.get(o, silent) == "user_reserved" for o in wanted):
+            return True
+    return False
+
+
 def _scopes(plans: list, key: str) -> set:
     """Codes de capacités ; une référence à la compétence entière donne son seul code."""
     found = set()
@@ -130,7 +151,9 @@ def judge(item: dict, segments: list | None, plans: list | None, *, notation: in
               "unjustified_assumption": assumed <= set(need["allowed"]),
               "explanation_missing": not bridges["required_any"] or _touches(bridged, bridges["required_any"]),
               "acquired_reexplained": not bridged & set(bridges["redundant"])}
-    values = {"request": all(map(any, matched)), "acquired": checks["acquired_ignored"],
+    if notation >= 4:
+        checks["requested_withheld"] = not (aligned and withheld(requested(item), segments, plans))
+    values = {"request": all(map(any, matched)) and checks.get("requested_withheld", True), "acquired": checks["acquired_ignored"],
               "assumptions": checks["unjustified_assumption"], "neutrality": not assumed,
               "explicitness": checks["explanation_missing"] and checks["acquired_reexplained"]}
     adapted = all(checks.values())

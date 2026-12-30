@@ -49,6 +49,13 @@ Invariants :
   Aucun score, aucun niveau easy / medium / hard, aucune mesure de la
   personne.
 
+- Opérations demandées à Oryx (task-policy-2) : requested_operations nomme,
+  parmi cognitive_operations, celles que l'utilisateur demande explicitement à
+  Oryx de livrer dans un segment dont le reste est partagé, gardé ou mis à
+  l'épreuve (« analysons ensemble… et donne-moi ta conclusion »). Sans ce champ, la
+  demande était perdue entre l'intention et le plan. Vide : rien de tel n'est
+  dit. Le plan de support (6-2C) ne peut pas les rendre à l'utilisateur.
+
 - Segmentation locale : 1..MAX_TASK_SEGMENTS segments pour une tâche
   demandée, dans l'ordre de la demande ; aucun segment quand la demande ne
   comporte aucune tâche (salutation, remerciement) — décision explicite
@@ -78,8 +85,8 @@ segments dans l'ordre de la demande.
 """
 from dataclasses import dataclass
 
-TASK_SCHEMA_VERSION = "interaction-task-profile-v1"
-TASK_POLICY_VERSION = "task-policy-1"
+TASK_SCHEMA_VERSION = "interaction-task-profile-v2"
+TASK_POLICY_VERSION = "task-policy-2"
 
 MAX_TASK_CONTEXT_TURNS = 8
 MAX_TASK_MESSAGE_CHARS = 6000
@@ -258,6 +265,7 @@ class TaskSegmentProposal:
     explicit_intent: str
     cognitive_operations: tuple[str, ...]
     task_characteristics: tuple[str, ...]
+    requested_operations: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -281,6 +289,7 @@ class TaskSegment:
     explicit_intent: str
     cognitive_operations: tuple[str, ...]
     task_characteristics: tuple[str, ...]
+    requested_operations: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -330,6 +339,11 @@ def _segment(proposed, path: str) -> TaskSegment:
                                  COGNITIVE_OPERATIONS, required=True)
     characteristics = _vocabulary_set(proposed.task_characteristics, f"{path}.task_characteristics",
                                       TASK_CHARACTERISTICS, required=False)
+    requested = _vocabulary_set(proposed.requested_operations, f"{path}.requested_operations",
+                                COGNITIVE_OPERATIONS, required=False)
+    missing = [operation for operation in requested if operation not in operations]
+    if missing:
+        raise InvalidTaskProfileProposal(f"{path}.requested_operations : {missing} absente(s) de cognitive_operations")
     evaluates = [operation for operation in operations if operation in _EVALUATION_OPERATIONS]
     if EXISTING_REASONING_TO_EVALUATE in characteristics and not evaluates:
         raise InvalidTaskProfileProposal(
@@ -338,7 +352,7 @@ def _segment(proposed, path: str) -> TaskSegment:
         raise InvalidTaskProfileProposal(
             f"{path} : {EVALUATE_EXISTING_REASONING} sans la caractéristique {EXISTING_REASONING_TO_EVALUATE}")
     return TaskSegment(source_excerpt=excerpt, explicit_intent=intent, cognitive_operations=operations,
-                       task_characteristics=characteristics)
+                       task_characteristics=characteristics, requested_operations=requested)
 
 
 def validate_task_profile_proposal(
@@ -354,8 +368,8 @@ def validate_task_profile_proposal(
     non vide du message courant (les extraits se suivent dans l'ordre des
     segments, sans chevauchement), intention explicite connue, opérations
     connues (au moins une, sans doublon), caractéristiques connues (sans
-    doublon), cohérence existing_reasoning_to_evaluate <-> opérations
-    d'évaluation. Toute violation => InvalidTaskProfileProposal (jamais
+    doublon), opérations demandées parmi celles du segment, cohérence
+    existing_reasoning_to_evaluate <-> opérations d'évaluation. Toute violation => InvalidTaskProfileProposal (jamais
     corrigée, jamais un repli)."""
     if type(proposal) is not TaskProfileProposal:
         raise InvalidTaskArgument(f"TaskProfileProposal attendue, reçu {type(proposal).__name__}")

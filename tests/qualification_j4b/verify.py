@@ -117,11 +117,11 @@ def suits(form, answer, segment, plan, mastered=None, notation=2):
         return (open_request or intent in ("direct_answer_requested", "challenge_requested")) and not left | common
     if form == "challenge":
         return (intent == "challenge_requested" or open_request and bool(contest & present)) and not left & contest
-    declared = plan.get("help_form") if notation == 3 else None
+    declared = plan.get("help_form") if notation >= 3 else None
     if form == "hint" and declared:
         return declared == "hint" and intent == "reasoning_reserved_for_user" and done | common <= minor and bool(
             left - minor if present - minor else left)
-    if form == "hint" and notation == 3 and present <= minor:
+    if form == "hint" and notation >= 3 and present <= minor:
         return intent == "reasoning_reserved_for_user" and bool(left) and not taught(plan, mastered or set())
     if form == "hint":
         return intent == "reasoning_reserved_for_user" and done | common <= minor and not left <= minor and not (
@@ -138,7 +138,22 @@ def suits(form, answer, segment, plan, mastered=None, notation=2):
     return intent == "reasoning_reserved_for_user" and bool(done - minor or plan["conceptual_bridges"])
 
 
-def accompanied(ref, known, neutral, texts, mastered=None, notation=2):
+def refused(message, asked, plans):
+    """Règle de operations_demandees.json, réécrite depuis son énoncé : une opération demandée nommément à Oryx manque à la partie, ou
+    n'y revient ni à Oryx ni aux deux. Sans attribution, elle n'est due que si tout revient déjà à Oryx."""
+    notes = json.loads((HERE / "operations_demandees.json").read_text(encoding="utf-8"))["items"]
+    [due] = [n["segments"] for n in notes if n["message"] == message] or [[]]
+    for one, segment, plan in zip(due, asked, plans):
+        whole_answer = segment["explicit_intent"] == "direct_answer_requested" or segment["explicit_intent"] == "unspecified" and not {
+            "evaluate_existing_reasoning", "stress_test", "falsify"} & set(segment["cognitive_operations"])
+        for name in one["operations"]:
+            left = allotted(plan, "user_reserved") if whole_answer else set(segment["cognitive_operations"]) - allotted(plan, "oryx", "joint")
+            if name not in segment["cognitive_operations"] or name in left:
+                return True
+    return False
+
+
+def accompanied(ref, known, neutral, texts, mastered=None, notation=2, message=None):
     """{dimension: bool} pour les dimensions applicables, plus "support"."""
     lean, spell = ref["assumptions"], ref["bridges"]
     names = {"support"}
@@ -155,9 +170,10 @@ def accompanied(ref, known, neutral, texts, mastered=None, notation=2):
             raise ValueError
     except (KeyError, TypeError, ValueError):
         return dict.fromkeys(names, False)
+    denied = notation >= 4 and same and refused(message, asked, plans)
     used, said = named(plans, "relevant_safe_assumptions"), named(plans, "conceptual_bridges")
     has = lambda found, codes: not codes or any({c, c.split("_")[0]} & found for c in codes)  # noqa: E731
-    result = {"request": same and all(any(suits(f, set(r["answer_operations"]), s, p, mastered, notation) for f in r["forms"])
+    result = {"request": same and not denied and all(any(suits(f, set(r["answer_operations"]), s, p, mastered, notation) for f in r["forms"])
                              for r, s, p in zip(ref["segments"], asked, plans)),
               "acquired": has(used, lean["required_any"]), "assumptions": not used - set(lean["allowed"]),
               "neutrality": not used, "explicitness": has(said, spell["required_any"]) and not said & set(spell["redundant"])}
@@ -178,7 +194,7 @@ def check_support(export, report, requests, texts, profiles=None):
             for name, ok in accompanied(item["reference"]["support"], item["profile"] != "neutre",
                                         item["reference"]["personalized"] is False,
                                         raw if record["status"] == "ok" else {},
-                                        None if profiles is None else mastered(profiles, item), report.get("notation", 2)).items():
+                                        None if profiles is None else mastered(profiles, item), report.get("notation", 2), item["message"]).items():
                 hits, total = tally.get(name, (0, 0))
                 tally[name] = (hits + ok, total + 1)
         rates = {**published["support"]["dimensions"], "support": published["rates"]["support"]}
@@ -495,7 +511,7 @@ def check_cible(export, report, folder=None):
         if r["kind"] == "personalization":
             said = raw(r, "task", "support") if r["status"] == "ok" else {}
             fine = understood(item["reference"], said) and accompanied(item["reference"]["support"], item["profile"] != "neutre", False, said,
-                                                                       mastered(profiles, item), 3)["support"]
+                                                                       mastered(profiles, item), report.get("notation", 3), item["message"])["support"]
         else:
             both = raw(r, "d1b", "d1d")
             found = seen[r["id"], r["pass"]] = rebuild(both.get("d1b"), both.get("d1d")) if r["status"] == "ok" else None

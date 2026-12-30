@@ -162,7 +162,7 @@ def rejected(raw, match=None, **kwargs):
 # --------------------------------------------------------------------------
 
 def test_prompt_version_is_frozen_and_distinct():
-    assert SUPPORT_CLASSIFIER_PROMPT_VERSION == "support-classifier-prompt-3"
+    assert SUPPORT_CLASSIFIER_PROMPT_VERSION == "support-classifier-prompt-4"
     assert len({SUPPORT_CLASSIFIER_PROMPT_VERSION, SUPPORT_PLAN_SCHEMA_VERSION, SUPPORT_POLICY_VERSION}) == 3
 
 
@@ -366,7 +366,8 @@ def test_payload_carries_each_segment_task_and_posture():
     data = json.loads(sent(raw=raw, task=task)[1])
     assert list(data) == ["segments", "catalogue"]
     assert [list(x) for x in data["segments"]] == [["segment_index", "source_excerpt", "explicit_intent",
-                                                    "cognitive_operations", "task_characteristics", "posture"]] * 4
+                                                    "cognitive_operations", "requested_operations", "task_characteristics",
+                                                    "posture"]] * 4
     assert [(x["segment_index"], x["source_excerpt"], x["posture"]) for x in data["segments"]] == [
         (0, EXPLAIN_SEG.source_excerpt, EXPLAIN), (1, GUIDE_SEG.source_excerpt, GUIDE),
         (2, JOINT_SEG.source_excerpt, CO_REASON), (3, CHALLENGE_SEG.source_excerpt, CHALLENGE)]
@@ -519,8 +520,8 @@ def _example_inputs(example):
     """Entrées réelles reconstruites depuis un exemple du prompt."""
     segments, status, competencies, _, _ = example
     neighbours = None
-    task = profile(*(seg(excerpt, intent, operations, characteristics)
-                     for excerpt, intent, operations, characteristics, _ in segments))
+    task = profile(*(seg(excerpt, intent, operations, characteristics, *requested)
+                     for excerpt, intent, operations, characteristics, _, *requested in segments))
     parts = []
     for role, code, label, scope, content, *acquired in competencies:
         assert label == SPEC_COMPETENCIES[code]["label"]

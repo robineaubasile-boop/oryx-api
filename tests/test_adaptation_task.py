@@ -90,8 +90,8 @@ def _expected(*segments, status=TASK_REQUESTED):
 # --------------------------------------------------------------------------
 
 def test_frozen_versions_and_limits():
-    assert TASK_SCHEMA_VERSION == "interaction-task-profile-v1"
-    assert TASK_POLICY_VERSION == "task-policy-1"
+    assert TASK_SCHEMA_VERSION == "interaction-task-profile-v2"
+    assert TASK_POLICY_VERSION == "task-policy-2"
     assert (MAX_TASK_CONTEXT_TURNS, MAX_TASK_MESSAGE_CHARS, MAX_TASK_CONTEXT_CHARS, MAX_TASK_SEGMENTS) == (
         8, 6000, 12000, 6)
 
@@ -127,9 +127,11 @@ def test_dataclasses_are_frozen_kw_only_with_exact_fields():
     expected = {
         TaskContextTurn: ["role", "content"],
         InteractionTaskInput: ["current_message", "context_turns"],
-        TaskSegmentProposal: ["source_excerpt", "explicit_intent", "cognitive_operations", "task_characteristics"],
+        TaskSegmentProposal: ["source_excerpt", "explicit_intent", "cognitive_operations", "task_characteristics",
+                              "requested_operations"],
         TaskProfileProposal: ["schema_version", "policy_version", "request_status", "segments"],
-        TaskSegment: ["source_excerpt", "explicit_intent", "cognitive_operations", "task_characteristics"],
+        TaskSegment: ["source_excerpt", "explicit_intent", "cognitive_operations", "task_characteristics",
+                              "requested_operations"],
         InteractionTaskProfile: ["schema_version", "policy_version", "request_status", "segments"],
     }
     for cls, names in expected.items():
@@ -421,9 +423,9 @@ MESSAGE = "Qu'est-ce que le PER ?"
 
 
 @pytest.mark.parametrize("overrides, match", [
-    ({"schema_version": "interaction-task-profile-v2"}, "schema_version"),
+    ({"schema_version": "interaction-task-profile-v1"}, "schema_version"),
     ({"schema_version": None}, "schema_version"),
-    ({"policy_version": "task-policy-2"}, "policy_version"),
+    ({"policy_version": "task-policy-1"}, "policy_version"),
     ({"policy_version": "focus-policy-1"}, "policy_version"),
     ({"request_status": "ambiguous"}, "request_status"),
     ({"request_status": "neutral"}, "request_status"),

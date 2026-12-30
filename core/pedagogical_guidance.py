@@ -224,8 +224,8 @@ _ALLOCATIONS = {
     JOINT: "À construire avec l'utilisateur",
 }
 # Conclure revient à l'utilisateur sans réserve ; Oryx, lui, s'arrête à ce que l'analyse établit.
-_CONCLUSION = ("dégager ce que l'analyse établit et ce qui reste incertain, sans trancher de décision "
-               "d'investissement")
+_CONCLUSION = ("dégager ce que l'analyse établit et ce qui reste incertain, même quand des données manquent, sans "
+               "trancher de décision d'investissement")
 _CONCLUDE = "form_conclusion"
 _EXPLAIN = "explain_mechanism"
 _APPLIED = "application"  # stade sûr à partir duquel un raisonnement se mobilise sans être réenseigné

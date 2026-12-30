@@ -9,6 +9,7 @@ import json
 import pytest
 
 from core.adaptation_support import SUPPORT_PLAN_SCHEMA_VERSION, SUPPORT_POLICY_VERSION
+from core.adaptation_task import TASK_POLICY_VERSION, TASK_SCHEMA_VERSION
 from core.pedagogical_guidance import GuidanceBackends, prepare_guidance_from
 from tests.qualification_j4b import accompaniment, corpus, gate, oracle, reachability, runner, scoring
 from tests.test_guidance_accompaniment import EXPLAINED, LABEL, NEIGHBOUR_LIST, RECALLED, RELIED, section
@@ -33,6 +34,13 @@ def _former_form(segment, plan):
     return "guided" if given - accompaniment.LIGHT else "hint"
 
 
+def renamed_task(text):
+    """Tâche payée au contrat d'aujourd'hui : versions renommées, aucune opération déclarée demandée à Oryx, rien de mieux."""
+    task = {**json.loads(text), "schema_version": TASK_SCHEMA_VERSION, "policy_version": TASK_POLICY_VERSION}
+    task["segments"] = [{**s, "requested_operations": []} for s in task["segments"]]
+    return json.dumps(task, ensure_ascii=False)
+
+
 def replay(case, model, change=lambda plan: plan):
     """(consignes, entrée du planificateur) : mêmes réponses payées, code d'aujourd'hui, versions renommées. Le plan payé
     ne déclarait pas la forme de l'aide : on lui prête celle que le rendu d'alors en déduisait, rien de mieux."""
@@ -53,7 +61,7 @@ def replay(case, model, change=lambda plan: plan):
     result = prepare_guidance_from(
         runner._Reads(corpus.read("profiles.json")["profiles"][REQUESTS[case]["profile"]]), user_id="u",
         message=REQUESTS[case]["message"], backends=GuidanceBackends(
-            task=Backend("task", outputs["task"]), focus=Backend("focus", outputs["focus"]),
+            task=Backend("task", renamed_task(outputs["task"])), focus=Backend("focus", outputs["focus"]),
             support=Backend("support", json.dumps(plan, ensure_ascii=False))))
     return result, seen["support"]
 

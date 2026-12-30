@@ -143,9 +143,9 @@ def test_pipeline_versions_are_explicit_and_frozen():
             rt.CAPABILITY_MAPPING_VERSION, rt.EVALUATION_SCHEMA_VERSION, rt.EVALUATOR_VERSION,
             rt.PROMPT_SPEC_VERSION) == (
         "decryptage-evaluation-input-v1", "decryptage-normalization-v1", "decryptage-local-stage-v2",
-        "decryptage-capability-mapping-v3", "decryptage-evaluation-schema-v5",
-        "decryptage-local-evaluation-pipeline-v5", "decryptage-t3-prompt-bundle-v4")
-    assert dict(rt.RUN_VERSIONS) == dict(rt.CURRENT_V5_BUNDLE.versions) == {
+        "decryptage-capability-mapping-v3", "decryptage-evaluation-schema-v6",
+        "decryptage-local-evaluation-pipeline-v6", "decryptage-t3-prompt-bundle-v5")
+    assert dict(rt.RUN_VERSIONS) == dict(rt.CURRENT_V6_BUNDLE.versions) == {
         "normalization_version": rt.NORMALIZATION_VERSION, "local_stage_version": rt.LOCAL_STAGE_VERSION,
         "capability_mapping_version": rt.CAPABILITY_MAPPING_VERSION,
         "evaluation_schema_version": rt.EVALUATION_SCHEMA_VERSION, "evaluator_version": rt.EVALUATOR_VERSION,
@@ -155,7 +155,7 @@ def test_pipeline_versions_are_explicit_and_frozen():
     assert rt.INITIAL_TRIGGER == "initial"
 
 
-def _manifest(pipeline=rt.CURRENT_V5_BUNDLE, **overrides):
+def _manifest(pipeline=rt.CURRENT_V6_BUNDLE, **overrides):
     values = {"source_fingerprint": "s" * 64, "taxonomy_version_key": "oryx-v1",
               "taxonomy_spec_fingerprint": EXPECTED_V1_FINGERPRINT, "model_id": MODEL}
     values.update(overrides)
@@ -186,7 +186,7 @@ def test_input_fingerprint_changes_with_any_input(change):
 @pytest.mark.parametrize("name", ["evaluation_input_schema_version", *rt.RUN_VERSIONS])
 def test_input_fingerprint_changes_with_any_pipeline_version(name):
     before = rt.compute_input_fingerprint(_manifest())
-    current = rt.CURRENT_V5_BUNDLE
+    current = rt.CURRENT_V6_BUNDLE
     if name == "evaluation_input_schema_version":
         changed = dataclasses.replace(current, evaluation_input_schema_version="next")
     else:
@@ -517,7 +517,7 @@ def test_pg_full_pipeline_one_c7_observation_localized_on_two_capabilities(engin
     assert (run["lease_token"], run["lease_expires_at"], run["failure_code"]) == (None, None, None)
     assert run["pedagogical_taxonomy_release_id"] == release and run["model_id"] == MODEL
     assert {k: run[k] for k in rt.RUN_VERSIONS} == dict(rt.RUN_VERSIONS)
-    manifest = rt.build_input_manifest(pipeline=rt.CURRENT_V5_BUNDLE,
+    manifest = rt.build_input_manifest(pipeline=rt.CURRENT_V6_BUNDLE,
                                        source_fingerprint=expected_bundle.source_fingerprint,
                                        taxonomy_version_key="oryx-v1",
                                        taxonomy_spec_fingerprint=EXPECTED_V1_FINGERPRINT, model_id=MODEL)
@@ -644,7 +644,7 @@ def test_pg_unexpected_provider_or_validation_errors_fail_the_run_instead_of_loo
     def broken(*args, **kwargs):
         raise KeyError("bug")
 
-    monkeypatch.setattr(rt, "CURRENT_V5_BUNDLE", dataclasses.replace(rt.CURRENT_V5_BUNDLE, validate_d1b=broken))
+    monkeypatch.setattr(rt, "CURRENT_V6_BUNDLE", dataclasses.replace(rt.CURRENT_V6_BUNDLE, validate_d1b=broken))
     assert _process(Sessions, second, FakeProvider(D1B_ONE)) == rt.FAILED
     assert _runs(engine, second)[0]["failure_code"] == "internal_validation_error"
 

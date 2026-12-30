@@ -119,6 +119,10 @@ Invariants :
   acquise, n'appelle aucun pont. Un indice qui confierait à Oryx une
   opération de fond (hors ORIENTING_OPERATIONS) se contredit : refusé. Toute
   autre posture : None.
+- Opérations demandées à Oryx (requested_operations de 6-2A, support-policy-4) :
+  jamais rendues à l'utilisateur, sous aucune posture ; hors explain, où tout
+  revient déjà à Oryx, elles sont allouées à oryx ou joint. Le plan qui en
+  réserve ou en oublie une est refusé : une demande explicite ne se perd pas.
   Aucune notion de « quantité » d'opération n'est codée : le choix
   sémantique appartient à 6-2C2, le validateur vérifie l'appartenance et
   les règles.
@@ -209,7 +213,7 @@ from core.adaptation_task import (
 )
 
 SUPPORT_PLAN_SCHEMA_VERSION = "interaction-support-plan-v2"
-SUPPORT_POLICY_VERSION = "support-policy-3"
+SUPPORT_POLICY_VERSION = "support-policy-4"
 
 # Un acquis voisin n'est proposé que si ce stade (« application ») fait partie
 # de ses stades sûrs : appartenance exacte, aucune comparaison de stades.
@@ -307,6 +311,7 @@ class SupportSegmentInput:
     cognitive_operations: tuple[str, ...]
     task_characteristics: tuple[str, ...]
     posture: str
+    requested_operations: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -526,6 +531,15 @@ def _help_form_violation(posture: str, help_form, allocations: tuple) -> str | N
     return None
 
 
+def _requested_violation(segment: SupportSegmentInput, allocations: tuple) -> str | None:
+    """Règle de SUPPORT_POLICY_VERSION : ce que l'utilisateur demande explicitement
+    à Oryx ne lui est ni réservé, ni tu ; None si respectée."""
+    of = {a.operation: a.allocation for a in allocations}
+    lost = [operation for operation in segment.requested_operations
+            if of.get(operation, ORYX if segment.posture == EXPLAIN else None) not in (ORYX, JOINT)]
+    return f"opérations {lost} demandées à Oryx, réservées à l'utilisateur ou non allouées" if lost else None
+
+
 # --------------------------------------------------------------------------
 # Préflight tâche <-> posture
 # --------------------------------------------------------------------------
@@ -713,6 +727,7 @@ def _preflight(task_profile, posture_baseline, context, taxonomy, neighbours) ->
             cognitive_operations=segment.cognitive_operations,
             task_characteristics=segment.task_characteristics,
             posture=decision.posture,
+            requested_operations=segment.requested_operations,
         ) for index, (segment, decision) in enumerate(zip(task_profile.segments, posture_baseline.segments))),
         catalogue=catalogue,
     )
@@ -835,7 +850,8 @@ def _segment_plan(proposed, segment: SupportSegmentInput, catalogue, path: str) 
                                                       " (un segment par segment 6-2A, dans l'ordre)")
     allocations = _allocations(proposed.operation_allocations, segment, f"{path}.operation_allocations")
     violation = (_posture_violation(segment.posture, allocations)
-                 or _help_form_violation(segment.posture, proposed.help_form, allocations))
+                 or _help_form_violation(segment.posture, proposed.help_form, allocations)
+                 or _requested_violation(segment, allocations))
     if violation:
         raise _proposal_fail(path, violation)
     return SegmentSupportPlan(
@@ -1049,7 +1065,8 @@ def validate_support_plan_proposal(
     6.1 exact, tokens existants de CETTE compétence, aucun doublon) ;
     présupposés copiés EXACTEMENT des SafeAssumptionCoverage (au moins un
     stade sûr), acquis voisins compris ; ponts dans le seul périmètre 6.1 ; allocations sur les
-    opérations du segment, vocabulaire fermé, règles de posture. Ensembles
+    opérations du segment, vocabulaire fermé, règles de posture, opérations
+    demandées à Oryx non rendues à l'utilisateur. Ensembles
     canonicalisés (ordre du catalogue, ordre de COGNITIVE_OPERATIONS).
     Proposition invalide => InvalidSupportPlanProposal ; jamais un plan
     partiel ni corrigé."""

@@ -117,8 +117,8 @@ def test_rendering_of_several_parts_never_quotes_the_user_nor_a_code():
         "Pour la partie 2 sur 2 de la demande, dans son ordre :\n"
         "- Construis l'analyse avec l'utilisateur, en y contribuant réellement.\n"
         "- À faire dans la réponse : comparer.\n"
-        "- À construire avec l'utilisateur : dégager ce que l'analyse établit et ce qui reste incertain, sans trancher de "
-        "décision d'investissement."]
+        "- À construire avec l'utilisateur : dégager ce que l'analyse établit et ce qui reste incertain, même quand des "
+        "données manquent, sans trancher de décision d'investissement."]
     for hidden in (injection, "C6", "C4", "@r1", "discovery", "co_reason"):
         assert hidden not in text, hidden
 

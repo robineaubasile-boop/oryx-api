@@ -10,7 +10,7 @@ from core.adaptation_focus import FOCUS_POLICY_VERSION, FOCUS_SCHEMA_VERSION
 from core.adaptation_support import SUPPORT_PLAN_SCHEMA_VERSION, SUPPORT_POLICY_VERSION
 from core.adaptation_task import COGNITIVE_OPERATIONS, TASK_POLICY_VERSION, TASK_SCHEMA_VERSION
 from tests.qualification_j4b import corpus
-from tests.qualification_j4b.accompaniment import CHALLENGE_OPERATIONS, LIGHT
+from tests.qualification_j4b.accompaniment import CHALLENGE_OPERATIONS, LIGHT, requested
 from core.pedagogical_guidance import GuidanceBackends, prepare_guidance_from
 
 _BASIS = {"none": (0, 0, 0, 0), "discovery": (0, 0, 0, 1), "comprehension": (0, 0, 1, 1), "application": (1, 1, 1, 1)}
@@ -53,12 +53,14 @@ def d1d(user: str, observations: list) -> dict:
 
 
 def task(item: dict) -> dict:
+    asked = requested(item) or [set()] * len(item["reference"]["segments"])
     segments, start, size = [], 0, len(item["message"]) // max(len(item["reference"]["segments"]), 1)
     for n, ref in enumerate(item["reference"]["segments"]):
         end = len(item["message"]) if n + 1 == len(item["reference"]["segments"]) else start + size
         operations = [o for o in COGNITIVE_OPERATIONS if o in ref["operations_any"]]
         segments.append({"source_excerpt": item["message"][start:end].strip(), "explicit_intent": ref["intent"][0],
-                         "cognitive_operations": operations, "task_characteristics": ["domain_specialized"] + (
+                         "cognitive_operations": operations,
+                         "requested_operations": [o for o in operations if o in asked[n]], "task_characteristics": ["domain_specialized"] + (
                              ["existing_reasoning_to_evaluate"] if "evaluate_existing_reasoning" in operations else [])})
         start = end
     return {"schema_version": TASK_SCHEMA_VERSION, "policy_version": TASK_POLICY_VERSION,

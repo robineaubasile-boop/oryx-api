@@ -197,7 +197,7 @@ def test_versions_and_keys_are_the_same_on_both_sides():
 
 
 def test_education_uses_the_same_engine_under_its_own_versions():
-    current, edu = rt.CURRENT_V5_BUNDLE, rt.EDUCATION_V2_BUNDLE
+    current, edu = rt.CURRENT_V6_BUNDLE, rt.EDUCATION_V3_BUNDLE
     assert (edu.build_d1b_request, edu.validate_d1b, edu.build_d1d_request, edu.validate_d1d) == \
         (current.build_d1b_request, current.validate_d1b, current.build_d1d_request, current.validate_d1d)
     assert {k for k in current.versions if current.versions[k] != edu.versions[k]} == {

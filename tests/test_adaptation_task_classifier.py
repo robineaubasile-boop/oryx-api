@@ -79,7 +79,7 @@ class FakeBackend:
 
 def _segment_json(excerpt, intent=UNSPECIFIED, operations=("retrieve_or_define",), characteristics=()):
     return {"source_excerpt": excerpt, "explicit_intent": intent, "cognitive_operations": list(operations),
-            "task_characteristics": list(characteristics)}
+            "requested_operations": [], "task_characteristics": list(characteristics)}
 
 
 def _out(*segments, status=TASK_REQUESTED, **overrides):
@@ -119,7 +119,8 @@ def _profile(*segments, status=TASK_REQUESTED):
     return InteractionTaskProfile(
         schema_version=TASK_SCHEMA_VERSION, policy_version=TASK_POLICY_VERSION, request_status=status,
         segments=tuple(TaskSegment(source_excerpt=e, explicit_intent=i, cognitive_operations=tuple(o),
-                                   task_characteristics=tuple(c)) for e, i, o, c in segments))
+                                   task_characteristics=tuple(c), requested_operations=tuple(*r))
+                                       for e, i, o, c, *r in segments))
 
 
 # --------------------------------------------------------------------------
@@ -127,7 +128,7 @@ def _profile(*segments, status=TASK_REQUESTED):
 # --------------------------------------------------------------------------
 
 def test_frozen_prompt_version():
-    assert TASK_CLASSIFIER_PROMPT_VERSION == "task-classifier-prompt-2"
+    assert TASK_CLASSIFIER_PROMPT_VERSION == "task-classifier-prompt-3"
 
 
 def test_errors_are_a_small_explicit_hierarchy_under_task_error():
@@ -230,7 +231,7 @@ def test_prompt_output_formats_are_exact_json():
     task = json.loads(system_prompt.split("Format avec tâche :\n", 1)[1].split("\n", 1)[0])
     assert set(task) == {"schema_version", "policy_version", "request_status", "segments"}
     assert set(task["segments"][0]) == {"source_excerpt", "explicit_intent", "cognitive_operations",
-                                        "task_characteristics"}
+                                        "requested_operations", "task_characteristics"}
 
 
 def test_system_prompt_takes_no_argument():
@@ -248,7 +249,7 @@ def _example_input(example):
 
 
 def test_every_example_output_of_the_prompt_is_valid_for_6_2a1():
-    assert len(atc._EXAMPLES) == 14
+    assert len(atc._EXAMPLES) == 16
     for example in atc._EXAMPLES:
         _, _, status, segments, _ = example
         profile = classify_interaction_task(_example_input(example),
@@ -258,7 +259,7 @@ def test_every_example_output_of_the_prompt_is_valid_for_6_2a1():
 
 def test_examples_are_rendered_in_the_prompt():
     system_prompt, _ = _prompt()
-    for letter, example in zip("ABCDEFGHIJKL", atc._EXAMPLES):
+    for letter, example in zip("ABCDEFGHIJKLMNOP", atc._EXAMPLES):
         _, _, status, segments, why = example
         assert f"Exemple {letter} — {why}" in system_prompt
         assert atc._output_json(status, segments) in system_prompt
@@ -475,7 +476,7 @@ def test_extra_segment_key_is_refused(key, value):
 
 
 @pytest.mark.parametrize("key", ["source_excerpt", "explicit_intent", "cognitive_operations",
-                                 "task_characteristics"])
+                                 "requested_operations", "task_characteristics"])
 def test_missing_segment_key_is_refused(key):
     data = json.loads(VALID_OUT)
     del data["segments"][0][key]
@@ -510,6 +511,7 @@ def test_segments_of_the_wrong_type(field, value):
 
 
 @pytest.mark.parametrize("key, value", [("cognitive_operations", "calculate"), ("cognitive_operations", None),
+                                        ("requested_operations", "calculate"),
                                         ("task_characteristics", {}), ("task_characteristics", "multi_step")])
 def test_segment_arrays_of_the_wrong_type(key, value):
     data = json.loads(VALID_OUT)
@@ -532,7 +534,7 @@ def test_deeply_nested_output_is_refused_not_crashing():
 
 
 @pytest.mark.parametrize("output, match", [
-    (_out((MESSAGE,), schema_version="interaction-task-profile-v2"), "schema_version"),
+    (_out((MESSAGE,), schema_version="interaction-task-profile-v1"), "schema_version"),
     (_out((MESSAGE,), policy_version="task-policy-0"), "policy_version"),
     (_out((MESSAGE,), request_status="ambiguous"), "request_status"),
     (_out(), "1 à"),

@@ -180,7 +180,7 @@ def test_pg_an_incoherent_output_is_refused_before_persistence(chain, stage_basi
     run, observations, profile, provider = chain(aided("answer_given", [], stage_basis))
     assert (run["execution_status"], run["interpretation_status"], run["failure_code"]) == (
         "failed", "obsolete", "invalid_d1b_output")
-    assert run["evaluator_version"] == "decryptage-local-evaluation-pipeline-v5"  # règle V4 conservée
+    assert run["evaluator_version"] == "decryptage-local-evaluation-pipeline-v6"  # règle V4 conservée
     assert observations == [] and profile == {}
     assert len(provider.requests) == 1  # D1D jamais appelé
 
@@ -209,7 +209,7 @@ def test_pg_a_crashed_v3_run_is_recovered_with_its_own_rules_and_a_v4_run_with_v
                                              ("NVDA", "conv-v4", rt.LEGACY_V4_BUNDLE, rt.FAILED)):
         event_id = finalized_event(Sessions, ext, engine, conv=conv, ticker=ticker)
         with monkeypatch.context() as patched, pytest.raises(Crash):
-            patched.setattr(rt, "CURRENT_V5_BUNDLE", pipeline)
+            patched.setattr(rt, "CURRENT_V6_BUNDLE", pipeline)
             _process(Sessions, event_id, FakeProvider(Crash()))
         [crashed] = _runs(engine, event_id)
         _expire(engine, crashed["id"])

@@ -74,12 +74,19 @@ versions persistées du run, jamais mélangés) :
 - Portefeuille V1 (portfolio-evaluation-schema-v1, J3-F) : même prompt, plus
   PORTFOLIO_RULES ; mêmes refus que Coach. "stimulus" porte en plus
   portfolio_context, des faits, jamais une aide.
-- Contrats courants (J4-B3-D ; decryptage-evaluation-schema-v5, education- /
+- Contrats J4-B3-D (decryptage-evaluation-schema-v5, education- /
   coach- / portfolio-evaluation-schema-v2) : SYSTEM_PROMPT_V3, dérivé de V2, juge le
   travail que la réponse MONTRE, jamais celui que la tâche exigeait, et ne crédite
   qu'une fois un même travail ; les quatre surfaces refusent plus d'une compétence
   principale ou plus d'une secondaire. Clés, dérivation du stade et règles
-  d'attribution inchangées ; les contrats antérieurs restent servis tels quels.
+  d'attribution inchangées.
+- Contrats courants (J4-B3-F ; decryptage-evaluation-schema-v6, education- /
+  coach- / portfolio-evaluation-schema-v3) : SYSTEM_PROMPT_V4 dit que redire une aide
+  avec d'autres mots n'est pas un travail, et que seul l'ajout de l'utilisateur
+  s'observe ; Portefeuille choisit C3 ou C12 selon l'objet, jamais selon la
+  profondeur ; validate_own_work_evaluation_result refuse un stade porté par la
+  reformulation d'une réponse fournie. Clés et dérivation inchangées ; les
+  contrats antérieurs restent servis tels quels.
 """
 import json
 import re
@@ -449,6 +456,43 @@ PORTFOLIO_SYSTEM_PROMPT_V3 = _changed(SYSTEM_PROMPT_V3,
                                       [(_OUTPUT_SECTION, f"\n\n{PORTFOLIO_RULES}{_OUTPUT_SECTION}")])
 
 
+# --------------------------------------------------------------------------
+# Prompt V4 (J4-B3-F) : redire une aide n'est pas un travail ; C3 / C12 selon l'objet
+# --------------------------------------------------------------------------
+
+_RESTITUTION = """RESTITUTION D'UNE AIDE
+- Écarte d'abord de la réponse tout ce qu'une aide disponible disait déjà, quels qu'en soient les mots, l'ordre, le registre \
+ou l'image. Ce qui reste, s'il reste un raisonnement, est ce que tu observes.
+- S'il ne reste rien, "observations" vaut [] : redire une aide autrement n'est ni une opération faite par l'utilisateur, ni \
+une "cognitive_discrimination".
+- S'il ajoute du sien (un cas qu'il traite, un lien, une conséquence, une condition, une limite que l'aide ne donnait pas), \
+c'est CET ajout que tu observes, avec le task_kind de l'ajout, jamais "reformulation", et un support_level qui dit ce que \
+l'ajout doit à l'aide. Il est crédité normalement, même court, même appuyé sur le mécanisme fourni.
+- Expliquer avec ses mots ce qu'aucune aide ne donnait n'est pas une restitution."""
+
+_V4_CHANGES = (("\n\nATTRIBUTION\n", f"\n\n{_RESTITUTION}\n\nATTRIBUTION\n"),)
+
+_PORTFOLIO_OBJECT = (
+    ("- C3 ou C12 : C3 porte sur les poids, la concentration, les expositions réelles et la mécanique d'allocation. C12 "
+     "porte sur le rôle des lignes, les hypothèses communes, l'interaction des thèses, les scénarios touchant plusieurs "
+     "lignes et l'effet d'un changement sur l'ensemble. Une même démonstration n'est pas créditée deux fois : garde C12 en "
+     "compétence principale si plusieurs thèses ou lignes sont reliées par un mécanisme, C3 si le raisonnement s'arrête aux "
+     "poids et aux recouvrements.",
+     "- C3 ou C12 : choisis d'après l'OBJET de la question et de la réponse, jamais d'après la longueur ou la profondeur de la "
+     "réponse. C3 porte sur la répartition du capital : poids, concentration, nombre de lignes ou de secteurs, contenu d'un "
+     "fonds et recouvrements visibles, mécanique d'allocation. C12 porte sur ce que les lignes font ensemble : ce qu'une ligne "
+     "apporte ou en quoi son activité diffère des autres (son rôle), les hypothèses et dépendances communes, les scénarios "
+     "touchant plusieurs lignes, l'effet d'un changement sur l'ensemble. Désigner en un mot la ligne qui joue un rôle, ou dire si "
+     "plusieurs dépendent d'une même cause, relève de C12, au mieux comme une reconnaissance ; un calcul de poids détaillé reste "
+     "C3. Une même démonstration n'est pas créditée deux fois : un poids cité pour établir un effet d'ensemble ne fait pas un "
+     "C3 de plus."),
+)
+
+SYSTEM_PROMPT_V4 = _changed(SYSTEM_PROMPT_V3, _V4_CHANGES)
+COACH_SYSTEM_PROMPT_V4 = _changed(COACH_SYSTEM_PROMPT_V3, _V4_CHANGES)
+PORTFOLIO_SYSTEM_PROMPT_V4 = _changed(PORTFOLIO_SYSTEM_PROMPT_V3, _V4_CHANGES + _PORTFOLIO_OBJECT)
+
+
 def _request(system: str, evaluator_payload: dict, competency_reference: list) -> EvaluatorRequest:
     user = json.dumps({"competency_reference": competency_reference, "evaluation_input": evaluator_payload},
                       sort_keys=True, ensure_ascii=False, allow_nan=False, indent=1)
@@ -477,18 +521,33 @@ def build_portfolio_evaluator_request(evaluator_payload: dict, competency_refere
 
 
 def build_evaluator_request_v3(evaluator_payload: dict, competency_reference: list) -> EvaluatorRequest:
-    """Requête D1B courante (J4-B3-D), Décrypter et Éducation : mêmes données que V2, prompt V3."""
+    """Requête D1B J4-B3-D, Décrypter et Éducation : mêmes données que V2, prompt V3."""
     return _request(SYSTEM_PROMPT_V3, evaluator_payload, competency_reference)
 
 
 def build_coach_evaluator_request_v3(evaluator_payload: dict, competency_reference: list) -> EvaluatorRequest:
-    """Requête D1B Coach courante : prompt V3 + COACH_RULES."""
+    """Requête D1B Coach J4-B3-D : prompt V3 + COACH_RULES."""
     return _request(COACH_SYSTEM_PROMPT_V3, evaluator_payload, competency_reference)
 
 
 def build_portfolio_evaluator_request_v3(evaluator_payload: dict, competency_reference: list) -> EvaluatorRequest:
-    """Requête D1B Portefeuille courante : prompt V3 + PORTFOLIO_RULES."""
+    """Requête D1B Portefeuille J4-B3-D : prompt V3 + PORTFOLIO_RULES."""
     return _request(PORTFOLIO_SYSTEM_PROMPT_V3, evaluator_payload, competency_reference)
+
+
+def build_evaluator_request_v4(evaluator_payload: dict, competency_reference: list) -> EvaluatorRequest:
+    """Requête D1B courante (J4-B3-F), Décrypter et Éducation : mêmes données que V3, prompt V4."""
+    return _request(SYSTEM_PROMPT_V4, evaluator_payload, competency_reference)
+
+
+def build_coach_evaluator_request_v4(evaluator_payload: dict, competency_reference: list) -> EvaluatorRequest:
+    """Requête D1B Coach courante (J4-B3-F)."""
+    return _request(COACH_SYSTEM_PROMPT_V4, evaluator_payload, competency_reference)
+
+
+def build_portfolio_evaluator_request_v4(evaluator_payload: dict, competency_reference: list) -> EvaluatorRequest:
+    """Requête D1B Portefeuille courante (J4-B3-F) : C3 ou C12 selon l'objet, jamais la profondeur."""
+    return _request(PORTFOLIO_SYSTEM_PROMPT_V4, evaluator_payload, competency_reference)
 
 
 # --------------------------------------------------------------------------
@@ -776,6 +835,29 @@ def validate_single_primary_evaluation_result(raw, evaluator_payload: dict) -> l
                           for role in OBSERVATION_ROLES)
     if len(primary) > 1 or len(secondary) > 1 or primary & secondary:
         _fail("observations : une compétence principale et au plus une compétence secondaire attendues")
+    return candidates
+
+
+def _check_restitution(index: int, candidate: dict) -> None:
+    """Refuse l'observation supportive qui se déclare elle-même reformulation
+    d'une réponse fournie (task_kind reformulation, support_level answer_given)
+    ET porte un stade autre que none. Redire l'aide ne montre rien ; un travail
+    ajouté porte sa propre nature (application, analysis…) et n'est pas visé, ni
+    une reformulation sans aide. Contrairement à _check_attribution, ne dépend
+    pas d'operations_left_to_user : « reformuler » y était cité comme une
+    opération, ce qui rouvrait le crédit. Déclarations structurées seulement,
+    jamais des textes ; aucune réparation."""
+    if (candidate["polarity"] == "supportive" and candidate["local_stage"] != "none"
+            and candidate["support_level"] == "answer_given" and candidate["task_kind"] == "reformulation"):
+        _fail(f"observations[{index}] : stade démontré incompatible avec la reformulation d'une réponse fournie par l'aide")
+
+
+def validate_own_work_evaluation_result(raw, evaluator_payload: dict) -> list:
+    """J4-B3-F, quatre surfaces : contrat précédent, plus aucun stade pour la
+    reformulation d'une réponse fournie. EvaluationOutputInvalid sinon. Pure."""
+    candidates = validate_single_primary_evaluation_result(raw, evaluator_payload)
+    for index, candidate in enumerate(candidates):
+        _check_restitution(index, candidate)
     return candidates
 
 

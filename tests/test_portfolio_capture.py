@@ -242,10 +242,10 @@ def test_versions_and_keys_are_the_same_on_both_sides_and_unique_per_surface():
 
 
 def test_portfolio_uses_the_same_engine_under_its_own_contract():
-    current, own = rt.CURRENT_V5_BUNDLE, rt.PORTFOLIO_V2_BUNDLE
+    current, own = rt.CURRENT_V6_BUNDLE, rt.PORTFOLIO_V3_BUNDLE
     assert rt._initial_bundle("portfolio") is own
     assert (own.build_d1d_request, own.validate_d1d) == (current.build_d1d_request, current.validate_d1d)
-    assert own.validate_d1b is le.validate_single_primary_evaluation_result
+    assert own.validate_d1b is le.validate_own_work_evaluation_result
     changed = {k for k in current.versions if current.versions[k] != own.versions[k]}
     assert changed == {"normalization_version", "evaluation_schema_version", "evaluator_version", "prompt_spec_version"}
 
@@ -579,7 +579,7 @@ def test_pg_the_worker_gives_no_credit_to_a_copied_report(bench, env, alice, tax
     assert evaluate(Sessions, cutoff, provider) == 1 and evaluate(Sessions, cutoff, provider) == 0
     ((run, normalization),) = [tuple(dict(r).values()) for r in env.rows(
         "SELECT evaluation_schema_version, normalization_version FROM observation_evaluation_runs")]
-    assert (run, normalization) == ("portfolio-evaluation-schema-v2", "portfolio-normalization-v1")
+    assert (run, normalization) == ("portfolio-evaluation-schema-v3", "portfolio-normalization-v1")
     (seen,) = env.rows("SELECT support_level, local_stage FROM pedagogical_observations")
     assert (seen["support_level"], seen["local_stage"]) == ("answer_given", "none")
 

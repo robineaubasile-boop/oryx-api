@@ -182,9 +182,9 @@ def default_context():
 
 
 def seg(excerpt="Explique-moi ce prix.", intent="unspecified", operations=("explain_mechanism",),
-        characteristics=()):
+        characteristics=(), requested=()):
     return TaskSegment(source_excerpt=excerpt, explicit_intent=intent, cognitive_operations=tuple(operations),
-                       task_characteristics=tuple(characteristics))
+                       task_characteristics=tuple(characteristics), requested_operations=tuple(requested))
 
 
 def profile(*segments, status=TASK_REQUESTED):
@@ -260,7 +260,7 @@ def allocations_of(plan_, index=0):
 
 def test_frozen_distinct_versions():
     assert SUPPORT_PLAN_SCHEMA_VERSION == "interaction-support-plan-v2"
-    assert SUPPORT_POLICY_VERSION == "support-policy-3"
+    assert SUPPORT_POLICY_VERSION == "support-policy-4"
     assert SUPPORT_PLAN_SCHEMA_VERSION != SUPPORT_POLICY_VERSION
 
 
@@ -287,7 +287,7 @@ EXPECTED_FIELDS = {
                           "competency_only_safe_stages", "neighbours"],
     RestrictedSupportCatalogue: ["policy_version", "resolution_status", "competencies"],
     SupportSegmentInput: ["segment_index", "source_excerpt", "explicit_intent", "cognitive_operations",
-                          "task_characteristics", "posture"],
+                          "task_characteristics", "posture", "requested_operations"],
     SupportPlanningInput: ["request_status", "segments", "catalogue"],
     ProposedPedagogicalReference: ["competency_code", "scope_mode", "capability_tokens"],
     ProposedOperationAllocation: ["operation", "allocation"],
@@ -407,9 +407,9 @@ TWO = profile(EXPLAIN_SEG, GUIDE_SEG)
     (lambda b: _decision(b, 0, segment_index=0.0), IncompatibleSupportPlanInputs, "segment_index"),
     (lambda b: dataclasses.replace(b, segments=tuple(reversed(b.segments))), IncompatibleSupportPlanInputs,
      "segment_index"),
-    (lambda b: dataclasses.replace(b, source_task_schema_version="interaction-task-profile-v2"),
+    (lambda b: dataclasses.replace(b, source_task_schema_version="interaction-task-profile-v1"),
      IncompatibleSupportPlanInputs, "source_task_schema_version"),
-    (lambda b: dataclasses.replace(b, source_task_policy_version="task-policy-2"), IncompatibleSupportPlanInputs,
+    (lambda b: dataclasses.replace(b, source_task_policy_version="task-policy-1"), IncompatibleSupportPlanInputs,
      "source_task_policy_version"),
     (lambda b: dataclasses.replace(b, schema_version="interaction-posture-baseline-v2"),
      UnsupportedSupportPlanVersion, "posture.schema_version"),

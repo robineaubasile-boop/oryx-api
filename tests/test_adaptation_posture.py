@@ -111,7 +111,7 @@ def _classified(message, *segments, status=TASK_REQUESTED):
     output = json.dumps({
         "schema_version": TASK_SCHEMA_VERSION, "policy_version": TASK_POLICY_VERSION, "request_status": status,
         "segments": [{"source_excerpt": e, "explicit_intent": i, "cognitive_operations": list(o),
-                      "task_characteristics": list(c)} for e, i, o, c in segments]}, ensure_ascii=False)
+                      "requested_operations": [], "task_characteristics": list(c)} for e, i, o, c in segments]}, ensure_ascii=False)
     backend = FakeBackend(output)
     profile = classify_interaction_task(InteractionTaskInput(current_message=message, context_turns=()),
                                         backend=backend)
@@ -462,14 +462,14 @@ def test_24_wrong_profile_type_is_refused(argument):
         build_posture_baseline(argument)
 
 
-@pytest.mark.parametrize("value", ["interaction-task-profile-v2", "interaction-posture-baseline-v1", "", None,
+@pytest.mark.parametrize("value", ["interaction-task-profile-v1", "interaction-posture-baseline-v1", "", None,
                                    _Str(TASK_SCHEMA_VERSION)])
 def test_25_unsupported_schema_version(value):
     with pytest.raises(UnsupportedTaskProfileVersion, match="schema_version"):
         build_posture_baseline(_forged(VALID_SEGMENT, schema_version=value))
 
 
-@pytest.mark.parametrize("value", ["task-policy-2", "posture-policy-1", "focus-policy-1", None,
+@pytest.mark.parametrize("value", ["task-policy-1", "posture-policy-1", "focus-policy-1", None,
                                    _Str(TASK_POLICY_VERSION)])
 def test_26_unsupported_policy_version(value):
     with pytest.raises(UnsupportedTaskProfileVersion, match="policy_version"):

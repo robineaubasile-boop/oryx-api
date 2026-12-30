@@ -10,7 +10,7 @@ from core import local_evaluator as le
 from tests.test_r1d1e_local_evaluator_v2 import DISCRIMINATION, FULL_APPLICATION, GENERAL_MECHANISM, PAYLOAD, RESTITUTION, obs_v2
 from tests.test_r1d1g_attribution_coherence import OWN_WORK, aided
 
-NEW = {"decryptage": rt.CURRENT_V5_BUNDLE, "education": rt.EDUCATION_V2_BUNDLE, "coach": rt.COACH_V2_BUNDLE, "portfolio": rt.PORTFOLIO_V2_BUNDLE}
+NEW = {"decryptage": rt.LEGACY_V5_BUNDLE, "education": rt.EDUCATION_V2_BUNDLE, "coach": rt.COACH_V2_BUNDLE, "portfolio": rt.PORTFOLIO_V2_BUNDLE}
 OLD = {"decryptage": rt.LEGACY_V4_BUNDLE, "education": rt.EDUCATION_V1_BUNDLE, "coach": rt.COACH_V1_BUNDLE, "portfolio": rt.PORTFOLIO_V1_BUNDLE}
 SHORT_CALCULATION = {"contextualized_use": True, "substantive_selection_adaptation_interpretation": True,
                      "semantic_mechanism_explained": False, "cognitive_discrimination": True}
@@ -88,10 +88,8 @@ def test_the_refusal_of_a_stage_without_own_work_is_kept(surface):
     assert kept["local_stage"] == "application"
 
 
-def test_new_runs_use_the_new_contract_and_old_runs_keep_theirs():
-    origins = {"decryptage": rt.SUPPORTED_EVENT_ORIGIN, "education": rt.EDUCATION_EVENT_ORIGIN, "coach": rt.COACH_EVENT_ORIGIN,
-               "portfolio": rt.PORTFOLIO_EVENT_ORIGIN}
-    assert {k: rt._initial_bundle(o) for k, o in origins.items()} == NEW
+def test_the_contracts_of_j4b3d_stay_served_next_to_their_predecessors():
+    """Les nouveaux runs utilisent depuis J4-B3-F les contrats suivants : test_j4b3f_corrections.py."""
     for surface in NEW:
         before, after = OLD[surface], NEW[surface]
         assert before in rt.SUPPORTED_BUNDLES and after in rt.SUPPORTED_BUNDLES

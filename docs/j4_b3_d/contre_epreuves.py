@@ -130,7 +130,7 @@ def evaluation(export, cases):
     print("\n4. ÉVALUATION : réponses réelles, validateurs d'avant et d'aujourd'hui")
     texts = {c["label"]: "".join(json.loads(c["response"])["texts"]) for c in export["calls"] if c["status"] == "settled"}
     ancien = {"decryptage": rt.LEGACY_V4_BUNDLE, "education": rt.EDUCATION_V1_BUNDLE, "coach": rt.COACH_V1_BUNDLE, "portfolio": rt.PORTFOLIO_V1_BUNDLE}
-    nouveau = {"decryptage": rt.CURRENT_V5_BUNDLE, "education": rt.EDUCATION_V2_BUNDLE, "coach": rt.COACH_V2_BUNDLE, "portfolio": rt.PORTFOLIO_V2_BUNDLE}
+    nouveau = {"decryptage": rt.LEGACY_V5_BUNDLE, "education": rt.EDUCATION_V2_BUNDLE, "coach": rt.COACH_V2_BUNDLE, "portfolio": rt.PORTFOLIO_V2_BUNDLE}
     differents, lus, seconds = [], 0, []
     for case in cases:
         entree = runner.payload(case)

@@ -1,0 +1,37 @@
+
+1. CAMPAGNE cible-1, recalculée par le code corrigé dans sa notation (3)
+  [OK] decision identique — STOP
+  [OK] complete identique
+  [OK] critical identique — ['F-EDU-05/5 : copy_credited']
+  [OK] failures identique
+  [OK] blocking identique — ['F-EDU-05', 'F-PF-04', 'T-PF-06', 'T-Q-01', 'T-Q-05']
+  [OK] unwritten identique
+  [OK] secondaires_legitimes identique
+  [OK] costs identique
+  [OK] vérificateur indépendant sans écart
+
+2. MÊMES PLANS, notation 3 puis 4 (INDICATIF : ne remplace aucun verdict)
+  T-Q-01/1 : accepté -> ['ok', 'requested_withheld']
+  [OK] seule la conclusion refusée sur Alpha change
+  [OK] vérificateur indépendant d'accord
+  [OK] finale-1A-1 : 150 plans relus, aucun autre message touché — aucun changement
+  [OK] requalification-1 : 124 plans relus, aucun autre message touché — aucun changement
+
+3. REFORMULATION D'UNE RÉPONSE FOURNIE, sorties réelles sous la nouvelle validation
+  cible-1 : 47 observations favorables relues, refusées : ['F-EDU-05/d1b/5 C9 discovery']
+  finale-1A-1 : 82 observations favorables relues, refusées : aucune
+  requalification-1 : 0 observations favorables relues, refusées : aucune
+  [OK] cible-1 : seul le crédit fautif de F-EDU-05 est refusé
+
+4. CONCLUSION DEMANDÉE À ORYX, plans réels de T-Q-01 sous le nouveau contrat du plan
+  passage 1 (joint_reasoning_requested) : opérations ['form_conclusion'] demandées à Oryx, réservées à l'utilisateur ou non allouées
+  [OK] le plan du passage 1 serait refusé
+  passage 2 (direct_answer_requested) : conclusion bien confiée à Oryx
+  passage 3 (joint_reasoning_requested) : conclusion bien confiée à Oryx
+  passage 4 (joint_reasoning_requested) : conclusion bien confiée à Oryx
+  passage 5 (direct_answer_requested) : conclusion bien confiée à Oryx
+
+5. CONTRATS HISTORIQUES
+  [OK] les contrats de cible-1 restent servis
+
+AUCUN ÉCART

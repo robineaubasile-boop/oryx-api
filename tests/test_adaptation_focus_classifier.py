@@ -140,7 +140,7 @@ def _proposal(status, target=None, supporting=()):
 # --------------------------------------------------------------------------
 
 def test_frozen_versions_and_limits():
-    assert FOCUS_CLASSIFIER_PROMPT_VERSION == "focus-classifier-prompt-1"
+    assert FOCUS_CLASSIFIER_PROMPT_VERSION == "focus-classifier-prompt-2"
     assert (FOCUS_SCHEMA_VERSION, FOCUS_POLICY_VERSION) == ("interaction-focus-v1", "focus-policy-1")
     assert FOCUS_CLASSIFIER_PROMPT_VERSION not in (FOCUS_SCHEMA_VERSION, FOCUS_POLICY_VERSION)
     assert (MAX_FOCUS_CONTEXT_TURNS, MAX_FOCUS_MESSAGE_CHARS, MAX_FOCUS_CONTEXT_CHARS) == (8, 6000, 12000)
@@ -390,7 +390,7 @@ def test_17_wrong_policy_fails_before_the_backend(taxonomy, policy):  # noqa: F8
 
 def test_17_prompt_bound_to_its_policies(monkeypatch, taxonomy):  # noqa: F811
     monkeypatch.setattr(afc, "_PROMPT_POLICY_VERSIONS", frozenset({"focus-policy-0"}))
-    _never_called(taxonomy, UnsupportedFocusPolicy, match="focus-classifier-prompt-1")
+    _never_called(taxonomy, UnsupportedFocusPolicy, match="focus-classifier-prompt-2")
 
 
 @pytest.mark.parametrize("identity", [("oryx-v1", "0" * 64), ("oryx-v2", v1.EXPECTED_V1_FINGERPRINT),

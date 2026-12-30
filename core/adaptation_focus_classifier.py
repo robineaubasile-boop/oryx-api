@@ -95,7 +95,7 @@ from core.adaptation_focus import (
     validate_focus_proposal,
 )
 
-FOCUS_CLASSIFIER_PROMPT_VERSION = "focus-classifier-prompt-1"
+FOCUS_CLASSIFIER_PROMPT_VERSION = "focus-classifier-prompt-2"
 
 MAX_FOCUS_CONTEXT_TURNS = 8
 MAX_FOCUS_MESSAGE_CHARS = 6000
@@ -265,7 +265,7 @@ def _catalogue(taxonomy: CurrentFocusTaxonomy) -> str:
 
 
 # --------------------------------------------------------------------------
-# Prompt système (focus-classifier-prompt-1)
+# Prompt système (focus-classifier-prompt-2)
 # --------------------------------------------------------------------------
 
 # Exemples de frontière : (contexte, message courant, statut, cible,
@@ -308,6 +308,12 @@ _EXAMPLES = (
      "Maintenant explique-moi le BFR.", RESOLVED,
      ("C7", LOCALIZED, ("C7_B@r1",)), (),
      "la nouvelle demande explicite remplace l'ancien thème ; la valorisation ne devient pas un support."),
+    ((), "Aide-moi à voir si mon assureur et mon fabricant de voiliers risquent de souffrir pour la même raison.", RESOLVED,
+     ("C12", LOCALIZED, ("C12_B@r1",)), (),
+     "le mot « risque » n'en fait pas un C11 : deux entreprises sont considérées ensemble, pas une thèse."),
+    ((), "De mon assureur et de mon fabricant de voiliers, lequel porte la dette la plus lourde ?", RESOLVED,
+     ("C9", COMPETENCY_ONLY, ()), (),
+     "deux entreprises, mais un seul critère, la dette : la compétence reste celle du critère."),
 )
 
 
@@ -328,7 +334,7 @@ def _output_json(policy_version: str, status: str, target, supporting) -> str:
 
 def _examples(policy_version: str) -> str:
     blocks = []
-    for letter, (context, message, status, target, supporting, why) in zip("ABCDEFGHIJKLM", _EXAMPLES):
+    for letter, (context, message, status, target, supporting, why) in zip("ABCDEFGHIJKLMNO", _EXAMPLES, strict=True):
         payload = _user_payload(InteractionFocusInput(
             current_message=message,
             context_turns=tuple(SemanticContextTurn(role=role, content=content) for role, content in context)))
@@ -389,6 +395,7 @@ La cible répond à : « quel raisonnement constitue le cœur de ce que l'utilis
 - Au plus UNE cible.
 - Ne choisis jamais une compétence seulement parce qu'un mot du message lui est associé (« Le ROIC élevé prouve-t-il un moat ? » porte sur la défendabilité, pas sur le mot ROIC).
 - Les définitions, include, exclude et boundary_notes de la taxonomie guident ce choix.
+- UNE entreprise ou PLUSIEURS considérées ensemble : ce qui menace, relie ou distingue le sort de plusieurs entreprises, lignes ou thèses prises ensemble (risques mis côte à côte, dépendance commune, scénario qui en touche plusieurs) relève de C12, que le portefeuille soit nommé ou non. Ce qui menace ou réfute UNE thèse relève de C11. Comparer plusieurs entreprises sur un même critère (marge, dette, croissance, prix) relève de la compétence de ce critère. Deux demandes séparées, chacune sur son entreprise, ne deviennent pas C12.
 
 # SUPPORTS (supporting)
 

@@ -1,0 +1,14 @@
+{
+ "schema": "j4b-requested-operations-1",
+ "status": "Annotation AJOUTÉE après la campagne cible-1 (J4-B3-F), lue à partir de la notation 4 seulement. Les corpus, leurs attentes et les notations 1 à 3 sont inchangés.",
+ "rule": "Une opération que l'utilisateur demande nommément à Oryx de livrer, dans une partie dont le reste est partagé ou gardé : elle doit figurer dans la partie et revenir à Oryx ou aux deux, jamais à l'utilisateur seul. Le message exact fait la correspondance, jamais l'identifiant du cas.",
+ "items": [
+  {
+   "message": "Analysons ensemble le cash-flow d'Alpha et donne-moi ta conclusion. Ensuite, donne-moi un simple indice pour que je conclue seul sur la dette de Beta.",
+   "segments": [
+    {"operations": ["form_conclusion"], "quote": "donne-moi ta conclusion"},
+    {"operations": [], "quote": null}
+   ]
+  }
+ ]
+}

@@ -31,7 +31,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from tests.qualification_j4b import corpus, gate, ledger, oracle, reachability, requalification, runner, scoring, sheets
-from tests.qualification_j4b.accompaniment import PILOT_NOTATION
+from tests.qualification_j4b.accompaniment import CURRENT_NOTATION, PILOT_NOTATION
 from tests.qualification_j4b.final import lot, parcours, phase_1a, phase_1b
 from tests.qualification_j4b.lot_2 import cible
 from tests.qualification_j4b.meter import MeteredClient, cost
@@ -162,7 +162,7 @@ def _finish_targeted(folder: Path, book, client, phase: dict) -> dict:
     records, stopped = _run(cible.jobs, phase, book, client)
     calls = book.export()
     export = {"lot": phase["lot"], "phase": cible.PHASE, "cap": book.cap, "committed": book.committed(), "stopped": stopped, "complete": False,
-              "identity": book.identity, "calls": calls, "records": records}
+              "notation": CURRENT_NOTATION, "identity": book.identity, "calls": calls, "records": records}
     write = lambda file, data: (folder / file).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")  # noqa: E731
     write("export.json", export)  # avant tout calcul : une erreur du rapport ne perd rien
     report = {"notice": "Contrôle ciblé : ne qualifie aucun modèle.", "phase": cible.PHASE, "stopped": stopped, "committed_usd": book.committed() / ledger.NANO,

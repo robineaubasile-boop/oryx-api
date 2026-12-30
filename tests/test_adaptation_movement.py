@@ -121,7 +121,7 @@ INTENT = "Relier le ROIC historique au rendement du capital supplémentaire."
 # --------------------------------------------------------------------------
 
 def _default_allocations(posture, operations):
-    """Allocation minimale valide sous support-policy-3."""
+    """Allocation minimale valide sous support-policy-4."""
     if posture == GUIDE:
         return (alloc(operations[0], USER_RESERVED),)
     if posture == CO_REASON:
@@ -432,7 +432,7 @@ MISMATCHES = {
         IncompatibleMovementInputs),
     "support : version source de tâche": (
         lambda: dict(movement_inputs(), support_plan=dataclasses.replace(
-            movement_inputs()["support_plan"], source_task_schema_version="interaction-task-profile-v2")),
+            movement_inputs()["support_plan"], source_task_schema_version="interaction-task-profile-v1")),
         UnsupportedMovementVersion),
     "support : version source de posture": (
         lambda: dict(movement_inputs(), support_plan=dataclasses.replace(

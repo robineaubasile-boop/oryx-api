@@ -248,7 +248,7 @@ def main() -> int:
         SELECT DISTINCT e.event_origin AS origin, r.evaluation_schema_version AS schema FROM observation_evaluation_runs r
         JOIN cognitive_events e ON e.id = r.event_id WHERE e.started_at >= :t""", t=since)}
     check("chaque_surface_a_son_contrat_devaluation", set(contracts) == {"coach", "education"}
-          and contracts["coach"] == "coach-evaluation-schema-v2" != contracts["education"], contrats=contracts)
+          and contracts["coach"] == "coach-evaluation-schema-v3" != contracts["education"], contrats=contracts)
 
     seen = {}
     for label, user_id in users.items():

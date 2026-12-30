@@ -107,7 +107,7 @@ class SimulatedTask(_Recorder):
                 "request_status": "task_requested" if request else "no_task",
                 "segments": [{"source_excerpt": message, "explicit_intent": request[0],
                               "cognitive_operations": list(request[1]),
-                              "task_characteristics": list(request[2])}] if request else []}
+                              "requested_operations": [], "task_characteristics": list(request[2])}] if request else []}
 
 
 class SimulatedFocus(_Recorder):

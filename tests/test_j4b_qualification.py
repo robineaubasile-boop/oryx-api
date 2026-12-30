@@ -623,14 +623,15 @@ def _authorize(box, today=date(2027, 1, 2)):
 
 
 def test_live_mode_is_closed_today(tmp_path, capsys):
-    """Trois campagnes connues, terminées. Leurs marqueurs restent, et chacun épuise le budget de sa phase."""
+    """Quatre campagnes connues, terminées. Leurs marqueurs restent, et chacun épuise le budget de sa phase."""
     markers = gate.local_markers()
     assert {n: (m["phase"], m["nonce"], m["cap_usd"]) for n, m in markers.items()} == {
         "pilote-1": ("pilot", "bb5072ea938042d286a64ccd85d94340", 12),
         "requalification-1": ("requalification", "d062fc35c44645be8d8312b3b971c248", 5),
-        "finale-1A-1": ("1A", "ed7c630647d64b72842dce34b90ddf87", 8.5)}
+        "finale-1A-1": ("1A", "ed7c630647d64b72842dce34b90ddf87", 8.5),
+        "cible-1": ("cible", "c16758e5cdcf4345828fb5cdad884ad1", 3.5)}
     for phase, ceiling, reason in (("pilot", 12, "déjà engagé"), ("requalification", 5, "déjà engagé"),
-                                   ("1A", 8.5, "campagne unique : la phase 1A a déjà été engagée")):
+                                   ("1A", 8.5, "campagne unique : la phase 1A a déjà été engagée"), ("cible", 3.5, "déjà engagé")):
         assert CONFIG["phases"][phase]["ceiling_usd"] == ceiling
         auth = {"campaign_id": "autre-2", "phase": phase, "cap_usd": 0.01, "fingerprints": {}, "ledger_path": str(tmp_path / "r")}
         with pytest.raises(gate.Blocked, match=reason):

@@ -132,7 +132,7 @@ from core.adaptation_support import (
 )
 from core.adaptation_task import MAX_TASK_MESSAGE_CHARS, MAX_TASK_SEGMENTS
 
-SUPPORT_CLASSIFIER_PROMPT_VERSION = "support-classifier-prompt-3"
+SUPPORT_CLASSIFIER_PROMPT_VERSION = "support-classifier-prompt-4"
 
 # Bornes de l'entrée du modèle (jamais de troncature).
 MAX_SUPPORT_SEGMENTS = MAX_TASK_SEGMENTS
@@ -276,6 +276,7 @@ def _user_payload(planning: SupportPlanningInput) -> str:
             "source_excerpt": segment.source_excerpt,
             "explicit_intent": segment.explicit_intent,
             "cognitive_operations": list(segment.cognitive_operations),
+            "requested_operations": list(segment.requested_operations),
             "task_characteristics": list(segment.task_characteristics),
             "posture": segment.posture,
         } for segment in planning.segments],
@@ -284,7 +285,7 @@ def _user_payload(planning: SupportPlanningInput) -> str:
 
 
 # --------------------------------------------------------------------------
-# Prompt système (support-classifier-prompt-3)
+# Prompt système (support-classifier-prompt-4)
 # --------------------------------------------------------------------------
 
 # Sens de chaque valeur des vocabulaires fermés (le prompt échoue à la
@@ -333,8 +334,8 @@ _HELP_FORM_MEANINGS = {
     GUIDED: "l'utilisateur veut être aidé à avancer (« guide-moi », « par étapes », « des repères », « comment m'y "
             "prendre », « aide-moi à… sans donner la réponse »). Oryx apporte réellement la démarche : quoi regarder, dans "
             "quel ordre, avec quels critères. Donne à \"oryx\" les opérations qui la portent (\"apply_procedure\", "
-            "\"explain_mechanism\"…) quand le segment en contient ; seules les opérations que l'utilisateur garde sont "
-            "\"user_reserved\".",
+            "\"explain_mechanism\", \"select_relevant_information\"…) quand le segment en contient ; celles que l'utilisateur "
+            "garde, et celles qui donneraient la réponse qu'il refuse, sont \"user_reserved\".",
 }
 
 
@@ -346,7 +347,7 @@ def _meanings(vocabulary: tuple, meanings: dict) -> str:
 
 # Exemples de frontière ILLUSTRATIFS (catalogue abrégé) :
 # (segments, statut de résolution, compétences, sortie, pourquoi)
-#   segment = (extrait, intention, opérations, caractéristiques, posture)
+#   segment = (extrait, intention, opérations, caractéristiques, posture[, opérations demandées à Oryx])
 #   compétence = (rôle, code, libellé, scope, capacités | safe_stages[, acquis voisins])
 #     capacité = (token, libellé, safe_stages)
 #   sortie = [(présupposés, ponts, allocations[, forme de l'aide])] ; référence = (code, scope, tokens)
@@ -438,6 +439,15 @@ _EXAMPLES = (
      (((), (("C10", LOCALIZED, ("C10_A@r1",)),), (("retrieve_or_define", ORYX), ("explain_mechanism", ORYX))),),
      "la notion est acquise, mais l'utilisateur demande explicitement de la reprendre : pont seul, explication "
      "complète. Aucun acquis ne justifie de retenir une explication demandée."),
+    ((("Réponds-moi sans détour : pourquoi ce brasseur dégage-t-il si peu par euro investi malgré ses belles ventes ?",
+       "direct_answer_requested", ("explain_mechanism", "interpret_evidence"),
+       ("domain_specialized", "user_specific_application"), EXPLAIN),),
+     "resolved",
+     (("target", "C8", "Efficacité du capital / ROIC", LOCALIZED,
+       (("C8_A@r1", "Rendement du capital investi", ("discovery", "comprehension", "application")),)),),
+     (((("C8", LOCALIZED, ("C8_A@r1",)),), (), (("explain_mechanism", ORYX), ("interpret_evidence", ORYX))),),
+     "réponse directe sur un cas, notion acquise : présupposé seul. « Sans détour » demande qu'Oryx réponde, pas qu'il "
+     "réenseigne le rendement du capital ; la question porte sur ce brasseur."),
     ((("Une piste seulement : par où regarder pour savoir si cette croissance va durer ?",
        "reasoning_reserved_for_user", ("select_relevant_information", "interpret_evidence", "construct_reasoning"),
        ("multi_step", "user_specific_application"), GUIDE),),
@@ -481,6 +491,21 @@ _EXAMPLES = (
        (("apply_procedure", ORYX), ("interpret_evidence", JOINT), ("construct_reasoning", JOINT),
         ("form_conclusion", USER_RESERVED))),),
      "travail à deux, mais le verdict est gardé par l'utilisateur : il est \"user_reserved\", jamais \"joint\"."),
+    ((("Regardons à deux si les loyers de ce restaurateur sont tenables, et dis-moi ce que tu en retiens.",
+       "joint_reasoning_requested", ("interpret_evidence", "construct_reasoning", "form_conclusion"),
+       ("multi_step", "domain_specialized", "user_specific_application"), CO_REASON, ("form_conclusion",)),
+      ("Pour son concurrent, mets-moi seulement sur la voie : là, c'est moi qui trancherai.",
+       "reasoning_reserved_for_user", ("select_relevant_information", "interpret_evidence", "form_conclusion"),
+       ("domain_specialized", "user_specific_application"), GUIDE)),
+     "resolved",
+     (("target", "C9", "Bilan & solidité financière", LOCALIZED,
+       (("C9_B@r1", "Liquidité, service de la dette & échéances", ()),)),),
+     (((), (("C9", LOCALIZED, ("C9_B@r1",)),),
+       (("interpret_evidence", JOINT), ("construct_reasoning", JOINT), ("form_conclusion", ORYX))),
+      ((), (), (("select_relevant_information", ORYX), ("interpret_evidence", USER_RESERVED),
+                ("form_conclusion", USER_RESERVED)), HINT)),
+     "chaque partie garde sa règle : analyse partagée et conclusion livrée par Oryx dans la première, puisqu'elle lui est "
+     "demandée ; simple piste dans la seconde, dont la réserve ne déborde pas sur la première."),
 )
 
 
@@ -521,12 +546,14 @@ def _output_json(segments) -> str:
 
 def _examples() -> str:
     blocks = []
-    for letter, (segments, status, competencies, output, why) in zip("ABCDEFGHIJKLM", _EXAMPLES, strict=True):
+    for letter, (segments, status, competencies, output, why) in zip("ABCDEFGHIJKLMNO", _EXAMPLES, strict=True):
         payload = json.dumps({
             "segments": [{"segment_index": index, "source_excerpt": excerpt, "explicit_intent": intent,
-                          "cognitive_operations": list(operations), "task_characteristics": list(characteristics),
-                          "posture": posture}
-                         for index, (excerpt, intent, operations, characteristics, posture) in enumerate(segments)],
+                          "cognitive_operations": list(operations),
+                          "requested_operations": list(requested[0] if requested else ()),
+                          "task_characteristics": list(characteristics), "posture": posture}
+                         for index, (excerpt, intent, operations, characteristics, posture, *requested)
+                         in enumerate(segments)],
             "catalogue": _example_catalogue(status, competencies),
         }, ensure_ascii=False, indent=1)
         blocks.append(f"Exemple {letter} — {why}\nEntrée (catalogue abrégé) :\n{payload}\nSortie :\n"
@@ -561,7 +588,7 @@ Tu ne sais rien de la personne au-delà des présupposés fournis et tu n'en dé
 # ENTRÉE
 
 Le message que tu reçois est un objet JSON :
-- "segments" : dans l'ordre de la demande ; pour chacun segment_index, source_excerpt (extrait verbatim), explicit_intent, cognitive_operations (ce que la tâche exige), task_characteristics et posture.
+- "segments" : dans l'ordre de la demande ; pour chacun segment_index, source_excerpt (extrait verbatim), explicit_intent, cognitive_operations (ce que la tâche exige), requested_operations (celles que l'utilisateur demande explicitement à Oryx de livrer), task_characteristics et posture.
 - "catalogue" : le SEUL périmètre pédagogique autorisé (cible puis supports déjà décidés). pedagogical_resolution_status vaut "resolved" quand un focus existe ; sinon le catalogue est vide.
   Pour une compétence "{LOCALIZED}" : ses capacités autorisées, chacune avec capability_token, label, definition, mapping_guidance et safe_stages.
   Pour une compétence "{COMPETENCY_ONLY}" : aucune capacité ; safe_stages porte sur la compétence entière.
@@ -600,8 +627,8 @@ Un pont n'est jamais une faiblesse, un diagnostic, une remédiation, un niveau, 
 Un support du catalogue n'est jamais un pont automatique : il ne l'est que s'il est nécessaire à CE segment.
 
 Pour chaque notion nécessaire, choisis entre trois traitements :
-- appliquer (présupposé seul) : "application" ou "mastery" figure dans safe_stages et la demande porte sur une situation à analyser. C'est le cas normal d'une notion acquise, même si la demande commence par « pourquoi » ou contient explain_mechanism : Oryx montre comment le mécanisme joue dans CE cas, il ne le réenseigne pas ;
-- expliquer (pont seul) : la notion est nécessaire et n'est pas acquise, OU l'utilisateur demande la notion elle-même : sa définition, son explication, ou de la reprendre depuis le début. Cette demande explicite l'emporte toujours sur les acquis, quels que soient les stades ;
+- appliquer (présupposé seul) : "application" ou "mastery" figure dans safe_stages et la demande porte sur une situation à analyser. C'est le cas normal d'une notion acquise, même si la demande commence par « pourquoi » ou contient explain_mechanism : Oryx montre comment le mécanisme joue dans CE cas, il ne le réenseigne pas. « Directement », « juste l'explication », « sans me faire chercher » disent QUI fait le travail (Oryx), pas que la notion est inconnue : une notion acquise reste à appliquer ;
+- expliquer (pont seul) : la notion est nécessaire et n'est pas acquise, OU l'utilisateur demande la notion elle-même : sa définition, son fonctionnement en général, ou de la reprendre depuis le début. Repère : la question garderait le même sens sans le cas cité. Si elle demande ce qui se passe pour CE cas ("user_specific_application"), ce n'est pas la notion elle-même. Cette demande explicite l'emporte toujours sur les acquis, quels que soient les stades ;
 - rappeler brièvement (présupposé ET pont) : l'utilisateur demande un rappel, ou le socle s'arrête à "comprehension" et la tâche exige davantage.
 Un même périmètre peut être à la fois présupposé et pont dans ce troisième cas seulement. Ne double jamais « par prudence » une notion déjà en application.
 Le savoir spécialisé absent du catalogue (par exemple une structure comptable propre à un secteur) appartient à la tâche et aux opérations allouées à Oryx : n'invente jamais de pont, de capacité ou de compétence hors catalogue.
@@ -630,7 +657,10 @@ Forme de l'aide (help_form) : obligatoire sous "{GUIDE}", null sous toute autre 
 - Dans le doute, "{GUIDED}" : une demande d'accompagnement n'est jamais réduite à une piste.
 - Une notion déjà acquise n'est pas à réenseigner, mais la démarche pour traiter CE cas reste due : "{GUIDED}" sans pont est normal. N'ajoute pas de pont pour justifier cette forme.
 - Réponse directe : la posture est "{EXPLAIN}" ; rien n'est réservé ni différé.
-Opérations gardées par l'utilisateur, sous toute posture sauf "{EXPLAIN}" : ce qu'il dit vouloir faire lui-même (conclure, calculer, choisir, trouver) est "user_reserved", jamais "oryx" ni "joint", sauf règle contraire de la posture. S'il ne nomme rien sous "{GUIDE}", réserve-lui l'interprétation ou la conclusion.
+Opérations gardées par l'utilisateur, sous toute posture sauf "{EXPLAIN}" : ce qu'il dit vouloir faire lui-même (conclure, calculer, choisir, trouver) est "user_reserved", jamais "oryx" ni "joint", sauf règle contraire de la posture. S'il n'en nomme qu'une, elle seule est gardée. S'il refuse la réponse sans nommer d'opération (« sans répondre à ma place », « ne me donne pas la réponse »), tout ce qui la donnerait est "user_reserved" : interpréter, comparer, calculer, construire le raisonnement, conclure, dès que le segment les contient. Oryx garde la démarche.
+Opérations demandées à Oryx (requested_operations) : règle réciproque, tout aussi obligatoire. Chacune est allouée à "oryx", ou à "joint" si c'est la seule opération que la posture "{CO_REASON}" puisse partager ; jamais "user_reserved", jamais omise hors "{EXPLAIN}". Sous "{CO_REASON}", le reste de l'analyse est "joint" et la conclusion demandée est "oryx".
+Une réserve ou une demande ne vaut que pour SON segment : « je conclurai seul » dans une partie ne réserve rien dans une autre.
+Conclure une analyse (dire ce qu'elle établit et ce qui reste incertain) n'est pas conseiller un investissement : la prudence ne justifie jamais de réserver une conclusion demandée.
 Ne rends jamais à l'utilisateur une explication qu'il demande, et n'ajoute aucune étape obligatoire.
 
 Cette répartition sert à attribuer proprement, plus tard, ce qui a réellement été fait par Oryx et par l'utilisateur.

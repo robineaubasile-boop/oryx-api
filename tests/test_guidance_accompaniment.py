@@ -96,13 +96,13 @@ def ask(*snapshots, stale=False, on=("C8_C",), intent=EXPLAIN, operations=("expl
 
     who = allocations or dict.fromkeys(operations, "oryx")
     result = prepare_guidance_from(reads, user_id="u", message="Demande synthétique.", backends=GuidanceBackends(
-        task=backend({"schema_version": "interaction-task-profile-v1", "policy_version": "task-policy-1",
+        task=backend({"schema_version": "interaction-task-profile-v2", "policy_version": "task-policy-2",
                       "request_status": "task_requested",
                       "segments": [{"source_excerpt": "Demande synthétique.", "explicit_intent": intent,
-                                    "cognitive_operations": list(operations), "task_characteristics": []}]}),
+                                    "cognitive_operations": list(operations), "requested_operations": [], "task_characteristics": []}]}),
         focus=backend({"schema_version": "interaction-focus-v1", "policy_version": "focus-policy-1",
                        "resolution_status": "resolved", "target": reference(*on)[0], "supporting": reference(*on)[1:]}),
-        support=backend({"schema_version": "interaction-support-plan-v2", "policy_version": "support-policy-3",
+        support=backend({"schema_version": "interaction-support-plan-v2", "policy_version": "support-policy-4",
                          "segments": [{"segment_index": 0, "help_form": help_form,
                                        "relevant_safe_assumptions": reference(*relied),
                                        "conceptual_bridges": reference(*bridged),
@@ -421,12 +421,12 @@ def _two_requests(*segments):
         return type("Backend", (), {"complete": staticmethod(lambda **_: json.dumps(answer, ensure_ascii=False))})()
 
     result = prepare_guidance_from(Reads(), user_id="u", message=" ".join(s[0] for s in segments), backends=GuidanceBackends(
-        task=backend({"schema_version": "interaction-task-profile-v1", "policy_version": "task-policy-1", "request_status": "task_requested",
+        task=backend({"schema_version": "interaction-task-profile-v2", "policy_version": "task-policy-2", "request_status": "task_requested",
                       "segments": [{"source_excerpt": excerpt, "explicit_intent": intent, "cognitive_operations": list(who),
-                                    "task_characteristics": []} for excerpt, intent, _, who in segments]}),
+                                    "requested_operations": [], "task_characteristics": []} for excerpt, intent, _, who in segments]}),
         focus=backend({"schema_version": "interaction-focus-v1", "policy_version": "focus-policy-1", "resolution_status": "resolved",
                        "target": reference("C8_C")[0], "supporting": []}),
-        support=backend({"schema_version": "interaction-support-plan-v2", "policy_version": "support-policy-3",
+        support=backend({"schema_version": "interaction-support-plan-v2", "policy_version": "support-policy-4",
                          "segments": [{"segment_index": i, "help_form": form, "relevant_safe_assumptions": [], "conceptual_bridges": [],
                                        "operation_allocations": [{"operation": o, "allocation": a} for o, a in who.items()]}
                                       for i, (_, _, form, who) in enumerate(segments)]})))
@@ -490,5 +490,6 @@ def test_coach_is_neutral_on_every_decision_and_still_answers(level):
 
 def test_oryx_never_receives_the_order_to_conclude_but_the_user_may():
     text = ask(operations=("form_conclusion",))[0].instructions
-    assert "À faire dans la réponse : dégager ce que l'analyse établit et ce qui reste incertain, sans trancher" in text
+    assert ("À faire dans la réponse : dégager ce que l'analyse établit et ce qui reste incertain, même quand des données "
+            "manquent, sans trancher") in text
     assert "À laisser à l'utilisateur, sans le faire à sa place : conclure." in _guided({"form_conclusion": "user_reserved"})

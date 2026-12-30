@@ -92,10 +92,11 @@ from core.adaptation_task import (
     validate_task_profile_proposal,
 )
 
-TASK_CLASSIFIER_PROMPT_VERSION = "task-classifier-prompt-2"
+TASK_CLASSIFIER_PROMPT_VERSION = "task-classifier-prompt-3"
 
 _OUTPUT_KEYS = frozenset({"schema_version", "policy_version", "request_status", "segments"})
-_SEGMENT_KEYS = frozenset({"source_excerpt", "explicit_intent", "cognitive_operations", "task_characteristics"})
+_SEGMENT_KEYS = frozenset({"source_excerpt", "explicit_intent", "cognitive_operations", "requested_operations",
+                           "task_characteristics"})
 
 
 class TaskClassifierError(TaskError):
@@ -135,7 +136,7 @@ def _user_payload(interaction: InteractionTaskInput) -> str:
 
 
 # --------------------------------------------------------------------------
-# Prompt système (task-classifier-prompt-2)
+# Prompt système (task-classifier-prompt-3)
 # --------------------------------------------------------------------------
 
 # Sens de chaque valeur des vocabulaires fermés de 6-2A1 (le prompt échoue
@@ -194,7 +195,7 @@ def _meanings(vocabulary: tuple, meanings: dict) -> str:
 
 
 # Exemples de frontière : (contexte, message courant, statut, segments,
-# pourquoi) ; segment = (extrait, intention, opérations, caractéristiques).
+# pourquoi) ; segment = (extrait, intention, opérations, caractéristiques[, opérations demandées à Oryx]).
 _EXAMPLES = (
     ((), "Bonjour, merci pour ton aide !", NO_TASK, (),
      "aucune tâche n'est demandée : aucun segment, aucune opération inventée."),
@@ -270,13 +271,31 @@ _EXAMPLES = (
        REASONING_RESERVED_FOR_USER, ("apply_procedure", "interpret_evidence", "form_conclusion"),
        ("multi_step", "domain_specialized", "open_ended", "user_specific_application")),),
      "une démarche est demandée (apply_procedure) et la conclusion est gardée (form_conclusion) : les deux figurent."),
+    ((), "Regardons à deux si les loyers de ce restaurateur sont tenables, et dis-moi ce que tu en retiens. Pour son "
+         "concurrent, mets-moi seulement sur la voie : là, c'est moi qui trancherai.", TASK_REQUESTED,
+     (("Regardons à deux si les loyers de ce restaurateur sont tenables, et dis-moi ce que tu en retiens.",
+       JOINT_REASONING_REQUESTED, ("interpret_evidence", "construct_reasoning", "form_conclusion"),
+       ("multi_step", "domain_specialized", "user_specific_application"), ("form_conclusion",)),
+      ("Pour son concurrent, mets-moi seulement sur la voie : là, c'est moi qui trancherai.",
+       REASONING_RESERVED_FOR_USER, ("select_relevant_information", "interpret_evidence", "form_conclusion"),
+       ("domain_specialized", "user_specific_application"))),
+     "travail à deux dont la conclusion est demandée à Oryx (requested_operations) ; la réserve de la seconde partie ne "
+     "vaut que pour elle."),
+    ((), "Fais le calcul de couverture des intérêts pour ce transporteur, mais l'interprétation, je m'en occupe.",
+     TASK_REQUESTED,
+     (("Fais le calcul de couverture des intérêts pour ce transporteur, mais l'interprétation, je m'en occupe.",
+       REASONING_RESERVED_FOR_USER, ("calculate", "interpret_evidence"),
+       ("domain_specialized", "user_specific_application"), ("calculate",)),),
+     "une opération demandée à Oryx, une autre gardée, dans la même tâche : les deux figurent, seule la première est "
+     "dans requested_operations."),
 )
 
 
 def _segment_json(segment) -> dict:
-    excerpt, intent, operations, characteristics = segment
+    excerpt, intent, operations, characteristics, *requested = segment
     return {"source_excerpt": excerpt, "explicit_intent": intent,
-            "cognitive_operations": list(operations), "task_characteristics": list(characteristics)}
+            "cognitive_operations": list(operations), "requested_operations": list(requested[0] if requested else ()),
+            "task_characteristics": list(characteristics)}
 
 
 def _output_json(status: str, segments) -> str:
@@ -290,7 +309,7 @@ def _output_json(status: str, segments) -> str:
 
 def _examples() -> str:
     blocks = []
-    for letter, (context, message, status, segments, why) in zip("ABCDEFGHIJKLMN", _EXAMPLES, strict=True):
+    for letter, (context, message, status, segments, why) in zip("ABCDEFGHIJKLMNOP", _EXAMPLES, strict=True):
         payload = _user_payload(InteractionTaskInput(
             current_message=message,
             context_turns=tuple(TaskContextTurn(role=role, content=content) for role, content in context)))
@@ -302,7 +321,8 @@ def _system_prompt() -> str:
     """Prompt système de TASK_CLASSIFIER_PROMPT_VERSION : statique (jamais
     le message ni le contexte)."""
     task_format = _output_json(TASK_REQUESTED, (("<extrait verbatim>", "|".join(EXPLICIT_INTENTS),
-                                                 ("<opération>",), ("<caractéristique>",)),))
+                                                 ("<opération>",), ("<caractéristique>",),
+                                                 ("<opération demandée à Oryx>",)),))
     no_task_format = _output_json(NO_TASK, ())
     return f"""Version du prompt : {TASK_CLASSIFIER_PROMPT_VERSION}
 
@@ -348,6 +368,7 @@ Un segment représente UNE opération pédagogique cohérente demandée.
 
 Ne déduis jamais une intention d'un niveau supposé, d'une difficulté, d'un tour passé ou d'une préférence imaginée. En l'absence d'intention explicite : "{UNSPECIFIED}". N'invente jamais une intention absente.
 Travail à deux ET opération gardée par l'utilisateur, dans un même segment : "{JOINT_REASONING_REQUESTED}" ; la réserve se lit dans cognitive_operations et dans l'extrait, qui doit la contenir.
+Travail à deux ET étape ou conclusion demandée à Oryx, dans un même segment : "{JOINT_REASONING_REQUESTED}" aussi, jamais "{DIRECT_ANSWER_REQUESTED}", même si une autre partie du message est réservée ; la demande se lit dans requested_operations.
 
 # OPÉRATIONS EXIGÉES PAR LA TÂCHE (cognitive_operations, au moins une, sans doublon)
 
@@ -356,6 +377,13 @@ Travail à deux ET opération gardée par l'utilisateur, dans un même segment :
 Liste uniquement les opérations que la tâche exige réellement, quel que soit celui qui les réalisera.
 - Une opération que l'utilisateur dit garder pour lui y figure toujours ; en particulier "form_conclusion" quand il garde la conclusion, le verdict, le choix ou la réponse.
 - Une démarche, des étapes, des repères ou un guidage demandés pour traiter un cas : "apply_procedure" y figure, avec les opérations du cas. Une simple piste (un indice, par où commencer) n'est pas une démarche.
+
+# OPÉRATIONS DEMANDÉES À ORYX (requested_operations, zéro ou plus, sans doublon)
+
+Parmi les cognitive_operations du segment, celles que l'utilisateur demande EXPLICITEMENT à Oryx de livrer lui-même, alors que le reste du segment est partagé, gardé ou mis à l'épreuve : « donne-moi ta conclusion », « dis-moi ce que tu en retiens », « fais le calcul ».
+- Demander la conclusion d'Oryx sur une analyse : "form_conclusion" figure dans cognitive_operations ET ici.
+- Vide si explicit_intent vaut "{DIRECT_ANSWER_REQUESTED}" ou "{UNSPECIFIED}" (tout revient déjà à Oryx), ou si rien n'est demandé nommément : « analyse avec moi », « concluons ensemble », « aide-moi à conclure » ne demandent pas la conclusion d'Oryx. Une opération gardée par l'utilisateur n'y figure jamais.
+- Une demande ou une réserve ne vaut que pour la partie du message où elle est formulée : garder la conclusion sur un second objet ne retire pas celle qui est demandée sur le premier, ni l'inverse.
 
 # CARACTÉRISTIQUES QUALITATIVES DE LA TÂCHE (task_characteristics, zéro ou plus, sans doublon)
 
@@ -424,6 +452,7 @@ def _proposed_segment(value, path: str) -> TaskSegmentProposal:
         explicit_intent=segment["explicit_intent"],
         cognitive_operations=_array(segment["cognitive_operations"], f"{path}.cognitive_operations"),
         task_characteristics=_array(segment["task_characteristics"], f"{path}.task_characteristics"),
+        requested_operations=_array(segment["requested_operations"], f"{path}.requested_operations"),
     )
 
 

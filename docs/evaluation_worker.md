@@ -80,16 +80,20 @@ déterminent le bundle de sa recovery.
 | evaluator | `decryptage-local-evaluation-pipeline-v1` | `decryptage-local-evaluation-pipeline-v2` | `decryptage-local-evaluation-pipeline-v3` | `decryptage-local-evaluation-pipeline-v4` |
 | prompt_spec | `decryptage-t3-prompt-bundle-v1` | `decryptage-t3-prompt-bundle-v2` | `decryptage-t3-prompt-bundle-v3` | `decryptage-t3-prompt-bundle-v3` |
 
-Versions courantes depuis J4-B3-D. Entrée, normalisation, stade local (V2) et mapping de capacités (V3) sont ceux de V4, inchangés.
+Versions courantes depuis J4-B3-F. Entrée, normalisation, stade local (V2) et mapping de capacités (V3) sont ceux de V4, inchangés.
 
 | Surface | Bundle | evaluation_schema | evaluator | prompt_spec |
 | --- | --- | --- | --- | --- |
-| Décrypter | `CURRENT_V5_BUNDLE` | `decryptage-evaluation-schema-v5` | `decryptage-local-evaluation-pipeline-v5` | `decryptage-t3-prompt-bundle-v4` |
-| Éducation | `EDUCATION_V2_BUNDLE` | `education-evaluation-schema-v2` | `education-local-evaluation-pipeline-v2` | `decryptage-t3-prompt-bundle-v4` |
-| Coach | `COACH_V2_BUNDLE` | `coach-evaluation-schema-v2` | `coach-local-evaluation-pipeline-v2` | `coach-t3-prompt-bundle-v3` |
-| Portefeuille | `PORTFOLIO_V2_BUNDLE` | `portfolio-evaluation-schema-v2` | `portfolio-local-evaluation-pipeline-v2` | `portfolio-t3-prompt-bundle-v2` |
+| Décrypter | `CURRENT_V6_BUNDLE` | `decryptage-evaluation-schema-v6` | `decryptage-local-evaluation-pipeline-v6` | `decryptage-t3-prompt-bundle-v5` |
+| Éducation | `EDUCATION_V3_BUNDLE` | `education-evaluation-schema-v3` | `education-local-evaluation-pipeline-v3` | `decryptage-t3-prompt-bundle-v5` |
+| Coach | `COACH_V3_BUNDLE` | `coach-evaluation-schema-v3` | `coach-local-evaluation-pipeline-v3` | `coach-t3-prompt-bundle-v4` |
+| Portefeuille | `PORTFOLIO_V3_BUNDLE` | `portfolio-evaluation-schema-v3` | `portfolio-local-evaluation-pipeline-v3` | `portfolio-t3-prompt-bundle-v3` |
 
-- **Nouveaux runs initiaux : V5 pour Décrypter, V2 pour les autres surfaces.** Le prompt D1B demande de juger le travail que la réponse
+- **Nouveaux runs initiaux : V6 pour Décrypter, V3 pour les autres surfaces.** Redire une aide avec d'autres mots n'est pas un travail :
+  seul l'ajout de l'utilisateur s'observe. Une observation favorable déclarée `reformulation` d'une réponse fournie (`answer_given`) et
+  portant un stade autre que `none` fait échouer le run en `invalid_d1b_output`. Pour Portefeuille, C3 ou C12 se choisit selon l'objet de
+  la question (répartition du capital, ou ce que les lignes font ensemble), jamais selon la profondeur de la réponse.
+- **Runs V5, et V2 des autres surfaces** (J4-B3-D) : repris avec leur bundle exact. Le prompt D1B demande de juger le travail que la réponse
   montre, jamais celui que la tâche exigeait, et de ne créditer qu'une fois un même travail. La validation admet, sur les quatre surfaces,
   une compétence principale et une secondaire au plus ; au-delà, le run échoue en `invalid_d1b_output`. La dérivation du stade n'a pas changé.
 - **Runs V4, et V1 des autres surfaces** : repris avec leur bundle exact.

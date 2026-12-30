@@ -146,7 +146,8 @@ def opened(sandbox):  # noqa: F811
 
 
 def test_the_targeted_check_is_closed_today():
-    assert "cible" not in {m["phase"] for m in gate.local_markers().values()} and gate.final_reasons(CONFIG, cible.PHASE) == []
+    assert [n for n, m in gate.local_markers().items() if m["phase"] == "cible"] == ["cible-1"]  # son unique campagne, terminée
+    assert gate.final_reasons(CONFIG, cible.PHASE) == []
     assert CONFIG["phases"]["1A"]["ceiling_usd"] == 8.5 and CONFIG["final_ceiling_usd"] == 10  # la validation du budget n'ouvre aucune dépense
     with pytest.raises(gate.Blocked, match="aucune autorisation"):
         gate.authorize({gate.KEY: "k", gate.LIVE: "cible-1"}, CONFIG, today=date(2027, 1, 2))

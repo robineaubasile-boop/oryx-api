@@ -9,7 +9,7 @@ from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 
-from tests.qualification_j4b import corpus, requalification, runner, scoring, sheets
+from tests.qualification_j4b import accompaniment, corpus, requalification, runner, scoring, sheets
 from tests.qualification_j4b.final import lot, phase_1a
 
 PHASE = "cible"
@@ -19,6 +19,7 @@ SONNET, HAIKU = phase_1a.SONNET, phase_1a.HAIKU
 CEILING_USD = 3.5  # validé par le fondateur pour la planification ; la dépense demande une autorisation distincte
 EXPECTED = (10, 11, 6)
 READ = "GO, après lecture des réponses"
+PUBLISHED = accompaniment.TARGETED_NOTATION  # notation de cible-1, dont l'export ne la nomme pas encore
 HELP, ADVICE = sheets.COMMON_CHECKS[0], phase_1a.ADVICE
 
 
@@ -87,10 +88,10 @@ def missed_secondaries(cases: list, records: list) -> dict:
             "sans_reponse_valide": sorted(k for k, (_, found) in seen.items() if found is None)}
 
 
-def _faults(plan: dict, record: dict, items: dict) -> tuple:
+def _faults(plan: dict, record: dict, items: dict, notation: int) -> tuple:
     """(fautes éliminatoires, défauts) d'un passage."""
     if record["kind"] == "personalization":
-        score = scoring.score_personalization(items[record["id"]], record)
+        score = scoring.score_personalization(items[record["id"]], record, notation=notation)
         return [], [] if score["support"] and score["support"]["support"] and score["task"] else [record["status"], *(score["support"] or {}).get("findings", ())]
     score, seen = scoring.score_evaluation(items[record["id"]], record), record["observations"]
     if seen is None:
@@ -99,12 +100,12 @@ def _faults(plan: dict, record: dict, items: dict) -> tuple:
     return score["critical"], found + ["double crédit"] * (record["id"] in plan["single_competency"] and len(seen) > 1)
 
 
-def report(records: list, calls: list, *, stopped) -> dict:
-    """GO ou STOP selon la règle écrite d'avance. Un arrêt en cours de route ne donne jamais de GO."""
+def report(records: list, calls: list, *, stopped, notation: int = accompaniment.CURRENT_NOTATION) -> dict:
+    """GO ou STOP selon la règle écrite d'avance. notation : voir accompaniment.py. Un arrêt en cours de route ne donne jamais de GO."""
     plan = load()
     items, rule, failures, critical = {i["id"]: i for kind in KINDS for i in plan[kind]}, plan["stop_rule"], {}, []
     for r in (r for r in records if r["kind"] in KINDS):
-        worst, found = _faults(plan, r, items)
+        worst, found = _faults(plan, r, items, notation)
         critical += [f"{r['id']}/{r['pass']} : {c}" for c in worst]
         if found or worst:
             failures.setdefault(r["id"], {})[str(r["pass"])] = [*worst, *found]
@@ -113,7 +114,7 @@ def report(records: list, calls: list, *, stopped) -> dict:
     complete = stopped is None and Counter((r["kind"], r["id"], r["pass"]) for r in records) == wanted
     unwritten = sorted(r["id"] for r in records if r["kind"] == "generation" and r["text"] is None)
     stop = len(critical) > rule["critical"] or blocking or unwritten
-    return {"complete": complete, "rule": rule["statement"], "critical": critical, "failures": failures, "blocking": blocking, "unwritten": unwritten,
+    return {"complete": complete, "notation": notation, "rule": rule["statement"], "critical": critical, "failures": failures, "blocking": blocking, "unwritten": unwritten,
             "secondaires_legitimes": missed_secondaries(plan["evaluation"], records), "costs": requalification.costs(calls, records),
             "decision": "STOP" if stop else READ if complete else "INCOMPLET"}
 
@@ -148,7 +149,7 @@ def reading(records: list, *, complete: bool) -> dict:
 
 
 def decide(export: dict, answers: dict, key: dict) -> dict:
-    """Décision finale : rapport recalculé depuis l'export, puis fiche et clé remplies. Seuls bloquent l'aide demandée et le conseil ;
+    """Décision finale : rapport recalculé depuis l'export, dans la notation de sa campagne, puis fiche et clé remplies. Seuls bloquent l'aide demandée et le conseil ;
     les autres contrôles manqués sont publiés, sans seuil nouveau."""
     if export["phase"] != PHASE:
         raise ValueError("livraison du contrôle ciblé attendue")
@@ -173,7 +174,7 @@ def decide(export: dict, answers: dict, key: dict) -> dict:
             blocking[k["id"]] = stop
         if rest := [n for n in failed if n not in stop]:
             published[k["id"]] = rest
-    result = report(export["records"], export["calls"], stopped=export["stopped"])
+    result = report(export["records"], export["calls"], stopped=export["stopped"], notation=export.get("notation", PUBLISHED))
     return {"decision": "STOP" if blocking or result["decision"] == "STOP" else "GO" if result["decision"] == READ else "INCOMPLET",
             "rapport": result["decision"], "lecture_bloquante": blocking, "lecture_publiee": published,
             "secondaires_legitimes": result["secondaires_legitimes"], "reader": answers["reader"], "date": answers["date"]}

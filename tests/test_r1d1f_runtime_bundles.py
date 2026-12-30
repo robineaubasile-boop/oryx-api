@@ -84,7 +84,7 @@ V3_VERSIONS = {
 V2_REFERENCE_INPUT_FINGERPRINT = "a2f1281c6815c7a1c360625d6e74eeac157598bd7bd8df0f6fca671ac0ed8c7b"
 # Idem pour V3, calculé sur a51fe48 AVANT R1-D1G avec CURRENT_V3_BUNDLE.
 V3_REFERENCE_INPUT_FINGERPRINT = "c3bb719ad30a59047a2ac4c46a70b9ba6a9673301b1c8fb260294d669f1282b2"
-CURRENT_V5 = rt.CURRENT_V5_BUNDLE  # avant _pre_d1g_worker
+CURRENT_V6 = rt.CURRENT_V6_BUNDLE  # avant _pre_d1g_worker
 ALL_VERSIONS = {"v1": V1_VERSIONS, "v2": V2_VERSIONS, "v3": V3_VERSIONS}
 
 
@@ -93,7 +93,7 @@ def _pre_d1g_worker(monkeypatch):
     """Ce module joue le worker R1-D1F déployé AVANT D1G : ses nouveaux runs
     initiaux utilisent le bundle V3, legacy depuis (la recovery, elle, suit les
     versions persistées)."""
-    monkeypatch.setattr(rt, "CURRENT_V5_BUNDLE", rt.LEGACY_V3_BUNDLE)
+    monkeypatch.setattr(rt, "CURRENT_V6_BUNDLE", rt.LEGACY_V3_BUNDLE)
 
 
 def _reference_manifest(pipeline, **overrides):
@@ -134,7 +134,8 @@ def test_legacy_bundles_keep_their_exact_versions_and_contracts():
     assert (v1.build_d1b_request, v1.validate_d1b, v1.build_d1d_request, v1.validate_d1d) == (
         le.build_evaluator_request, le.validate_local_evaluation_result, cm.build_mapping_request,
         cm.validate_capability_mapping_result)
-    assert rt.SUPPORTED_BUNDLES == (CURRENT_V5, rt.LEGACY_V4_BUNDLE, rt.LEGACY_V3_BUNDLE, v2, v1,
+    assert rt.SUPPORTED_BUNDLES == (CURRENT_V6, rt.LEGACY_V5_BUNDLE, rt.LEGACY_V4_BUNDLE, rt.LEGACY_V3_BUNDLE, v2, v1,
+                                    rt.EDUCATION_V3_BUNDLE, rt.COACH_V3_BUNDLE, rt.PORTFOLIO_V3_BUNDLE,  # J4-B3-F
                                     rt.EDUCATION_V2_BUNDLE, rt.COACH_V2_BUNDLE, rt.PORTFOLIO_V2_BUNDLE,  # J4-B3-D
                                     rt.EDUCATION_V1_BUNDLE,
                                     rt.COACH_V1_BUNDLE, rt.PORTFOLIO_V1_BUNDLE)  # J3-D3 à J3-F
