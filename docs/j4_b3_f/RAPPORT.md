@@ -3,6 +3,8 @@
 Départ : `5843848`. Campagne lue : run GitHub n°196 (52557928685), commit exécuté `7fb1779`. Aucun appel IA payant, aucun workflow lancé,
 aucune opération Railway, aucune PR, aucune fusion.
 
+**Suite.** Audit favorable sous deux réserves, traitées dans [`RESERVES_AUDIT.md`](RESERVES_AUDIT.md) ; clôture officielle produite depuis : STOP.
+
 **À retenir.** Chaque défaut a une cause générale identifiée et une correction qui ne cite aucun cas du corpus. **Ces corrections ne sont pas
 encore éprouvées sur les vrais modèles** : hors ligne, on prouve ce que le serveur refuse et ce que le banc voit, pas ce que les modèles répondront.
 

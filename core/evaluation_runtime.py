@@ -354,7 +354,8 @@ def _surface(previous: EvaluationRuntimeBundle, surface: str, version: str, buil
 
 
 # Éducation partage le prompt et la validation de Décrypter : même version de prompt.
-# V2 (J4-B3-D) : recovery uniquement. V3 (J4-B3-F) : nouveaux runs.
+# V2 (J4-B3-D) : recovery uniquement. V3 (J4-B3-F) : nouveaux runs. Portefeuille :
+# portfolio-t3-prompt-bundle-v3, prompt soumis à l'audit J4-B3-F, n'a servi à aucun run.
 EDUCATION_V2_BUNDLE = _surface(EDUCATION_V1_BUNDLE, "education", "v2", build_evaluator_request_v3,
                                validate_single_primary_evaluation_result, "decryptage-t3-prompt-bundle-v4")
 COACH_V2_BUNDLE = _surface(COACH_V1_BUNDLE, "coach", "v2", build_coach_evaluator_request_v3,
@@ -366,7 +367,7 @@ EDUCATION_V3_BUNDLE = _surface(EDUCATION_V2_BUNDLE, "education", "v3", build_eva
 COACH_V3_BUNDLE = _surface(COACH_V2_BUNDLE, "coach", "v3", build_coach_evaluator_request_v4,
                            validate_own_work_evaluation_result, "coach-t3-prompt-bundle-v4")
 PORTFOLIO_V3_BUNDLE = _surface(PORTFOLIO_V2_BUNDLE, "portfolio", "v3", build_portfolio_evaluator_request_v4,
-                               validate_own_work_evaluation_result, "portfolio-t3-prompt-bundle-v3")
+                               validate_own_work_evaluation_result, "portfolio-t3-prompt-bundle-v4")
 
 # Versions des nouveaux runs initiaux Décrypter ; bundles reconnus en recovery.
 RUN_VERSIONS = CURRENT_V6_BUNDLE.versions

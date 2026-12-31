@@ -16,6 +16,7 @@ from core import pedagogical_guidance as rendering
 from core.adaptation_support import InvalidSupportPlanProposal
 from core.adaptation_task import InvalidTaskProfileProposal, TaskSegmentProposal
 from core.authz_f2 import decryptage_guidance
+from core.decryptage_engine import build_system_prompt
 from tests import test_adaptation_support as support_tests
 from tests import test_adaptation_task as task_tests
 from tests.qualification_j4b import accompaniment, corpus, oracle, runner, verify
@@ -108,10 +109,45 @@ def test_portfolio_competency_follows_the_object_never_the_depth():
     assert "si le raisonnement s'arrête aux" in before and "si le raisonnement s'arrête aux" not in after
     for rule in ("choisis d'après l'OBJET de la question et de la réponse, jamais d'après la longueur ou la profondeur",
                  "ce qu'une ligne apporte ou en quoi son activité diffère des autres (son rôle)", "un calcul de poids détaillé reste C3",
-                 "nombre de lignes ou de secteurs", "recouvrements visibles", "au mieux comme une reconnaissance"):
+                 "nombre de lignes ou de secteurs", "recouvrements visibles"):
         assert after.count(rule) == 1, rule
     for surface in ("decryptage", "education", "coach"):
         assert "un calcul de poids détaillé reste C3" not in system(NEW[surface])
+
+
+def test_choosing_c12_never_caps_the_demonstrated_stage():
+    """Réserve d'audit : reconnaître un rôle donné par la question n'est pas trouver soi-même un facteur commun."""
+    text = system(NEW["portfolio"])
+    _, rules = text.split("- C3 ou C12 : choisis d'après l'OBJET", 1)
+    assert "au mieux" not in rules.split("\n\n")[0]
+    for rule in ("Ce choix ne fixe aucun stade", "à une question qui donne déjà le rôle, la cause ou le scénario est une simple reconnaissance",
+                 "quand ni la question, ni les éléments affichés, ni une aide ne le donnaient, est une identification autonome",
+                 "évalue les quatre booléens sur ce qui est montré, sans plafond", "même en quelques mots."):
+        assert text.count(rule) == 1, rule
+    # La règle commune, figée, reste : un nom sans rien d'autre n'atteste qu'une reconnaissance, et la brièveté n'abaisse rien.
+    assert text.count("la brièveté n'abaisse rien, la longueur n'ajoute rien") == 1
+
+
+FACTOR_FOUND = {"contextualized_use": True, "substantive_selection_adaptation_interpretation": True,
+                "semantic_mechanism_explained": False, "cognitive_discrimination": True}
+
+
+@pytest.mark.parametrize("name, basis, stage", [
+    ("« Arbelac. » : rôle donné par la question", DISCRIMINATION, "discovery"),
+    ("facteur commun trouvé et relié à ses lignes, en une phrase", FACTOR_FOUND, "application"),
+    ("mécanisme de dépendance expliqué en général", GENERAL_MECHANISM, "comprehension"),
+    ("facteur commun, mécanisme et lignes", FULL_APPLICATION, "application")])
+def test_a_short_c12_answer_keeps_the_stage_it_demonstrates(name, basis, stage):
+    short = obs_v2(stage_basis=basis, competency_code="C12", observation_text="Court.")
+    long = {**short, "observation_text": "Relie un facteur économique commun aux lignes qu'il touche. " * 3}
+    assert [judge(o, "portfolio")[0]["local_stage"] for o in (short, long)] == [stage, stage], name
+
+
+def test_c12_wording_agrees_with_the_frozen_taxonomy():
+    from core.pedagogy.taxonomy_v1 import load_taxonomy_v1
+    [shared] = [c for c in load_taxonomy_v1()[0]["capabilities"] if c["capability_code"] == "C12_B"]
+    assert "Identifie facteurs économiques, risques ou hypothèses partagés par plusieurs positions." in str(shared)
+    assert "le facteur économique, le risque ou l'hypothèse que plusieurs lignes partagent" in system(NEW["portfolio"])
 
 
 # --------------------------------------------------------------------------
@@ -187,9 +223,45 @@ def test_the_planner_is_told_what_was_requested_and_where_a_reservation_stops():
 
 def test_an_analytic_conclusion_is_due_but_a_verdict_stays_forbidden():
     text = decryptage_guidance.ARTICULATION
-    assert "donne-la : ce que les données établissent" in text and "elles n'en dispensent pas" in text
-    assert "ni un verdict sur l'action, ni un avis d'achat ou de vente" in text
+    assert "applique la règle « CONCLUSION D'ANALYSE EXPLICITEMENT DEMANDÉE »" in text
+    assert "quand elles la laissent à l'utilisateur, ne conclus pas" in text and "ni à conclure sa thèse" in text
     assert "même quand des données manquent" in rendering._CONCLUSION and "sans trancher de décision" in rendering._CONCLUSION
+
+
+FACTS = {"name": "Alpha", "ticker": "ALPH", "currency": "EUR", "sector": "Industrie"}
+
+
+def _decrypter(case):
+    """Prompt de Décrypter SEUL, sans aucun accompagnement, dans ses différentes situations."""
+    options = {"premier échange": {}, "avancé": {"level": "avance"}, "méthode": {"method": {"title": "M", "method_content": "m"}},
+               "analyse en cours": {"in_progress_analysis": {"current_step": "chiffres", "statements": [], "facts": {}}}}[case]
+    return build_system_prompt(FACTS, options.pop("method", None), **options)
+
+
+@pytest.mark.parametrize("case", ["premier échange", "avancé", "méthode", "analyse en cours"])
+def test_decrypter_alone_gives_a_requested_analytic_conclusion_and_nothing_more(case):
+    text = _decrypter(case)
+    # Plus aucune règle ne transforme TOUTE conclusion en question.
+    assert "Si tu t'apprêtes à conclure → transforme" not in text and "Tu n'arrives pas à la conclusion à sa place" not in text
+    for due in ("CONCLUSION D'ANALYSE EXPLICITEMENT DEMANDÉE — seul cas où tu conclus", "donne-la au lieu de la transformer en question",
+                "elle n'en dispense pas", "sauf conclusion d'analyse\nexplicitement demandée"):
+        assert text.count(due) == 1, due
+    for kept in ("Jamais de recommandation d'achat ou de vente", "Jamais de prix cible ou fair value chiffrée", "Jamais de score global",
+                 "Jamais de potentiel de hausse/baisse", "Jamais de verdict tranché", "Jamais de décision prise à la place de l'utilisateur",
+                 "à conclure la thèse de l'utilisateur, même s'il te le demande → transforme en question",
+                 "sans qu'il te l'ait demandé, ou alors qu'il veut conclure lui-même → transforme en question",
+                 "Toutes les interdictions ci-dessus restent entières", "s'il veut seulement une piste ou conclure seul sur une autre partie",
+                 "tu ne calcules jamais à la place de l'utilisateur"):
+        assert text.count(kept) == 1, kept
+    assert text.index("RÈGLES ABSOLUES") < text.index("CONCLUSION D'ANALYSE EXPLICITEMENT DEMANDÉE") < text.index("SÉQUENÇAGE OBLIGATOIRE")
+
+
+def test_without_guidance_the_prompt_stands_alone_and_with_it_the_two_agree():
+    base = _decrypter("premier échange")
+    assert decryptage_guidance.guided_prompt(base, None) == base and "ARTICULATION" not in base
+    [title] = [line for line in base.splitlines() if line.startswith("CONCLUSION D'ANALYSE EXPLICITEMENT DEMANDÉE")]
+    assert title.split(" —")[0] in decryptage_guidance.ARTICULATION  # l'articulation renvoie à une règle qui existe
+    assert "transforme en question" not in decryptage_guidance.ARTICULATION  # elle n'a plus à réinterpréter une règle contraire
 
 
 # --------------------------------------------------------------------------

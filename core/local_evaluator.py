@@ -482,10 +482,14 @@ _PORTFOLIO_OBJECT = (
      "réponse. C3 porte sur la répartition du capital : poids, concentration, nombre de lignes ou de secteurs, contenu d'un "
      "fonds et recouvrements visibles, mécanique d'allocation. C12 porte sur ce que les lignes font ensemble : ce qu'une ligne "
      "apporte ou en quoi son activité diffère des autres (son rôle), les hypothèses et dépendances communes, les scénarios "
-     "touchant plusieurs lignes, l'effet d'un changement sur l'ensemble. Désigner en un mot la ligne qui joue un rôle, ou dire si "
-     "plusieurs dépendent d'une même cause, relève de C12, au mieux comme une reconnaissance ; un calcul de poids détaillé reste "
-     "C3. Une même démonstration n'est pas créditée deux fois : un poids cité pour établir un effet d'ensemble ne fait pas un "
-     "C3 de plus."),
+     "touchant plusieurs lignes, l'effet d'un changement sur l'ensemble. Désigner en un mot la ligne qui joue un rôle relève de "
+     "C12 ; un calcul de poids détaillé reste C3. Une même démonstration n'est pas créditée deux fois : un poids cité pour "
+     "établir un effet d'ensemble ne fait pas un C3 de plus.\n"
+     "- Ce choix ne fixe aucun stade. Répondre par un nom, un nombre ou « oui » à une question qui donne déjà le rôle, la cause ou "
+     "le scénario est une simple reconnaissance. Trouver soi-même le facteur économique, le risque ou l'hypothèse que plusieurs "
+     "lignes partagent, quand ni la question, ni les éléments affichés, ni une aide ne le donnaient, est une identification "
+     "autonome, jamais une étiquette : évalue les quatre booléens sur ce qui est montré, sans plafond. Relier ce facteur aux "
+     "lignes qu'il touche utilise le cas ; dire par où il les touche explique un mécanisme, même en quelques mots."),
 )
 
 SYSTEM_PROMPT_V4 = _changed(SYSTEM_PROMPT_V3, _V4_CHANGES)
