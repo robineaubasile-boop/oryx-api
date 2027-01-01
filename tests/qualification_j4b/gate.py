@@ -127,6 +127,13 @@ def nano(usd) -> int:
     return round(usd * ledger.NANO)
 
 
+def console_limit(phase: dict, campaign, default):
+    """Limite Console admise. La Console n'accepte que des dollars entiers : une campagne nommée d'avance peut porter la sienne (extra_campaigns),
+    qui ne relève jamais le plafond du registre. Pour toute autre campagne, default."""
+    named = phase.get("extra_campaigns", {}).get(campaign) if type(campaign) is str else None
+    return default if named is None else named["console_limit_usd"]
+
+
 def _positive(value) -> bool:
     return type(value) in (int, float) and 0 < value < 10**6
 
@@ -159,11 +166,12 @@ def environment_reasons(settings: dict, policies: dict, branch: str, name: str =
     return [message for message, ok in checks.items() if not ok]
 
 
-def template(branch: str, *, campaign: str, ledger_path: str, phase: str = "pilot", cap_usd: float = 12) -> dict:
+def template(branch: str, *, campaign: str, ledger_path: str, phase: str = "pilot", cap_usd: float = 12,
+             console_limit_usd: float | None = None) -> dict:
     """Autorisation à compléter par le fondateur : les champs vides la rendent invalide."""
     current = _prints(phase)
     return {"schema": "j4b-authorization-1", "campaign_id": campaign, "phase": phase, "cap_usd": cap_usd, "authorized_by": "",
-            "authorized_on": "", "expires_on": "", "console_limit_usd": cap_usd, "ledger_path": ledger_path, "branch": branch,
+            "authorized_on": "", "expires_on": "", "console_limit_usd": cap_usd if console_limit_usd is None else console_limit_usd, "ledger_path": ledger_path, "branch": branch,
             "fingerprints": current,
             "audit": {"reviewer": "", "date": "", "verdict": "", "corpus": audited(current)}}
 
@@ -193,7 +201,7 @@ def authorize(env: dict, config: dict, *, today: date) -> dict:
     except Blocked as exc:
         raise Blocked([*reasons, *exc.reasons]) from None
     # Phases finales : un seul espace Console pour les deux, limité au plafond global et non à celui de la phase.
-    console = config["final_ceiling_usd"] if phase.get("final") else auth["cap_usd"]
+    console = config["final_ceiling_usd"] if phase.get("final") else console_limit(phase, auth["campaign_id"], auth["cap_usd"])
     checks = {
         f"{LIVE} doit nommer la campagne": env.get(LIVE) == auth["campaign_id"],
         "identifiant de campagne": type(auth["campaign_id"]) is str and auth["campaign_id"].replace("-", "").isalnum(),

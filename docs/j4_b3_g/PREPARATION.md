@@ -13,7 +13,8 @@ diagnostic, un bon résultat était donc en partie attendu. Elle ne qualifie auc
 | Modèles, passages, réponses à lire | Sonnet 5.6 et Haiku 5.5, 5 passages, 6 réponses | identiques |
 | Prompts et validateurs (`core/`) | avant J4-B3-F | corrigés par J4-B3-F (`c5847a7`), non modifiés ici |
 | Notation du banc | 3 | 4, plus stricte sur une conclusion demandée |
-| Plafond | 3,50 $, épuisé | 3,50 $, distinct |
+| Plafond du registre | 3,50 $, épuisé | 3,50 $, distinct |
+| Limite de la Console Anthropic | 3,50 $ au plus | **4 $ au plus** : la Console n'accepte que des dollars entiers |
 
 Marqueur, livraison et verdict STOP de `cible-1` : intacts. Un test fige l'empreinte du marqueur ; la comparaison refuse tout export différent de celui publié.
 
@@ -21,7 +22,7 @@ Marqueur, livraison et verdict STOP de `cible-1` : intacts. Un test fige l'empre
 
 | Fichier | Changement |
 |---|---|
-| `config.json` | `cible-2` nommée d'avance, avec son plafond de 3,50 $, après `cible-1` |
+| `config.json` | `cible-2` nommée d'avance, avec son plafond de 3,50 $ et sa limite Console de 4 $, après `cible-1` |
 | `gate.py` | Ouvre cette seule campagne en plus. Conditions : marqueur de `cible-1` sur GitHub, mêmes corpus, attentes, seuils et plan |
 | `lot_2/comparaison.py` | Nouveau : comparaison avant / après |
 | `__main__.py` | Commande `comparaison-cible` ; le modèle d'autorisation accepte le nom de la campagne |
@@ -36,6 +37,7 @@ Le workflow et `core/` ne changent pas.
 
 - autorisation nominative, datée, liée aux empreintes exactes et à l'audit ;
 - environnement GitHub protégé, branche unique, déclenchement manuel, première tentative seulement ;
+- limite Console de 4 $ admise pour `cible-2` seule. C'est un second filet : le registre du banc s'arrête toujours à 3,50 $ ;
 - marqueur poussé avant tout appel, registre des dépenses, réservation du coût maximal avant chaque appel ;
 - 305 appels au plus, 2 essais par appel, arrêt après 3 échecs de suite.
 
@@ -82,7 +84,7 @@ Calcul de `cout.py` : tokens réels de `cible-1`, allongés appel par appel selo
 
 | Contrôle | Résultat |
 |---|---|
-| Suite Python complète, PostgreSQL 16.16 | **17 453 réussis, 7 ignorés** (environnement), dont 30 nouveaux tests (`tests/test_j4b3g_cible_2.py`) |
+| Suite Python complète, PostgreSQL 16.16 | **17 472 réussis, 7 ignorés** (environnement), dont 49 nouveaux tests (`tests/test_j4b3g_cible_2.py`) |
 | Étapes de la répétition, rejouées hors GitHub avec un dépôt distant local | conformes, refus attendus obtenus, 1,99 $ fictifs |
 | Ouverture réelle de `cible-2` dans cette copie, clé factice, sans aucun appel | ouverte une fois, seconde ouverture refusée, `cible-1` refusée |
 | Comparaison avec le **vrai** export de `cible-1` et une `cible-2` simulée | les 7 cas en défaut et les contrôles de lecture manqués de `cible-1` retrouvés |
@@ -96,8 +98,8 @@ Non vérifiés ici : le workflow sur GitHub avec ce banc, et la limite de la Con
 
 1. **Audit indépendant** de ce commit.
 2. Avancer `claude/lucid-sagan-uxow35` jusqu'au commit audité.
-3. **Refaire la répétition gratuite** : mode `repetition_cible`, campagne `repetition-cible-2`. Le run n°197 a validé le banc précédent, pas celui-ci.
-4. Vérifier la limite de dépense de la clé dans la Console Anthropic : 3,50 $ au plus, et **encore entièrement disponible**. Si `cible-1` a entamé la même
+3. **Refaire la répétition gratuite** : mode `repetition_cible`, campagne `repetition-cible-2`. Le run n°198 a validé le banc précédent (limite Console de 3,50 $), pas celui-ci ; le même nom reste utilisable.
+4. Vérifier la limite de dépense de la clé dans la Console Anthropic : **4 $ au plus**, et **au moins 3,50 $ encore disponibles**. Si `cible-1` a entamé la même
    limite, utiliser un espace et une clé neufs ; sinon le fournisseur pourrait couper la campagne en route.
 5. Produire l'autorisation sur le commit audité, la compléter, puis **remplacer** la variable `ORYX_QUALIF_AUTHORIZATION_JSON` de l'environnement `j4b3-cible` :
 

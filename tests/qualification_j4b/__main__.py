@@ -417,9 +417,10 @@ def main(arguments: list, env: dict) -> int:
             print(json.dumps(sheets.agreement(answers["lot"], answers), ensure_ascii=False, indent=1))
         elif command == "template":
             name = _phase(rest[1:] or [REQUALIFICATION])
+            campaign = rest[2] if rest[2:] else f"{'finale-' if name in lot.PHASES else ''}{name}-1"
             print(json.dumps(gate.template(
-                rest[0], campaign=rest[2] if rest[2:] else f"{'finale-' if name in lot.PHASES else ''}{name}-1", ledger_path="/home/runner/work/_temp/j4b2/registre.sqlite",
-                phase=name, cap_usd=CONFIG["phases"][name]["ceiling_usd"]), ensure_ascii=False, indent=1))
+                rest[0], campaign=campaign, ledger_path="/home/runner/work/_temp/j4b2/registre.sqlite", phase=name, cap_usd=CONFIG["phases"][name]["ceiling_usd"],
+                console_limit_usd=gate.console_limit(CONFIG["phases"][name], campaign, None)), ensure_ascii=False, indent=1))
         elif command == "recover":
             report = recover(Path(rest[0]), Path(rest[1]), _phase(rest[2:]))["report"]
             print(f"Relu sans appel : {report['committed_usd']:.4f} $ retenus ; arrêt : {report['stopped']}")

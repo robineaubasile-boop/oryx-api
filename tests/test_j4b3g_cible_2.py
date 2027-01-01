@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -28,7 +29,7 @@ def test_the_first_campaign_is_untouched_and_the_second_replays_the_same_cases_a
     marker, now = json.loads(FIRST.read_text(encoding="utf-8")), corpus.fingerprints(cible.PHASE)
     assert {k: marker["fingerprints"][k] for k in gate.REPLAYED} == {k: now[k] for k in gate.REPLAYED}
     assert marker["fingerprints"]["pipeline"] != now["pipeline"]  # les corrections, elles, sont bien là
-    assert CONFIG["phases"]["cible"]["extra_campaigns"] == {"cible-2": {"ceiling_usd": 3.5, "after": "cible-1"}}
+    assert CONFIG["phases"]["cible"]["extra_campaigns"] == {"cible-2": {"ceiling_usd": 3.5, "console_limit_usd": 4, "after": "cible-1"}}
     assert [n for n, p in CONFIG["phases"].items() if "extra_campaigns" in p] == ["cible"]
     assert bench.CURRENT_NOTATION == 4
 
@@ -46,14 +47,53 @@ def test_the_second_budget_opens_once_and_gives_nothing_back(second):
             gate.open_campaign({**auth, "campaign_id": name, "cap_usd": 0.01}, CONFIG, second.remote)
 
 
-@pytest.mark.parametrize("change", [dict(cap_usd=3.51), dict(console_limit_usd=3.51), dict(cap_usd=7)])
+@pytest.mark.parametrize("change", [dict(cap_usd=3.51), dict(cap_usd=3.51, console_limit_usd=4), dict(cap_usd=4, console_limit_usd=4), dict(cap_usd=7)])
 def test_the_second_campaign_never_exceeds_its_own_cap(second, change):
     second.auth.update(change)
     with pytest.raises(gate.Blocked, match="plafond"):
         _authorize(second)
-    if "cap_usd" in change:  # même si l'autorisation était contournée
-        with pytest.raises(gate.Blocked, match="propre à la campagne"):
-            gate.open_campaign(second.auth, CONFIG, second.remote)
+    with pytest.raises(gate.Blocked, match="propre à la campagne"):  # même si l'autorisation était contournée
+        gate.open_campaign(second.auth, CONFIG, second.remote)
+
+
+@pytest.mark.parametrize("limit", [3.5, 4])
+def test_a_four_dollar_console_limit_leaves_the_ledger_cap_at_three_fifty(second, limit):
+    """La Console n'accepte que des dollars entiers ; le registre, lui, s'arrête toujours à 3,50 $."""
+    second.auth["console_limit_usd"] = limit
+    auth = _authorize(second)
+    gate.open_campaign(auth, CONFIG, second.remote)
+    second.push()
+    assert gate.local_markers()["cible-2"]["cap_usd"] == 3.5
+    with gate.resume(auth, second.remote) as book:
+        assert book.cap == 7 * ledger.NANO // 2
+        book.reserve(key="a", label="x/d1b/1", model=cible.SONNET, amount=book.cap)
+        with pytest.raises(ledger.LedgerError):  # un nano-dollar de plus, pourtant sous la limite Console
+            book.reserve(key="b", label="x/d1b/2", model=cible.SONNET, amount=1)
+
+
+@pytest.mark.parametrize("limit", [4.01, 5, 0, -1, None, "4", True, float("nan"), float("inf")])
+def test_any_other_console_limit_is_refused(second, limit):
+    second.auth["console_limit_usd"] = limit
+    with pytest.raises(gate.Blocked, match="Console"):
+        _authorize(second)
+
+
+@pytest.mark.parametrize("name", ["cible-1", "cible-3", "repetition-cible-2", "cible-2 ", "CIBLE-2", ["cible-2"]])
+def test_no_other_campaign_gets_the_four_dollar_limit(opened, name):  # noqa: F811
+    opened.auth["campaign_id"] = opened.env[gate.LIVE] = name
+    opened.auth["console_limit_usd"] = 4
+    with pytest.raises(gate.Blocked, match="Console"):
+        _authorize(opened)
+
+
+def test_the_other_console_limits_do_not_move(second):
+    for name, phase in CONFIG["phases"].items():
+        for campaign in ("pilote-1", "requalification-1", "cible-1", "finale-1A-1", "finale-1B-1", *(["cible-2"] if name != "cible" else [])):
+            assert gate.console_limit(phase, campaign, "inchangée") == "inchangée"
+    for change, reason in (({"phase": "pilot"}, "modifiés"), ({"expires_on": "2026-12-31"}, "expirée"), ({"authorized_by": ""}, "auteur")):
+        changed = SimpleNamespace(**{**vars(second), "auth": {**second.auth, "console_limit_usd": 4, **change}})
+        with pytest.raises(gate.Blocked, match=reason):
+            _authorize(changed)
 
 
 @pytest.mark.parametrize("key", gate.REPLAYED)
@@ -82,9 +122,10 @@ def test_a_rehearsal_keeps_the_single_budget_rule(opened):  # noqa: F811
 
 
 def test_the_template_names_the_campaign(capsys):
-    for extra, name in (([], "cible-1"), (["cible-2"], "cible-2")):
+    for extra, name, console in (([], "cible-1", 3.5), (["cible-2"], "cible-2", 4)):
         assert bench.main(["template", "b", "cible", *extra], {}) == 0
-        assert json.loads(capsys.readouterr().out)["campaign_id"] == name
+        made = json.loads(capsys.readouterr().out)
+        assert (made["campaign_id"], made["cap_usd"], made["console_limit_usd"]) == (name, 3.5, console)
 
 
 # --------------------------------------------------------------------------
