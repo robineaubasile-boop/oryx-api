@@ -1,0 +1,15 @@
+{
+ "schema": "j4b-campaign-1",
+ "campaign_id": "repetition-cible-2",
+ "phase": "cible",
+ "cap_usd": 3.5,
+ "nonce": "1692c3e30dac47abb2746e5089cd1e6f",
+ "fingerprints": {
+  "corpus": "c0ef9070a3a21e8408bbbc5ea51950c54861f411fff1595daa77e8f413854f92",
+  "criteria": "b94c734084d2fb529fdb348c155df9b89e899347d8aa73593ae98736be8cbb71",
+  "bench": "129731d48657541172f3cf5b5a752f6896d191564926368633d940167db57be0",
+  "pipeline": "9b68788acee89b93f6cc0a6037df0bd2e91682f8a39947b02cda17447e126122",
+  "cible": "128d732ae7719a3d519cfa10e6a366818dba92ed0370da6becc296aad6f54ed8",
+  "final": "8f66dc7bf78c6cf982921babc05b0594884c935c068f7a0325c1b1165e4ed70d"
+ }
+}
