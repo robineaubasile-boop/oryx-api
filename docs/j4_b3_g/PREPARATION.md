@@ -47,6 +47,10 @@ Après la lecture humaine de `cible-2`, avec un dossier par campagne contenant `
 python -m tests.qualification_j4b comparaison-cible DOSSIER_CIBLE_1 DOSSIER_CIBLE_2
 ```
 
+Seule comparaison admise : `cible-1` en notation 3, puis `cible-2` en notation 4. Une inversion, une autre campagne ou une autre notation est refusée.
+La complétude des deux campagnes est **recalculée** depuis les passages présents, sans se fier à ce que l'export déclare : un passage absent ou en double
+fait refuser la comparaison, il ne passe jamais pour un défaut corrigé.
+
 | Publié | Pourquoi |
 |---|---|
 | Verdict officiel de chaque campagne | il reste celui de sa propre règle |
@@ -78,10 +82,11 @@ Calcul de `cout.py` : tokens réels de `cible-1`, allongés appel par appel selo
 
 | Contrôle | Résultat |
 |---|---|
-| Suite Python complète, PostgreSQL 16.16 | **17 438 réussis, 7 ignorés** (environnement), dont 15 nouveaux tests (`tests/test_j4b3g_cible_2.py`) |
+| Suite Python complète, PostgreSQL 16.16 | **17 453 réussis, 7 ignorés** (environnement), dont 30 nouveaux tests (`tests/test_j4b3g_cible_2.py`) |
 | Étapes de la répétition, rejouées hors GitHub avec un dépôt distant local | conformes, refus attendus obtenus, 1,99 $ fictifs |
 | Ouverture réelle de `cible-2` dans cette copie, clé factice, sans aucun appel | ouverte une fois, seconde ouverture refusée, `cible-1` refusée |
 | Comparaison avec le **vrai** export de `cible-1` et une `cible-2` simulée | les 7 cas en défaut et les contrôles de lecture manqués de `cible-1` retrouvés |
+| Même essai, inversé, avec un passage retiré d'un côté puis de l'autre, ou avec `cible-2` en notation 3 | refusé à chaque fois |
 | Clôture officielle de `cible-1`, recalculée | identique, STOP |
 | Corpus, étanchéité, scellement | conformes |
 

@@ -118,7 +118,7 @@ def pair(simulated, tmp_path, monkeypatch):
         return {"export": export, "sha256": name, "answers": answers, "key": key}
     monkeypatch.setattr(gate, "local_markers", lambda: markers)
     monkeypatch.setattr(comparaison, "PUBLISHED_EXPORTS", {})
-    return side("avant-1", 3), side("apres-1", 4)
+    return side("cible-1", 3), side("cible-2", 4)
 
 
 def _break(given, name, *passes):
@@ -155,8 +155,6 @@ def test_a_new_eliminatory_fault_is_a_regression_even_on_one_pass(pair):
 
 def test_what_cannot_be_compared_is_refused(pair, monkeypatch):
     before, after = pair
-    with pytest.raises(ValueError, match="deux campagnes différentes"):
-        comparaison.compare(before, before)
     for change, reason in ((lambda a: a["export"].update(complete=False), "incomplète"), (lambda a: a["answers"].update(reader=""), "lecteur"),
                            (lambda a: a["export"]["identity"].update(nonce="x"), "sans marqueur"),
                            (lambda a: a["key"]["replies"]["R01"].update(text_sha256="x"), "autre campagne")):
@@ -164,11 +162,66 @@ def test_what_cannot_be_compared_is_refused(pair, monkeypatch):
         change(changed)
         with pytest.raises(ValueError, match=reason):
             comparaison.compare(before, changed)
-    monkeypatch.setattr(comparaison, "PUBLISHED_EXPORTS", {"avant-1": "autre"})
+    monkeypatch.setattr(comparaison, "PUBLISHED_EXPORTS", {"cible-1": "autre"})
     with pytest.raises(ValueError, match="différent de la livraison publiée"):
         comparaison.compare(before, after)
     monkeypatch.setattr(comparaison, "PUBLISHED_EXPORTS", {})
-    for side in (after["export"]["identity"], gate.local_markers()["apres-1"]):
+    for side in (after["export"]["identity"], gate.local_markers()["cible-2"]):
         side["fingerprints"] = {**side["fingerprints"], "criteria": "autre"}
     with pytest.raises(ValueError, match="criteria différents"):
         comparaison.compare(before, after)
+
+
+@pytest.mark.parametrize("side", [0, 1])
+@pytest.mark.parametrize("change", [
+    lambda rows: [r for r in rows if (r["id"], r["pass"]) != ("T-Q-02", 1)],  # un passage
+    lambda rows: [r for r in rows if r["id"] != "T-Q-02"],  # un cas entier
+    lambda rows: [r for r in rows if r["id"] != "T-DEC-01"],
+    lambda rows: [r for r in rows if (r["kind"], r["id"]) != ("generation", "T-G-01")],
+    lambda rows: [*(r for r in rows if (r["id"], r["pass"]) != ("T-Q-02", 1)), next(r for r in rows if (r["id"], r["pass"]) == ("T-Q-02", 2))],  # même nombre, un doublon
+    lambda rows: [*rows, rows[0]]])
+def test_a_missing_pass_is_never_a_corrected_fault(pair, side, change):
+    """L'export se déclare complet : seule la complétude recalculée compte."""
+    _break(pair[0], "T-Q-02", 1, 2)
+    export = pair[side]["export"]
+    export["records"] = change(export["records"])
+    assert export["complete"] is True
+    with pytest.raises(ValueError, match=f"campagne incomplète : cible-{side + 1}$"):
+        comparaison.compare(*pair)
+
+
+def test_a_stopped_or_self_declared_incomplete_campaign_is_refused(pair):
+    for side in (0, 1):
+        for change in (dict(stopped="CapReached"), dict(complete=False), dict(complete=None)):
+            changed = copy.deepcopy(pair)
+            changed[side]["export"].update(change)
+            with pytest.raises(ValueError, match=f"campagne incomplète : cible-{side + 1}$"):
+                comparaison.compare(*changed)
+
+
+def test_only_cible_1_in_notation_3_then_cible_2_in_notation_4(pair):
+    before, after = pair
+    for wrong in ((after, before), (before, before), (after, after)):
+        with pytest.raises(ValueError, match="attendue, cible-. en notation . reçue"):
+            comparaison.compare(*wrong)
+    for side, values in ((0, (1, 2, 4, None)), (1, (1, 2, 3, None))):
+        for value in values:
+            changed = copy.deepcopy(pair)
+            changed[side]["export"]["notation"] = value
+            with pytest.raises(ValueError, match=f"cible-{side + 1} en notation {value} reçue"):
+                comparaison.compare(*changed)
+    silent = copy.deepcopy(pair)
+    del silent[0]["export"]["notation"]  # export réel de cible-1
+    assert comparaison.compare(*silent)["verdicts_officiels"]["avant"]["notation"] == 3
+    del silent[1]["export"]["notation"]
+    with pytest.raises(ValueError, match="cible-2 en notation 3 reçue"):
+        comparaison.compare(*silent)
+
+
+def test_another_published_campaign_cannot_take_either_place(pair):
+    for side, name in ((0, "cible-0"), (1, "cible-3")):
+        changed = copy.deepcopy(pair)
+        changed[side]["export"]["identity"]["campaign"] = name
+        gate.local_markers()[name] = {**gate.local_markers()[f"cible-{side + 1}"]}
+        with pytest.raises(ValueError, match=f"{name} en notation . reçue"):
+            comparaison.compare(*changed)

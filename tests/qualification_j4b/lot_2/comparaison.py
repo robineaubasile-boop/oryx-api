@@ -12,6 +12,8 @@ from tests.qualification_j4b import accompaniment, gate
 from tests.qualification_j4b.lot_2 import cible
 
 NOTATIONS = (accompaniment.TARGETED_NOTATION, accompaniment.CURRENT_NOTATION)
+# Seule comparaison admise : campagne et notation de chaque côté. cible-1 n'écrivait pas encore sa notation dans l'export : c'est la 3.
+EXPECTED = {"avant": ("cible-1", accompaniment.TARGETED_NOTATION), "apres": ("cible-2", accompaniment.CURRENT_NOTATION)}
 # Livraisons publiées : une référence modifiée ou refaite est refusée.
 PUBLISHED_EXPORTS = {"cible-1": "77d27d32ad38469a56c8191870337ad27ab4ae7e12eb39a4cde963af7dca41c6"}
 NOTICE = ("Mesure des régressions sur des cas déjà vus, pas une généralisation. Cinq passages par cas : un écart d'un seul passage "
@@ -54,16 +56,19 @@ def _observed(export: dict, name: str) -> dict:
 def compare(before: dict, after: dict) -> dict:
     markers, sides = gate.local_markers(), {"avant": before, "apres": after}
     names = {side: _identified(given, markers) for side, given in sides.items()}
+    for side, (name, notation) in EXPECTED.items():
+        found = sides[side]["export"].get("notation", cible.PUBLISHED)
+        if (names[side], found) != (name, notation):
+            raise ValueError(f"{side} : {name} en notation {notation} attendue, {names[side]} en notation {found} reçue")
     prints = {side: given["export"]["identity"]["fingerprints"] for side, given in sides.items()}
-    if names["avant"] == names["apres"]:
-        raise ValueError("deux campagnes différentes attendues")
     if changed := [k for k in gate.REPLAYED if prints["avant"][k] != prints["apres"][k]]:
         raise ValueError(f"campagnes non comparables : {', '.join(changed)} différents")
-    if partial := [names[s] for s, g in sides.items() if not g["export"]["complete"]]:
-        raise ValueError(f"campagne incomplète : {', '.join(partial)}")
-    closed = {side: cible.decide(given["export"], given["answers"], given["key"]) for side, given in sides.items()}
     read = {side: {n: cible.report(g["export"]["records"], g["export"]["calls"], stopped=g["export"]["stopped"], notation=n) for n in NOTATIONS}
             for side, g in sides.items()}
+    # Complétude RECALCULÉE depuis les passages présents : un passage absent n'a pas d'échec, il passerait pour un défaut corrigé.
+    if partial := [names[s] for s, g in sides.items() if g["export"]["complete"] is not True or not all(r["complete"] for r in read[s].values())]:
+        raise ValueError(f"campagne incomplète : {', '.join(partial)}")
+    closed = {side: cible.decide(given["export"], given["answers"], given["key"]) for side, given in sides.items()}
     plan, cases, current = cible.load(), {}, accompaniment.CURRENT_NOTATION
     grave = {side: {line.split("/")[0] for line in read[side][current]["critical"]} for side in sides}
     for kind in cible.KINDS:
