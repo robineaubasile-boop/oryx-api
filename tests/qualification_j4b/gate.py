@@ -5,6 +5,9 @@ Deux protections indépendantes contre une perte du registre :
    marqueur sans son registre vaut dépense intégrale de son plafond ;
 2. la somme des plafonds de TOUS les marqueurs d'une phase ne dépasse
    jamais le plafond de la phase. Ouvrir « une autre campagne » ne rend rien.
+   Seule exception : une campagne que le fondateur a nommée d'avance, avec son
+   propre plafond (extra_campaigns). Elle ne s'ouvre qu'une fois, après celle
+   qu'elle rejoue, et sur les mêmes corpus, attentes et seuils.
 Troisième protection, hors du code : la limite de dépense posée par le
 fondateur dans la Console Anthropic (console_limit_usd).
 
@@ -87,6 +90,19 @@ def previous_reasons(phase: str, known: dict) -> list:
     if marker is None or (marker["phase"], marker["nonce"], marker["fingerprints"]) != (lot.PHASE_A, source["nonce"], source["empreintes"]):
         return ["les parcours scellés ne viennent pas de la campagne 1A publiée"]
     return [f"{k} modifié depuis la phase 1A" for k in ("corpus", "criteria", "pipeline", "final") if now[k] != source["empreintes"][k]]
+
+
+REPLAYED = ("corpus", "criteria", "cible", "final")  # cas, attentes, seuils et règle d'arrêt : identiques d'une campagne à l'autre
+
+
+def extra_reasons(auth: dict, extra: dict, published: dict) -> list:
+    """Campagne nommée d'avance : son plafond à elle, après la campagne publiée qu'elle rejoue, à cas et seuils identiques."""
+    before, found = published.get(extra["after"]), []
+    if nano(auth["cap_usd"]) > nano(extra["ceiling_usd"]):
+        found.append("plafond propre à la campagne dépassé")
+    if before is None or before["phase"] != auth["phase"]:
+        return [*found, f"campagne {extra['after']} absente de GitHub : rien à comparer"]
+    return found + [f"{k} modifié depuis {extra['after']}" for k in REPLAYED if before["fingerprints"][k] != auth["fingerprints"][k]]
 
 
 class Remote:
@@ -213,7 +229,13 @@ def open_campaign(auth: dict, config: dict, remote) -> Path:
             raise Blocked(["plafond global des phases finales dépassé"])
         if reasons := previous_reasons(auth["phase"], remote.markers()):
             raise Blocked(reasons)
-    engaged = sum(nano(m["cap_usd"]) for m in known.values() if m["phase"] == auth["phase"])
+    extras = phase.get("extra_campaigns", {})
+    if auth["campaign_id"] in extras:  # budget distinct : n'emprunte rien à la phase, et ne lui rend rien
+        engaged, reasons = 0, extra_reasons(auth, extras[auth["campaign_id"]], remote.markers())
+        if reasons:
+            raise Blocked(reasons)
+    else:
+        engaged = sum(nano(m["cap_usd"]) for n, m in known.items() if m["phase"] == auth["phase"] and n not in extras)
     if engaged + nano(auth["cap_usd"]) > nano(phase["ceiling_usd"]):
         raise Blocked(["plafond de phase déjà engagé par une campagne antérieure"])
     marker = {"schema": "j4b-campaign-1", "campaign_id": auth["campaign_id"], "phase": auth["phase"],

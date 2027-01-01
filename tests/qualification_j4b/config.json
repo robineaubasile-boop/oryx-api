@@ -47,6 +47,7 @@
   },
   "cible": {
    "ceiling_usd": 3.5,
+   "extra_campaigns": {"cible-2": {"ceiling_usd": 3.5, "after": "cible-1"}},
    "max_calls": 305,
    "max_attempts_per_call": 2,
    "max_consecutive_failures": 3,

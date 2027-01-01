@@ -8,8 +8,9 @@
     python -m tests.qualification_j4b reading <reponses_lecture.json> <cle_generations.json>   après la lecture à l'aveugle
     python -m tests.qualification_j4b reading-finale <export.json> <reponses_lecture.json> <cle_generations.json>
     python -m tests.qualification_j4b reading-cible <export.json> <reponses_lecture.json> <cle_generations.json>   GO ou STOP du contrôle ciblé
+    python -m tests.qualification_j4b comparaison-cible <dossier avant> <dossier après>   deux contrôles ciblés, après leurs deux lectures
     python -m tests.qualification_j4b bilan <livraison 1A> <relecture.json> <livraison 1B>   verdict de chaque fonction (phases finales)
-    python -m tests.qualification_j4b template <branche> [phase]   autorisation à compléter par le fondateur
+    python -m tests.qualification_j4b template <branche> [phase] [campagne]   autorisation à compléter par le fondateur
     python -m tests.qualification_j4b recover <registre> <dossier> [phase]   relit un registre, sans aucun appel
     python -m tests.qualification_j4b environment <reglages.json> <branches.json> <branche> [environnement]
     python -m tests.qualification_j4b preflight | open | run <dossier>   mode réel : voir gate.py
@@ -33,7 +34,7 @@ from pathlib import Path
 from tests.qualification_j4b import corpus, gate, ledger, oracle, reachability, requalification, runner, scoring, sheets
 from tests.qualification_j4b.accompaniment import CURRENT_NOTATION, PILOT_NOTATION
 from tests.qualification_j4b.final import lot, parcours, phase_1a, phase_1b
-from tests.qualification_j4b.lot_2 import cible
+from tests.qualification_j4b.lot_2 import cible, comparaison
 from tests.qualification_j4b.meter import MeteredClient, cost
 
 CONFIG = json.loads((corpus.HERE / "config.json").read_text(encoding="utf-8"))
@@ -407,6 +408,8 @@ def main(arguments: list, env: dict) -> int:
         elif command == "reading-cible":
             export, answers, key = (json.loads(Path(p).read_text(encoding="utf-8")) for p in rest)
             print(json.dumps(cible.decide(export, answers, key), ensure_ascii=False, indent=1))
+        elif command == "comparaison-cible":
+            print(json.dumps(comparaison.compare(*map(comparaison.delivery, rest)), ensure_ascii=False, indent=1))
         elif command == "bilan":
             print(json.dumps(balance(Path(rest[0]), json.loads(Path(rest[1]).read_text(encoding="utf-8")), Path(rest[2])), ensure_ascii=False, indent=1))
         elif command == "agreement":
@@ -415,7 +418,7 @@ def main(arguments: list, env: dict) -> int:
         elif command == "template":
             name = _phase(rest[1:] or [REQUALIFICATION])
             print(json.dumps(gate.template(
-                rest[0], campaign=f"{'finale-' if name in lot.PHASES else ''}{name}-1", ledger_path="/home/runner/work/_temp/j4b2/registre.sqlite",
+                rest[0], campaign=rest[2] if rest[2:] else f"{'finale-' if name in lot.PHASES else ''}{name}-1", ledger_path="/home/runner/work/_temp/j4b2/registre.sqlite",
                 phase=name, cap_usd=CONFIG["phases"][name]["ceiling_usd"]), ensure_ascii=False, indent=1))
         elif command == "recover":
             report = recover(Path(rest[0]), Path(rest[1]), _phase(rest[2:]))["report"]

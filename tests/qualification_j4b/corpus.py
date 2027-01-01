@@ -233,7 +233,7 @@ def fingerprints(phase: str | None = None) -> dict:
     Contrôle ciblé : aussi son plan (cible) et le scellé du lot historique (final), dont il rejoue des cas.
     Phases finales : aussi le scellé du corpus consolidé (final) et, pour la 1B, celui des attentes des parcours (parcours) ;
     chacun est vérifié avant d'être rendu."""
-    bench = [*HERE.glob("*.py"), *HERE.glob("final/*.py"), *HERE.glob("final/*.json"), HERE / "lot_2/cible.py", HERE / "operations_demandees.json", *SECOND.glob("*.json"), HERE / "config.json",
+    bench = [*HERE.glob("*.py"), *HERE.glob("final/*.py"), *HERE.glob("final/*.json"), HERE / "lot_2/cible.py", HERE / "lot_2/comparaison.py", HERE / "operations_demandees.json", *SECOND.glob("*.json"), HERE / "config.json",
              REPO / ".github/workflows/ci.yml", REPO / "ci/requirements-ci.txt", REPO / "ci/start_postgres.sh",
              *(REPO / "tests" / f"{name}.py" for name in ENGINE_HELPERS)]
     prints = {"corpus": _digest(CORPUS.glob("*.json")), "criteria": _digest([HERE / "criteria.json"]), "bench": _digest(bench),

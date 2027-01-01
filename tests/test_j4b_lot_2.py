@@ -173,7 +173,7 @@ def test_the_targeted_budget_is_spent_once(opened):
     with gate.resume(auth, opened.remote) as book:
         assert (book.cap, book.max_calls) == (7 * ledger.NANO // 2, 305)
     with pytest.raises(gate.Blocked, match="déjà engagé"):
-        gate.open_campaign({**auth, "campaign_id": "cible-2", "cap_usd": 0.01}, CONFIG, opened.remote)
+        gate.open_campaign({**auth, "campaign_id": "cible-3", "cap_usd": 0.01}, CONFIG, opened.remote)
 
 
 @pytest.mark.parametrize("change", [dict(ceiling_usd=4), dict(passes=3), dict(classifiers=[cible.SONNET])])

@@ -1,0 +1,9 @@
+étape        appels   cible-1   attendu   prudent   entrée
+d1b              50     0.946     1.022     1.462    +6.7%
+d1d              42     0.771     0.801     1.145    -0.7%
+focus            55     0.114     0.119     0.170    +3.2%
+generation        6     0.135     0.150     0.215   +12.3%
+support          55     0.108     0.125     0.179   +17.1%
+task             55     0.064     0.075     0.107   +20.8%
+TOTAL           263      2.14      2.29      3.28
+Plus forte réservation d'un appel : 0.226 $ ; plafond : 3.5 $
