@@ -87,6 +87,8 @@ h1, h2, h3, .serif { font-family: 'Fraunces', Georgia, serif; }
 .md > * { margin: 0 0 10px; }
 .md > :last-child { margin-bottom: 0; }
 .md ul, .md ol { padding-left: 24px; }
+.md ol.md-ol-wide { padding-left: 46px; }
+.md ol.md-ol-inside { padding-left: 4px; list-style-position: inside; }
 .md li { margin-bottom: 4px; }
 .md li > p { margin-bottom: 4px; }
 .md li > ul, .md li > ol { margin: 4px 0; }
@@ -105,6 +107,9 @@ h1, h2, h3, .serif { font-family: 'Fraunces', Georgia, serif; }
 .md-table th, .md-table td { padding: 8px 10px; text-align: left; vertical-align: top; min-width: 84px; overflow-wrap: normal; border-bottom: 1px solid var(--line); }
 .md-table th { font-weight: 600; }
 .md-table .md-amount { white-space: nowrap; }
+.md-table-raw > div { padding: 8px 10px; font-size: 13.5px; line-height: 1.4; border-bottom: 1px solid var(--line); }
+.md-table-raw > div:first-child { font-weight: 600; }
+.md-table-raw > div:last-child { border-bottom: none; }
 .md-table tbody tr:last-child td { border-bottom: none; }
 .msg.user { align-self: flex-end; background: var(--dark-brown); color: var(--paper); border-bottom-right-radius: 4px; }
 .msg.assistant { align-self: stretch; background: transparent; color: var(--ink); max-width: 100%; padding: 2px 4px; }
@@ -2055,6 +2060,72 @@ const answerMarkdown = (() => {
 		if (content.length <= 20 && /\d/.test(content)) tokens[idx].attrJoin('class', 'md-amount');
 		return self.renderToken(tokens, idx, options);
 	};
+
+	// --- Fidélité des données ---
+	// markdown-it supprime les cellules au-delà du nombre d'en-têtes et complète
+	// les lignes trop courtes. Un tableau irrégulier est donc affiché ligne par
+	// ligne, tel qu'écrit, sans deviner la colonne de chaque valeur.
+	const lineAt = (state, n) => state.src.slice(state.bMarks[n] + state.tShift[n], state.eMarks[n]).trim();
+	const cellCount = (line) => {  // même découpage que markdown-it (« \| » n'est pas un séparateur)
+		const pipes = line.match(/(?<!\\)\|/g) || [];
+		return pipes.length + 1 - (line.startsWith('|') ? 1 : 0) - (line.length > 1 && /(?<!\\)\|$/.test(line) ? 1 : 0);
+	};
+	const hasPipe = (line) => /(?<!\\)\|/.test(line);
+	// Une ligne sans « | » collée sous un tableau est un paragraphe, pas une ligne du tableau.
+	md.block.ruler.push('table_end', (state, line, endLine, silent) =>
+		silent && state.parentType === 'table' && !hasPipe(lineAt(state, line)), { alt: ['blockquote'] });
+	md.block.ruler.before('table', 'irregular_table', (state, startLine, endLine, silent) => {
+		if (startLine + 2 > endLine) return false;
+		const outside = (n) => state.sCount[n] < state.blkIndent || state.sCount[n] - state.blkIndent >= 4;
+		if (outside(startLine) || outside(startLine + 1)) return false;
+		const header = lineAt(state, startLine);
+		const delimiter = lineAt(state, startLine + 1);
+		if (!header.includes('|') || !/^[-:|\s]+$/.test(delimiter) || !/-/.test(delimiter)) return false;
+		if (!hasPipe(delimiter) && cellCount(header) !== 1) return false;  // « --- » seul : filet, sauf tableau d'une colonne
+		const rows = [startLine];
+		const parentType = state.parentType;
+		state.parentType = 'table';
+		const terminators = md.block.ruler.getRules('blockquote');
+		let next = startLine + 2;
+		for (; next < endLine; next++) {
+			if (outside(next) || !lineAt(state, next) || terminators.some(rule => rule(state, next, endLine, true))) break;
+			rows.push(next);
+		}
+		state.parentType = parentType;
+		const columns = cellCount(header);
+		if (cellCount(delimiter) === columns && rows.every(n => cellCount(lineAt(state, n)) === columns)) return false;
+		if (silent) return true;
+		const open = state.push('irregular_table_open', 'div', 1);
+		open.attrs = [['class', 'md-table md-table-raw'], ['role', 'region'], ['aria-label', 'Tableau']];
+		open.map = [startLine, next];
+		for (const n of rows) {
+			state.push('irregular_row_open', 'div', 1).map = [n, n + 1];
+			const inline = state.push('inline', '', 0);
+			inline.content = lineAt(state, n);
+			inline.map = [n, n + 1];
+			inline.children = [];
+			state.push('irregular_row_close', 'div', -1);
+		}
+		state.push('irregular_table_close', 'div', -1);
+		state.line = next;
+		return true;
+	}, { alt: ['paragraph', 'reference'] });
+	// Le navigateur recompte 1, 2, 3… : chaque élément garde le numéro écrit
+	// (2021 puis 2023). La marge suit la longueur du plus grand numéro.
+	md.core.ruler.after('block', 'explicit_numbers', (state) => {
+		const lists = [];
+		for (const token of state.tokens) {
+			if (token.type === 'ordered_list_open' || token.type === 'bullet_list_open') lists.push({ token, digits: 0 });
+			else if (token.type === 'list_item_open' && token.info) {
+				token.attrSet('value', String(Number(token.info)));
+				const list = lists[lists.length - 1];
+				list.digits = Math.max(list.digits, token.info.length);
+			} else if (token.type === 'ordered_list_close' || token.type === 'bullet_list_close') {
+				const { token: open, digits } = lists.pop();
+				if (digits > 2) open.attrJoin('class', digits > 4 ? 'md-ol-inside' : 'md-ol-wide');
+			}
+		}
+	});
 	return md;
 })();
 
@@ -3313,7 +3384,7 @@ function formatPortfolioAnalysis(text) {
 	return blocks.map(block => {
 		const lines = block.split('\n');
 		const firstLine = lines[0].trim().replace(/^#{1,6}\s+/, '').replace(/^\*\*(.+)\*\*$/, '$1');
-		const isHeader = firstLine.length > 0 && firstLine.length < 40 && firstLine === firstLine.toUpperCase() && /[A-ZÀ-Ü]/.test(firstLine) && !/^[-•*|]/.test(firstLine);
+		const isHeader = firstLine.length > 0 && firstLine.length < 40 && firstLine === firstLine.toUpperCase() && /[A-ZÀ-Ü]/.test(firstLine) && !/^[-•*]|\|/.test(firstLine);
 		const bodyText = (isHeader ? lines.slice(1) : lines).join('\n').trim();
 		const headerHTML = isHeader ? `<h3 class="serif">${escapeHtml(firstLine)}</h3>` : '';
 		return headerHTML + (bodyText ? renderAnswerMarkdown(bodyText) : '');

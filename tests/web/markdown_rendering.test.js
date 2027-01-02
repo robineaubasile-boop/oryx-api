@@ -92,6 +92,83 @@ test('rapport Portefeuille : sections, gras, listes, séparateur initial', () =>
 	assert.ok(!/\*\*|---/.test(root.textContent));
 });
 
+// Les mêmes contre-épreuves pour les chats et pour le rapport Portefeuille.
+const SURFACES = [['chat', chat], ['rapport', (text) => report('COMPOSITION\n\n' + text)], ['rapport sans titre', report]];
+const visible = (root) => root.textContent.replace(/\s+/g, ' ');
+
+test('tableau irrégulier : aucune valeur supprimée ni inventée, rendu ligne par ligne', () => {
+	const cases = {
+		'cellules en trop': '| Poste | 2022 | 2023 |\n|---|---|---|\n| Ventes | 101 | 102 | 103 | 104 |\n| **Marge** | 7 | 8 |',
+		'cellules manquantes': '| Poste | 2022 | 2023 |\n|---|---|---|\n| Ventes | 102 |\n| Marge | 7 | 8 |',
+		'cellule vide en trop': '| A | B |\n|---|---|\n| 1 | 2 | |',
+		'séparateur trop court': '| A | B | C |\n|---|---|\n| 1 | 2 | 3 |',
+		'séparateur trop long': '| A | B |\n|---|---|---|\n| 1 | 2 | 3 |',
+		'sans barres extérieures': 'A | B\n---|---\n1 | 2 | 3',
+		'en-tête en majuscules': 'POSTE | 2022\n---|---\nVENTES | 101 | 102',
+		'barre échappée': '| A | B |\n|---|---|\n| x \\| y | 2 | 3 |',
+	};
+	for (const [surface, render] of SURFACES) {
+		for (const [name, text] of Object.entries(cases)) {
+			const label = `${surface} : ${name}`;
+			const root = render(text);
+			const source = text.split('\n').filter((_, i) => i !== 1).map(l => l.replace(/\*\*/g, ''));
+			assert.strictEqual(root.querySelectorAll('table').length, 0, label);
+			assert.deepStrictEqual(texts(root, '.md-table-raw > div'), source, label);
+		}
+		assert.deepStrictEqual(texts(render(cases['cellules en trop']), 'strong'), ['Marge']);
+	}
+});
+
+test('« --- » seul : tableau d\'une colonne dans un chat, séparateur dans le rapport, aucune valeur perdue', () => {
+	const text = 'A \\| B\n---\n| 1 | 2 |';
+	assert.deepStrictEqual(texts(chat(text), '.md-table-raw > div'), ['A \\| B', '| 1 | 2 |']);
+	for (const value of ['A', 'B', '1', '2']) assert.ok(report(text).textContent.includes(value), value);
+});
+
+test('tableau régulier : reste un tableau, cellules vides et barres échappées comprises', () => {
+	for (const [surface, render] of SURFACES) {
+		for (const text of ['| A | B |\n|---|---|\n| 1 | |\n| | 2 |', '| A | B |\n|---|---|\n| x \\| y | 2 |', 'A | B\n---|---\n1 | 2']) {
+			const root = render(text);
+			assert.strictEqual(root.querySelectorAll('table').length, 1, surface);
+			assert.strictEqual(root.querySelectorAll('.md-table-raw').length, 0, surface);
+			for (const row of root.querySelectorAll('tr')) assert.strictEqual(row.children.length, 2);
+		}
+		assert.ok(visible(render('| A | B |\n|---|---|\n| x \\| y | 2 |')).includes('x | y'));
+	}
+});
+
+test('un paragraphe collé sous un tableau reste un paragraphe', () => {
+	for (const [surface, render] of SURFACES) {
+		const regular = render(TABLE + '\nLe BFR augmente de **6 000 €**.\nSuite.');
+		assert.strictEqual(regular.querySelectorAll('tbody tr').length, 2, surface);
+		assert.deepStrictEqual(texts(regular, '.md > p'), ['Le BFR augmente de 6 000 €.\nSuite.'], surface);
+		const irregular = render('Avant\n| A | B |\n|---|---|\n| 1 | 2 | 3 |\nAprès.\n\nFin.');
+		assert.deepStrictEqual(texts(irregular, '.md-table-raw > div'), ['| A | B |', '| 1 | 2 | 3 |'], surface);
+		assert.deepStrictEqual(texts(irregular, '.md > p'), ['Avant', 'Après.', 'Fin.'], surface);
+	}
+});
+
+test('les numéros écrits sont conservés, même non consécutifs', () => {
+	const numbers = (root) => [...root.querySelectorAll('ol > li')].map(li => li.value);
+	const cases = [
+		['2021. hausse\n2023. baisse\n2026. reprise', [2021, 2023, 2026]],
+		['2021. hausse\n\n2023. baisse', [2021, 2023]],
+		['3. c\n2. b\n1. a', [3, 2, 1]],
+		['1. a\n1. b', [1, 1]],
+		['0. a\n5. b', [0, 5]],
+		['1) a\n4) b', [1, 4]],
+		['1. a\n\n   2021. x\n   2023. y\n3. b', [1, 2021, 2023, 3]],
+		['- a\n\n  2. x\n  7. y', [2, 7]],
+	];
+	for (const [surface, render] of SURFACES) {
+		for (const [text, expected] of cases) assert.deepStrictEqual(numbers(render(text)), expected, `${surface} : ${text}`);
+		// Collée à un texte, une liste qui ne commence pas à 1 reste du texte, numéros compris.
+		assert.ok(visible(render('Résultats :\n2021. hausse\n2023. baisse')).includes('2021. hausse 2023. baisse'), surface);
+		const years = render('2021. hausse\n2023. baisse').querySelector('ol');
+		assert.ok(years.classList.contains('md-ol-wide'), surface);
+	}
+});
+
 const HOSTILE = [
 	'<script>window.pwned = 1</script>',
 	'<img src=x onerror="window.pwned = 1">',
@@ -109,7 +186,7 @@ const HOSTILE = [
 test('HTML, scripts, liens et images des réponses restent du texte inerte', () => {
 	const allowed = new Set(['DIV', 'P', 'BR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'LI', 'STRONG', 'EM', 'HR',
 		'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD']);
-	const attributes = new Set(['class', 'start', 'style', 'tabindex', 'role', 'aria-label']);
+	const attributes = new Set(['class', 'start', 'value', 'style', 'tabindex', 'role', 'aria-label']);
 	for (const payload of HOSTILE) {
 		const wrappers = [payload, `**${payload}**`, `- ${payload}`, `## ${payload}`, `| ${payload} |\n|---|\n| ${payload} |`, `SITUATION\n${payload}`];
 		for (const text of wrappers) {
