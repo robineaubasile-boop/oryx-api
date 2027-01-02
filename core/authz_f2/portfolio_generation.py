@@ -13,8 +13,9 @@ celui de core/authz_f2/education_generation.EducationOrchestrator.
   le serveur écrit lui-même SITUATION et COMPOSITION ; le générateur n'écrit que
   l'analyse. Aucune tâche ne repose donc sur des faits non affichés. Deux personnes au même
   portefeuille lisent donc exactement les mêmes faits.
-- Prompt. Interdits, identité et style historiques (COMMON_RULES), INCHANGÉS ;
-  ANALYSIS remplace la seule logique d'analyse : ni seuil de concentration, ni
+- Prompt. REPORT_RULES : interdits, identité et style historiques INCHANGÉS, mise en
+  forme commune de core/presentation.py. ANALYSIS remplace la seule logique
+  d'analyse : ni seuil de concentration, ni
   « fonds = diversifié », ni « même secteur = corrélé », et les thèses comptent.
 - Méthodes canoniques (core/pedagogie_library.py) : non utilisées ici, celle du
   portefeuille porte les mêmes seuils fixes.
@@ -28,7 +29,7 @@ from core.authz_f2 import portfolio_context as pc
 from core.authz_f2.education_capture import PORTFOLIO_PROTOCOL
 from core.authz_f2.education_generation import ConversationSurface
 from core.education_task import TASK_NEW
-from core.portfolio_analysis_engine import COMMON_RULES
+from core.portfolio_analysis_engine import REPORT_RULES
 
 MARKET_TIMEOUT_SECONDS = 10.0
 SEPARATOR = "\n-----\n"
@@ -60,9 +61,11 @@ Tu analyses le portefeuille comme un système : à quoi sert chaque ligne, de qu
 
 FORME
 
-Texte simple, sans gras. Les titres SITUATION et COMPOSITION sont déjà écrits et affichés avant ta réponse : n'en répète ni le titre, ni les chiffres un par un.
+- Dans ce rapport, pas de titre ## : chaque titre de section reste en MAJUSCULES, seul sur sa ligne. La ligne ----- sert uniquement à séparer deux sections.
 
-Pour une demande d'analyse, une à trois phrases ou puces par section, séparées par une ligne -----
+Les titres SITUATION et COMPOSITION sont déjà écrits et affichés avant ta réponse : n'en répète ni le titre, ni les chiffres un par un.
+
+Pour une demande d'analyse, une à trois phrases ou puces par section, ou un tableau court s'il compare plusieurs lignes du portefeuille. Sections séparées par une ligne -----
 RÔLES
 -----
 HYPOTHÈSES ET INTERACTIONS
@@ -81,7 +84,7 @@ def valid_market(market) -> bool:
 
 
 def _system(method, level: str) -> str:
-    return f"{COMMON_RULES}{ANALYSIS}\nNiveau déclaré par l'utilisateur (vocabulaire et rythme seulement) : {level}."
+    return f"{REPORT_RULES}{ANALYSIS}\nNiveau déclaré par l'utilisateur (vocabulaire et rythme seulement) : {level}."
 
 
 def _user(question: str, context: str, facts: str) -> str:

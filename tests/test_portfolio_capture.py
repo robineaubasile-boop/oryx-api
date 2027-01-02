@@ -35,7 +35,7 @@ from core.authz_f2 import portfolio_generation as pgen
 from core.authz_f2_http.education import EducationHttpConfig
 from core.authz_f2_http.isolated import PersonalHttpConfigError, build_isolated_personal_app
 from core.f2_runtime import resources
-from core.portfolio_analysis_engine import COMMON_RULES, build_system_prompt
+from core.portfolio_analysis_engine import REPORT_RULES, build_system_prompt
 from core.route_policy import registry
 from tests.authz_f2_pr9b1_support import legacy_route  # noqa: F401 — fixture
 from tests.authz_f2_pr9b2_support import MODEL, FakeClock
@@ -200,7 +200,7 @@ def test_the_historical_prompt_is_unchanged_to_the_byte():
 
 def test_the_new_prompt_drops_the_historical_shortcuts():
     prompt = pgen.portfolio_surface().build_system({"content": "20 %, 30 %"}, "debutant")
-    assert prompt.startswith(COMMON_RULES)
+    assert prompt.startswith(REPORT_RULES)
     for shortcut in ("20%", "30%", "20 %", "30 %", "Indices/Diversifié", "Diversification suffisante", "blocs sectoriels"):
         assert shortcut not in prompt, shortcut
     for rule in ("Aucun seuil", "Un fonds n'est pas diversifié par nature", "Même secteur n'implique pas même risque",

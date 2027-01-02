@@ -3,12 +3,15 @@ Moteur d'analyse pour la route /web-v2/portfolio-analyze.
 Un seul appel Claude, pas de conversation — un rapport à la demande,
 pas un chat.
 
-COMMON_RULES (interdits, identité, style) sert aussi au nouveau rapport
-facultatif (J3-F). La logique d'analyse et la structure ci-dessous (seuils de
-20 % et 30 %, « ETF = Diversifié », bloc sectoriel = corrélation) restent
+REPORT_RULES (interdits, identité, style) sert au nouveau rapport facultatif
+(J3-F) : ce sont les COMMON_RULES historiques, dont les trois lignes de mise en
+forme laissent place à core/presentation.py. La logique d'analyse et la
+structure ci-dessous (seuils de 20 % et 30 %, « ETF = Diversifié », bloc sectoriel = corrélation) restent
 PROPRES à la route historique : dette documentée dans
 docs/j3_f_portfolio_guidance.md, jamais reprise par le nouveau rapport.
 """
+
+from core.presentation import PRESENTATION_RULES
 
 COMMON_RULES = """RÈGLES ABSOLUES
 
@@ -38,6 +41,17 @@ STYLE & FORMAT
 -----
 
 """
+
+_HISTORICAL_LAYOUT = (
+    "- Tu peux utiliser **gras** pour un mot ou une expression clé, et des listes à puces (-) ou numérotées (1., 2.) "
+    "pour structurer une énumération. Pas de ##, pas de tableaux, reste sobre.\n",
+    "- Titres de section en MAJUSCULES, sur leur propre ligne, précédés d'une ligne de tirets (-----).\n",
+    "- Structure verticale uniquement, jamais de tableaux.\n",
+)
+
+REPORT_RULES = COMMON_RULES.replace(_HISTORICAL_LAYOUT[0], PRESENTATION_RULES + "\n")
+for _line in _HISTORICAL_LAYOUT[1:]:
+    REPORT_RULES = REPORT_RULES.replace(_line, "")
 
 _HISTORICAL_ANALYSIS = """LOGIQUE D'ANALYSE
 

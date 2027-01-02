@@ -14,6 +14,8 @@ reprise, et la règle « commencer par le Business » ne s'applique que sans
 analyse en cours.
 """
 
+from core.presentation import PRESENTATION_RULES
+
 
 def build_system_prompt(data: dict, method: dict | None, level: str = "debutant", existing_thesis: dict | None = None, in_progress_analysis: dict | None = None) -> str:
     name = data.get("name", "cette entreprise")
@@ -216,10 +218,9 @@ formule, mais tu ne calcules jamais à la place de l'utilisateur et
 tu ne valides jamais une interprétation qu'il n'a pas lui-même
 formulée. Ici, faire l'effort fait partie de l'apprentissage.
 
-FORMAT TELEGRAM :
-- Tu peux utiliser **gras** pour un mot ou une expression clé, et des listes à puces (-) ou numérotées (1., 2.) pour structurer une énumération. Pas de ##, pas de tableaux, reste sobre.
-- Intertitres en MAJUSCULES si 3 sections ou plus
-- Paragraphes courts, optimisé mobile
+MISE EN FORME :
+{PRESENTATION_RULES}
+- Titres ## si 3 sections ou plus
 - 300 à 500 mots maximum
 - Ton mentor calme et direct
 - Toujours utiliser les symboles € et % (jamais "euros" ou "pour cent" en toutes lettres). Toujours utiliser les chiffres (1 000, 20) plutôt que les nombres en toutes lettres, avec un espace comme séparateur de milliers (1 000, pas 1000 ni 1,000).

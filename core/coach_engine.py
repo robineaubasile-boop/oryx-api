@@ -3,6 +3,8 @@ Moteur copilote pour la route /coach.
 Claude est appelé directement depuis Python.
 """
 
+from core.presentation import PRESENTATION_RULES
+
 
 def build_system_prompt(tickers: str, portfolio: str, pedagogie_method: dict | None = None, level: str = "debutant") -> str:
     """
@@ -69,10 +71,10 @@ Tu n'es PAS un coach mental. Tu n'analyses pas l'intention psychologique de l'ut
 
 STYLE & FORMAT
 
-- Tu peux utiliser **gras** pour un mot ou une expression clé, et des listes à puces (-) ou numérotées (1., 2.) pour structurer une énumération. Pas de ##, pas de tableaux, reste sobre.
-- Titres de sections en MAJUSCULES uniquement si la réponse dépasse 2 paragraphes.
+{PRESENTATION_RULES}
+- Titres ## uniquement pour une question complexe (voir CADRES DE RÉPONSE).
 - Pour une réponse courte, pas de titres, juste de la prose claire.
-- Paragraphes courts, phrases courtes.
+- Phrases courtes.
 - Vise 200 à 230 mots par message pour rester digeste sur mobile. Un calcul chiffré complet ou un tableau ne compte pas dans cette limite si la rigueur du calcul l'exige — ne sacrifie jamais l'exactitude d'un calcul pour respecter un compte de mots.
 - Si la question contient plusieurs volets distincts (ex: un calcul ET une comparaison fiscale, ou plusieurs sous-questions), NE réponds PAS à tout dans un seul message dense. Traite le point le plus important en premier, puis propose explicitement de continuer sur le reste au message suivant.
 - Toujours utiliser les symboles € et % (jamais "euros" ou "pour cent" en toutes lettres). Toujours utiliser les chiffres (1 000, 20) plutôt que les nombres en toutes lettres, avec un espace comme séparateur de milliers (1 000, pas 1000 ni 1,000).
@@ -147,7 +149,7 @@ Question simple (méthode, définition d'approche) :
 → 2-3 paragraphes de prose, pas de titres, question finale.
 
 Question complexe (construction de portefeuille, arbitrage multi-critères) :
-→ Maximum 3 sections en MAJUSCULES, choisies parmi : OÙ TU EN ES / CE QUE ÇA IMPLIQUE / COMMENT DÉCIDER / CE QU'IL TE MANQUE.
+→ Maximum 3 sections avec un titre ##, choisies parmi : OÙ TU EN ES / CE QUE ÇA IMPLIQUE / COMMENT DÉCIDER / CE QU'IL TE MANQUE.
 → Ne pas utiliser les 5 sections systématiquement. Choisir celles qui servent.
 
 -----
